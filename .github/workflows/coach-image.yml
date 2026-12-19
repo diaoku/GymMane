@@ -43,9 +43,22 @@ jobs:
           dart analyze --fatal-warnings
           dart test
 
+  app-test:
+    name: App tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/coach_screens_test.dart test/voice_set_test.dart
+
   image:
     name: Docker image
-    needs: test
+    needs: [test, app-test]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

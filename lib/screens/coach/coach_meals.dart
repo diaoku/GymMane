@@ -220,9 +220,13 @@ class _CoachMealsState extends State<CoachMeals> {
             Text(_slots[m['slot']] ?? '${m['slot']}', style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
             const SizedBox(width: 8),
             Text('${m['time'] ?? ''}', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textTertiary)),
-            const Spacer(),
-            Text('${faNum(kcal)} کالری · ${faNum(protein)}g پروتئین',
-                style: AppTheme.f(12, weight: FontWeight.w700, color: gc.ember)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('${faNum(kcal)} کالری · ${faNum(protein)}g پروتئین',
+                  textAlign: TextAlign.end,
+                  maxLines: 2,
+                  style: AppTheme.f(12, weight: FontWeight.w700, color: gc.ember)),
+            ),
           ]),
           if ('${m['title_fa'] ?? ''}'.isNotEmpty)
             Text('${m['title_fa']}', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),

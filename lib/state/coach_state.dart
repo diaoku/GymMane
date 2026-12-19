@@ -96,6 +96,8 @@ class CoachState extends ChangeNotifier {
     if (busy.contains(key)) return null;
     busy.add(key);
     error = null;
+    // Screens start loads from initState, while a frame is being built: notify after it.
+    await Future<void>.delayed(Duration.zero);
     notifyListeners();
     try {
       return await job();
