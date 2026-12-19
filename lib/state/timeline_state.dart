@@ -102,6 +102,11 @@ mixin TimelineState on FitCore {
     return true;
   }
 
+  /// Adds a photo already saved with MediaStore (kept at original quality) to the progress timeline.
+  void attachSavedShot(DateTime day, String pose, String saved) {
+    if (kPoses.contains(pose)) _replaceShot(day, pose, saved);
+  }
+
   void _replaceShot(DateTime day, String pose, String saved) {
     final entry = _ensureEntry(day);
     final old = entry.shot(pose);

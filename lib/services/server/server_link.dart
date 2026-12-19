@@ -133,6 +133,20 @@ class ServerLink extends ChangeNotifier {
     }
   }
 
+  /// Sends JSON to the server and returns the status with the decoded answer (null when unreadable).
+  Future<(int, Object?)> callJson(String method, String path, [Object? body]) async {
+    if (!available) return (0, null);
+    final r = await net.send(method, path,
+        body: body == null ? null : Uint8List.fromList(utf8.encode(jsonEncode(body))),
+        headers: body == null ? const {} : const {'content-type': 'application/json'});
+    if (r.bytes == null) return (r.status, null);
+    try {
+      return (r.status, jsonDecode(utf8.decode(r.bytes!)));
+    } catch (_) {
+      return (r.status, null);
+    }
+  }
+
   Future<Map<String, dynamic>?> info() => available ? _json('GET', 'api/info') : Future.value(null);
 
   Future<Map<String, dynamic>?> scanPhone() async {
@@ -145,6 +159,9 @@ class ServerLink extends ChangeNotifier {
   Future<Map<String, dynamic>?> exportForPhone() => available ? _json('POST', 'api/sync/export') : Future.value(null);
 
   String mediaUrl(String name) => net.mediaUrl(name);
+
+  /// Full address of a page of this person's server, e.g. `api/coach/export/medical`.
+  String pageUrl(String path) => net.pageUrl(path);
 
   Future<bool> putMedia(String name, Uint8List bytes) async {
     if (!available) return false;

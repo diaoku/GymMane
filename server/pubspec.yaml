@@ -11,6 +11,9 @@ dependencies:
   crypto: ^3.0.6
   sync:
     path: ../packages/sync
+  gymmane_mcp:
+    path: ../mcp
+  pointycastle: ^4.0.0
 
 dev_dependencies:
   lints: ^6.0.0

@@ -95,7 +95,8 @@ String pickerPage(List<Person> people) {
         'stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/></svg></a>');
   }
   return _page(
-    '<h1 id="t">Who\'s training?</h1>\n<p id="s">Each person has their own data.</p>\n<nav>$rows</nav>',
+    '<h1 id="t">Who\'s training?</h1>\n<p id="s">Each person has their own data.</p>\n<nav>$rows</nav>'
+        '<a class="back" href="/signup" dir="rtl">عضو نیستید؟ درخواست عضویت</a>',
     "say('t', \"Who's training?\", '¿Quién entrena?');\nsay('s', 'Each person has their own data.', 'Cada persona tiene sus propios datos.');",
   );
 }

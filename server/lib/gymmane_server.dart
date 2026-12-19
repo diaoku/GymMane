@@ -3,3 +3,7 @@ export 'src/media_store.dart';
 export 'src/phone_sync.dart';
 export 'src/server.dart';
 export 'src/state_store.dart';
+export 'src/coach/coach.dart';
+export 'src/coach/coach_store.dart';
+export 'src/coach/llm.dart';
+export 'src/coach/memory.dart';

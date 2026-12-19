@@ -1,0 +1,44 @@
+# GymMane + AI coach on a VPS, behind Caddy (automatic HTTPS).
+# 1. Point your domain's A record to the server.
+# 2. cp .env.example .env  and fill it in.
+# 3. docker compose pull && docker compose up -d
+services:
+  gymmane:
+    # Built on GitHub for every change; to build on the server instead, replace with:  build: ..
+    image: ghcr.io/diaoku/gymmane-coach:${GYMMANE_VERSION:-latest}
+    container_name: gymmane
+    restart: unless-stopped
+    user: "1000:1000"
+    volumes:
+      - ./data:/data
+    environment:
+      GYMMANE_PEOPLE: ${GYMMANE_PEOPLE}
+      GYMMANE_PASSWORD: ${GYMMANE_PASSWORD:-}
+      GYMMANE_SYNC: "off"
+      GYMMANE_KEEP_DAYS: ${GYMMANE_KEEP_DAYS:-60}
+      GYMMANE_AI_PROVIDER: ${GYMMANE_AI_PROVIDER:-jarvis}
+      GYMMANE_AI_KEY_JARVIS: ${GYMMANE_AI_KEY_JARVIS:-}
+      GYMMANE_AI_KEY_ANTHROPIC: ${GYMMANE_AI_KEY_ANTHROPIC:-}
+      GYMMANE_AI_KEY_OPENAI: ${GYMMANE_AI_KEY_OPENAI:-}
+      GYMMANE_AI_KEY_GEMINI: ${GYMMANE_AI_KEY_GEMINI:-}
+      GYMMANE_AI_BUDGET_USD: ${GYMMANE_AI_BUDGET_USD:-}
+      GYMMANE_AI_BUDGET_TOMAN: ${GYMMANE_AI_BUDGET_TOMAN:-}
+      GYMMANE_BACKUP_PASSWORD: ${GYMMANE_BACKUP_PASSWORD:-}
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    container_name: gymmane-caddy
+    restart: unless-stopped
+    depends_on: [gymmane]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      GYMMANE_DOMAIN: ${GYMMANE_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy-data:/data
+      - ./caddy-config:/config

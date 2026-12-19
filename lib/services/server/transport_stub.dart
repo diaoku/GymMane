@@ -9,6 +9,8 @@ Future<Reply> send(String method, String path, {Uint8List? body, Map<String, Str
 
 String mediaUrl(String name) => '';
 
+String pageUrl(String path) => '';
+
 String? get personName => null;
 
 void signOut() {}

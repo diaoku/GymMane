@@ -13,6 +13,7 @@ RUN flutter build web --wasm --release --no-web-resources-cdn --pwa-strategy=non
 FROM dart:3.11 AS server
 WORKDIR /src/server
 COPY packages /src/packages
+COPY mcp /src/mcp
 COPY server/pubspec.yaml server/pubspec.lock ./
 RUN dart pub get
 COPY server ./
@@ -20,6 +21,8 @@ RUN mkdir -p /out /data && chown 1000:1000 /data && dart compile exe bin/server.
 
 FROM scratch
 COPY --from=server /runtime/ /
+# Root certificates so the AI coach can reach the AI providers over HTTPS.
+COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=server /out/gymmane-server /app/gymmane-server
 COPY --from=web /src/build/web /app/web
 COPY --from=server --chown=1000:1000 /data /data

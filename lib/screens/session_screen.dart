@@ -8,6 +8,9 @@ import '../l10n/l10n.dart';
 import '../models/exercise.dart';
 import '../models/live_session.dart';
 import '../models/workout.dart';
+import '../services/coach_plan.dart' show adviseNextSet;
+import '../services/voice_listen_stub.dart' if (dart.library.js_interop) '../services/voice_listen_web.dart';
+import '../services/voice_set.dart';
 import '../services/librepods_hrm.dart';
 import '../services/heart_rate.dart';
 import '../state/fit_state.dart';
@@ -1847,6 +1850,41 @@ class SessionScreen extends StatelessWidget {
         clearLabel: rpe == null ? null : t.none);
     if (v == null) return;
     fit.setSessionRpe(exIdx, j, v.isNaN ? null : (rir ? 10 - v : v));
+    if (context.mounted && !v.isNaN) _coachTip(context, exIdx, j);
+  }
+
+  /// Instant advice for the next undone set from the effort of the set just done.
+  static void _coachTip(BuildContext context, int exIdx, int j) {
+    final ex = fit.session?.exercises.elementAtOrNull(exIdx);
+    final done = ex?.sets.elementAtOrNull(j);
+    if (ex == null || done == null || !done.counts || done.sec != null || done.km != null) return;
+    final next = ex.sets.indexWhere((x) => !x.done && x.counts, j + 1);
+    if (next < 0) return;
+    final plan = ex.sets[next];
+    final tip = adviseNextSet(
+      weightKg: done.weight,
+      reps: done.weakReps,
+      rpe: done.rpe,
+      targetReps: plan.reps,
+      lower: const {'quads', 'glutes', 'hamstrings', 'lowerback'}.contains(ex.primary),
+    );
+    if (tip == null) return;
+    final same = tip.weightKg == plan.weight && tip.reps == plan.reps;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 6),
+        content: Text('${tip.message}  (${fmt(tip.weightKg)} × ${tip.reps})', textDirection: TextDirection.rtl),
+        action: same
+            ? null
+            : SnackBarAction(
+                label: 'اعمال',
+                onPressed: () {
+                  fit.setSessionWeight(exIdx, next, tip.weightKg);
+                  fit.setSessionReps(exIdx, next, tip.reps);
+                },
+              ),
+      ));
   }
 
   Widget _dashedAction(GymColors gc, String label, VoidCallback onTap) => GestureDetector(
@@ -2269,7 +2307,13 @@ class SessionScreen extends StatelessWidget {
       );
     }
     if (pending >= 0) {
-      return PrimaryButton(label: t.setDone, onTap: () => fit.toggleSet(exIdx, pending), height: 52);
+      final done = PrimaryButton(label: t.setDone, onTap: () => fit.toggleSet(exIdx, pending), height: 52);
+      if (!voiceSupported) return done;
+      return Row(children: [
+        Expanded(child: done),
+        const SizedBox(width: 10),
+        _VoiceSetButton(exIdx: exIdx, setIdx: pending),
+      ]);
     }
     if (fit.pendingAfter(exIdx) != null) {
       return PrimaryButton(label: t.nextExercise, onTap: fit.goNextPending, height: 52);
@@ -3976,4 +4020,69 @@ void showSessionMusclesSheet(BuildContext context) {
       },
     ),
   );
+}
+
+/// Say the set out loud («صد کیلو هشت تا آرپی‌ای هشت»): it fills weight, reps and RPE and ticks the set.
+class _VoiceSetButton extends StatefulWidget {
+  const _VoiceSetButton({required this.exIdx, required this.setIdx});
+
+  final int exIdx;
+  final int setIdx;
+
+  @override
+  State<_VoiceSetButton> createState() => _VoiceSetButtonState();
+}
+
+class _VoiceSetButtonState extends State<_VoiceSetButton> {
+  bool _listening = false;
+
+  Future<void> _listen() async {
+    if (_listening) return;
+    setState(() => _listening = true);
+    String? heard;
+    try {
+      heard = await listenOnce();
+    } finally {
+      if (mounted) setState(() => _listening = false);
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final spoken = heard == null ? const SpokenSet() : parseSpokenSet(heard);
+    if (spoken.isEmpty) {
+      messenger?.showSnackBar(SnackBar(
+          content: Text(heard == null ? 'صدایی شنیده نشد.' : 'متوجه نشدم: «$heard»', textDirection: TextDirection.rtl)));
+      return;
+    }
+    final i = widget.exIdx, j = widget.setIdx;
+    if (spoken.weightKg != null) fit.setSessionWeight(i, j, spoken.weightKg!);
+    if (spoken.reps != null) fit.setSessionReps(i, j, spoken.reps!);
+    if (spoken.rpe != null) fit.setSessionRpe(i, j, spoken.rpe);
+    fit.toggleSet(i, j);
+    HapticFeedback.mediumImpact();
+    messenger?.showSnackBar(SnackBar(content: Text('ثبت شد: $spoken', textDirection: TextDirection.rtl)));
+    if (spoken.rpe != null) SessionScreen._coachTip(context, i, j);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    return Semantics(
+      button: true,
+      label: 'ثبت صوتی ست',
+      child: GestureDetector(
+        onTap: _listen,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _listening ? gc.danger : gc.bgRaised2,
+          ),
+          child: Icon(_listening ? PhosphorIconsFill.microphone : PhosphorIconsRegular.microphone,
+              color: _listening ? Colors.white : gc.text),
+        ),
+      ),
+    );
+  }
 }

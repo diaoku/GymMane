@@ -1,3 +1,17 @@
+> ## 🧠 مربی هوشمند / AI Coach
+>
+> این فورک یک **مربی هوش مصنوعی** به نسخه‌ی وب و سرور شخصی GymMane اضافه می‌کند: پرسشنامه‌ی اولیه، برنامه‌ی تمرین و تغذیه‌ی شخصی، تحلیل بدن از عکس، ترک سیگار، مشاوره‌ی چندگفتگویی با حافظه‌ی دائمی، نوتیف، و گروه نامحدود با تایید مدیر.
+> راهنما: **[فارسی](COACH.md)** · تغییرات: [CHANGELOG-COACH.md](CHANGELOG-COACH.md)
+>
+> This fork adds an **AI coach** to GymMane's web app and self-hosted server: first-run questionnaire, personal training and nutrition plans, body analysis from photos, quitting smoking, multi-thread consultations with lasting memory, notifications, and unlimited members with admin approval.
+> Guide: **[English](COACH.en.md)** · Changes: [CHANGELOG-COACH.md](CHANGELOG-COACH.md)
+>
+> ```sh
+> docker pull ghcr.io/diaoku/gymmane-coach:latest
+> ```
+>
+> Based on GymMane by InlitX (GPLv3).
+
 <div align="center">
 
 <img src="docs/screenshots/banner-en.png" alt="GymMane — Lift. Log it. Grow." width="860" />

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'coach/coach.dart' show CoachKeys;
+
 class Person {
   const Person(this.name, this.label, this.password);
 
@@ -40,6 +42,8 @@ class Config {
     required this.password,
     required this.keepDays,
     this.people = const [],
+    this.coach = const CoachKeys(),
+    this.backupPassword,
   });
 
   final int port;
@@ -50,6 +54,10 @@ class Config {
   final String? password;
   final int keepDays;
   final List<Person> people;
+  final CoachKeys coach;
+
+  /// Encrypts the daily backup of the data folder; no backup without it.
+  final String? backupPassword;
 
   factory Config.fromEnvironment([Map<String, String>? env]) {
     final e = env ?? Platform.environment;
@@ -70,6 +78,8 @@ class Config {
       password: read('GYMMANE_PASSWORD'),
       keepDays: int.tryParse(read('GYMMANE_KEEP_DAYS') ?? '') ?? 30,
       people: parsePeople(read('GYMMANE_PEOPLE')),
+      coach: CoachKeys.fromEnvironment(e),
+      backupPassword: read('GYMMANE_BACKUP_PASSWORD'),
     );
   }
 

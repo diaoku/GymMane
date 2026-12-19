@@ -15,6 +15,8 @@ String? get personName {
   return name == null || name.isEmpty ? null : name;
 }
 
+String pageUrl(String path) => _url(path);
+
 String mediaUrl(String name) => _url('api/media/${Uri.encodeComponent(name)}');
 
 Future<Reply> send(String method, String path, {Uint8List? body, Map<String, String> headers = const {}}) async {

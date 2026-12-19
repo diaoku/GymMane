@@ -10,6 +10,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
 import '../screens/about_screen.dart';
+import '../screens/coach/coach_screen.dart';
 import '../screens/ai_plan_screen.dart';
 import '../screens/compare_screen.dart';
 import '../screens/exercise_detail_screen.dart';
@@ -745,6 +746,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         return RoutinesScreen();
       case 'ai-plan':
         return AiPlanScreen();
+      case 'coach':
+        return const CoachScreen();
       case 'routine-edit':
         return RoutineEditScreen(key: ValueKey(fit.activeRoutineId));
       case 'measures':
@@ -975,7 +978,8 @@ class _NavBarState extends State<_NavBar> {
   static const height = 68.0;
   static const _iw = 58.0;
   static const _fabW = 48.0;
-  static const _routes = ['home', 'progress', 'exercises', 'settings'];
+  static bool get _coach => ServerLink.instance.available;
+  static List<String> get _routes => ['home', 'progress', _coach ? 'coach' : 'exercises', 'settings'];
 
   double? _dragX;
   int? _hover;
@@ -996,7 +1000,7 @@ class _NavBarState extends State<_NavBar> {
         _ => 3 * _iw + 4 * _gap + _fabW,
       };
 
-  void _go(int i) => [fit.goHome, fit.goProgress, fit.goExercises, fit.goSettings][i]();
+  void _go(int i) => [fit.goHome, fit.goProgress, _coach ? fit.goCoach : fit.goExercises, fit.goSettings][i]();
 
   int _nearest(double x) {
     var best = 0;
@@ -1098,8 +1102,12 @@ class _NavBarState extends State<_NavBar> {
                       _item(context, 1, PhosphorIconsRegular.chartLineUp, PhosphorIconsFill.chartLineUp, t.progress,
                           fit.goProgress),
                       _fab(context),
-                      _item(context, 2, PhosphorIconsRegular.barbell, PhosphorIconsFill.barbell, t.exercises,
-                          fit.goExercises),
+                      if (_coach)
+                        _item(context, 2, PhosphorIconsRegular.lightning, PhosphorIconsFill.lightning, 'مربی',
+                            fit.goCoach)
+                      else
+                        _item(context, 2, PhosphorIconsRegular.barbell, PhosphorIconsFill.barbell, t.exercises,
+                            fit.goExercises),
                       _item(context, 3, PhosphorIconsRegular.userCircle, PhosphorIconsFill.userCircle, t.profile.toUpperCase(),
                           fit.goSettings),
                     ],

@@ -6,18 +6,42 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'coach/coach.dart';
+import 'coach/coach_store.dart';
+import 'coach/push.dart';
+import 'coach/routes.dart';
 import 'config.dart';
 import 'media_store.dart';
 import 'phone_sync.dart';
 import 'pages.dart';
+import 'backup.dart';
+import 'challenges.dart';
+import 'people.dart';
 import 'state_store.dart';
 
 const serverVersion = '1.1.0';
 
 class Space {
-  Space({required this.person, required this.dataDir, required this.syncDir, required this.password, required int keepDays})
+  Space(
+      {required this.person,
+      required this.dataDir,
+      required this.syncDir,
+      required this.password,
+      required int keepDays,
+      CoachKeys coachKeys = const CoachKeys(),
+      PartnerNotes? partnerNotes,
+      PartnerBoard? partnerBoard})
       : store = StateStore(dataDir, keepDays: keepDays),
-        media = MediaFiles('$dataDir/media');
+        media = MediaFiles('$dataDir/media') {
+    coach = Coach(
+        store: CoachStore(dataDir),
+        state: store,
+        media: media,
+        env: coachKeys,
+        partnerNotes: partnerNotes,
+        partnerBoard: partnerBoard,
+        person: person?.display ?? '');
+  }
 
   final Person? person;
   final String dataDir;
@@ -25,6 +49,7 @@ class Space {
   final String? password;
   final StateStore store;
   final MediaFiles media;
+  late final Coach coach;
   PhoneSync? sync;
   String? _token;
 
@@ -49,6 +74,7 @@ class Space {
   Future<void> start() async {
     await store.open();
     await media.open();
+    await coach.open();
     final pass = password;
     if (pass != null) {
       final file = File('$dataDir/login.key');
@@ -76,16 +102,23 @@ class GymManeServer {
   final Config config;
   final List<Space> spaces = [];
   HttpServer? _http;
+  Timer? _reminders;
+  WebPush? _push;
+  late final PeopleStore people = PeopleStore(config.dataDir);
+  late final Challenges challenges = Challenges(config.dataDir);
+  late final Backups backups = Backups(config.dataDir, config.backupPassword);
+  String _owner = '';
+  final Set<String> _taken = {'api', 'index.html', 'signup'};
 
   static const _maxState = 64 * 1024 * 1024;
-  static const _maxMedia = 80 * 1024 * 1024;
+  static const _maxMedia = 1024 * 1024 * 1024;
 
   int get port => _http?.port ?? config.port;
 
   bool get shared => config.people.isNotEmpty;
 
   Space? spaceOf(String name) {
-    for (final s in spaces) {
+    for (final s in List.of(spaces)) {
       if (s.person?.name == name) return s;
     }
     return null;
@@ -95,9 +128,27 @@ class GymManeServer {
     spaces
       ..clear()
       ..addAll(await _layout());
-    for (final s in spaces) {
+    for (final s in List.of(spaces)) {
       await s.start();
     }
+    try {
+      final wp = await WebPush.open(File('${config.dataDir}/vapid.json'));
+      _push = wp;
+      for (final s in List.of(spaces)) {
+        s.coach.push = wp;
+      }
+    } catch (_) {}
+    await challenges.open();
+    unawaited(backups.daily().catchError((_) => null));
+    _reminders = Timer.periodic(const Duration(minutes: 1), (_) async {
+      final now = DateTime.now().toUtc();
+      if (now.minute == 0) unawaited(backups.daily().catchError((_) => null));
+      for (final s in List.of(spaces)) {
+        try {
+          await s.coach.tick(now);
+        } catch (_) {}
+      }
+    });
     final http = await HttpServer.bind(config.host, config.port, shared: true);
     http.autoCompress = true;
     http.idleTimeout = const Duration(seconds: 30);
@@ -106,7 +157,8 @@ class GymManeServer {
   }
 
   Future<void> stop() async {
-    for (final s in spaces) {
+    _reminders?.cancel();
+    for (final s in List.of(spaces)) {
       s.sync?.stop();
     }
     await _http?.close(force: true);
@@ -120,10 +172,11 @@ class GymManeServer {
             dataDir: config.dataDir,
             syncDir: config.syncDir,
             password: config.password,
-            keepDays: config.keepDays),
+            keepDays: config.keepDays,
+            coachKeys: config.coach),
       ];
     }
-    final taken = {'api', 'index.html'};
+    final taken = _taken;
     final web = Directory(config.webDir);
     if (await web.exists()) {
       await for (final e in web.list()) {
@@ -142,16 +195,185 @@ class GymManeServer {
       owner = config.people.first.name;
       await mark.writeAsString(owner, flush: true);
     }
-    Space at(Person p, String dir, String? sync) => Space(
-        person: p, dataDir: dir, syncDir: sync, password: p.password ?? config.password, keepDays: config.keepDays);
+    _owner = owner;
+    await people.open();
     return [
-      for (final p in config.people)
-        if (p.name == owner)
-          at(p, config.dataDir, config.syncDir)
-        else
-          at(p, '${config.dataDir}/people/${p.name}',
-              config.syncDir == null ? null : '${config.dataDir}/people/${p.name}/sync'),
+      for (final p in config.people) _spaceFor(p),
+      for (final m in people.members)
+        if (m.status == 'active' && !config.people.any((p) => p.name == m.name) && !taken.contains(m.name)) _spaceFor(m.person),
     ];
+  }
+
+  Space _spaceFor(Person p) {
+    final own = p.name == _owner;
+    final dir = own ? config.dataDir : '${config.dataDir}/people/${p.name}';
+    return Space(
+        person: p,
+        dataDir: dir,
+        syncDir: config.syncDir == null ? null : (own ? config.syncDir : '$dir/sync'),
+        password: p.password ?? config.password,
+        keepDays: config.keepDays,
+        coachKeys: config.coach,
+        partnerNotes: _partnerNotes,
+        partnerBoard: _partnerBoard);
+  }
+
+  /// Group challenges: list with standings, create, join, leave.
+  Future<void> _challenges(HttpRequest req, Space space, String route) async {
+    final res = req.response;
+    final me = space.person?.name ?? 'me';
+    Map<String, Object?> body = {};
+    if (req.method == 'POST') {
+      try {
+        body = (jsonDecode(utf8.decode(await _body(req, 8192) ?? const [])) as Map).cast<String, Object?>();
+      } catch (_) {}
+    }
+    switch ((req.method, route)) {
+      case ('POST', 'challenges'):
+        await challenges.create(body, me);
+      case ('POST', 'challenges/join'):
+        await challenges.join('${body['id']}', me);
+      case ('POST', 'challenges/leave'):
+        await challenges.join('${body['id']}', me, leave: true);
+      case ('GET', 'challenges'):
+        break;
+      default:
+        return _json(res, {'error': 'not found'}, status: HttpStatus.notFound);
+    }
+    final now = DateTime.now();
+    final out = <Map<String, Object?>>[];
+    for (final c in challenges.list) {
+      final start = DateTime.tryParse('${c['start']}') ?? now;
+      final days = ((c['days'] as num?) ?? 30).toInt();
+      final upTo = min(days, now.difference(DateTime(start.year, start.month, start.day)).inDays + 1);
+      final standings = <Map<String, Object?>>[];
+      for (final name in [for (final m in (c['members'] as List?) ?? const []) '$m']) {
+        final s = spaceOf(name);
+        if (s == null) continue;
+        Map<String, dynamic> state = {};
+        try {
+          state = jsonDecode(s.store.current.text ?? '{}') as Map<String, dynamic>;
+        } catch (_) {}
+        final checkins = await s.coach.store.readList('checkins');
+        final habits = await s.coach.store.readMap('habits');
+        var done = 0, streak = 0;
+        for (var i = 0; i < upTo; i++) {
+          final ok = Challenges.dayDone(c, start.add(Duration(days: i)), state, checkins, habits);
+          if (ok) {
+            done++;
+            streak++;
+          } else if (i < upTo - 1) {
+            streak = 0;
+          }
+        }
+        standings.add({'name': name, 'label': s.person?.display ?? name, 'done': done, 'streak': streak, 'me': name == me});
+      }
+      standings.sort((a, b) => (b['done'] as int).compareTo(a['done'] as int));
+      out.add({...c, 'elapsed': upTo.clamp(0, days), 'joined': (c['members'] as List?)?.contains(me) ?? false, 'standings': standings});
+    }
+    return _json(res, {
+      'list': out,
+      'kinds': {for (final k in Challenges.kinds.entries) k.key: {'label': k.value.$1, 'unit': k.value.$2}},
+    });
+  }
+
+  bool _isAdmin(Space space) => space.person != null && space.person!.name == _owner;
+
+  /// Admin: see requests and people, approve, disable or enable.
+  Future<void> _admin(HttpRequest req, Space space, String route) async {
+    final res = req.response;
+    if (!_isAdmin(space)) return _json(res, {'error': 'admin only'}, status: HttpStatus.forbidden);
+    if (route == 'people' && req.method == 'GET') {
+      return _json(res, {
+        'admin': space.person!.name,
+        'people': [
+          for (final p in config.people) {'name': p.name, 'label': p.label, 'status': 'active', 'fixed': true},
+          for (final m in people.members) m.public,
+        ],
+      });
+    }
+    if (req.method != 'POST') return _json(res, {'error': 'not found'}, status: HttpStatus.notFound);
+    final bytes = await _body(req, 8192);
+    var name = '';
+    try {
+      name = '${(jsonDecode(utf8.decode(bytes ?? const [])) as Map)['name'] ?? ''}';
+    } catch (_) {}
+    final m = people.byName(name);
+    if (m == null) return _json(res, {'error': 'unknown'}, status: HttpStatus.notFound);
+    switch (route) {
+      case 'people/approve' || 'people/enable':
+        m.status = 'active';
+        if (spaceOf(m.name) == null) {
+          final s = _spaceFor(m.person);
+          await s.start();
+          s.coach.push = _push;
+          spaces.add(s);
+        }
+      case 'people/disable':
+        m.status = 'disabled';
+        spaces.removeWhere((s) => s.person?.name == m.name);
+      case 'people/reject':
+        if (m.status != 'pending') return _json(res, {'error': 'only pending'}, status: HttpStatus.badRequest);
+        people.members.remove(m);
+      default:
+        return _json(res, {'error': 'not found'}, status: HttpStatus.notFound);
+    }
+    await people.save();
+    return _json(res, {'ok': true, 'people': [for (final x in people.members) x.public]});
+  }
+
+  Future<void> _signup(HttpRequest req) async {
+    final res = req.response;
+    res.headers
+      ..contentType = ContentType.html
+      ..set('cache-control', 'no-store');
+    if (req.method == 'GET') {
+      res.write(signupPage());
+      return;
+    }
+    final bytes = await _body(req, 8192);
+    Map<String, String> form = {};
+    try {
+      form = Uri.splitQueryString(utf8.decode(bytes ?? const []));
+    } catch (_) {}
+    final label = form['label'] ?? '';
+    final pass = form['password'] ?? '';
+    if (pass != (form['password2'] ?? '')) {
+      res.write(signupPage(error: 'دو رمز یکی نیستند.', label: label));
+      return;
+    }
+    final ip = req.connectionInfo?.remoteAddress.address ?? '?';
+    final error = await people.ask(label, pass,
+        ip: req.headers.value('x-forwarded-for')?.split(',').first.trim() ?? ip,
+        taken: {..._taken, for (final s in spaces) s.person?.name ?? ''});
+    if (error != null) {
+      res.write(signupPage(error: error, label: label));
+      return;
+    }
+    res.write(signupPage(done: true, label: label.trim()));
+    final admin = spaceOf(_owner);
+    if (admin != null) unawaited(admin.coach.notify('درخواست عضویت', '${label.trim()} می‌خواهد عضو شود. از «مربی ← بیشتر ← مدیریت افراد» تایید کنید.', tag: 'signup'));
+  }
+
+  /// Notes from the other people whose coach shares them, for [self]'s coach.
+  Future<String> _partnerNotes(String self) async {
+    final out = <String>[];
+    for (final s in List.of(spaces)) {
+      if (s.person == null || s.person!.display == self) continue;
+      final note = await s.coach.shareNote();
+      if (note.isNotEmpty) out.add(note);
+    }
+    return out.join('\n');
+  }
+
+  Future<List<Map<String, Object?>>> _partnerBoard(String self) async {
+    final out = <Map<String, Object?>>[];
+    for (final s in List.of(spaces)) {
+      if (s.person == null || s.person!.display == self) continue;
+      if (!(await s.coach.settings()).sharePartner) continue;
+      out.add(await s.coach.stats());
+    }
+    return out;
   }
 
   Future<void> _handle(HttpRequest req) async {
@@ -184,6 +406,7 @@ class GymManeServer {
     final space = parts.isEmpty ? null : spaceOf(parts.first.toLowerCase());
     if (space == null) {
       if (path == '/api/health') return _json(res, {'ok': true});
+      if (path == '/signup' && (req.method == 'GET' || req.method == 'POST')) return _signup(req);
       if (parts.isNotEmpty && parts.first != 'api' && parts.last.contains('.') && parts.last != 'index.html') {
         return _static(req, path, null);
       }
@@ -351,6 +574,24 @@ class GymManeServer {
         'sync': sync?.info ?? {'enabled': false},
       });
     }
+    if (route == 'admin/backup' && req.method == 'GET') {
+      if (!_isAdmin(space)) return _json(res, {'error': 'admin only'}, status: HttpStatus.forbidden);
+      final f = await backups.daily() ?? backups.latest();
+      if (f == null) return _json(res, {'error': 'no_password', 'message': 'GYMMANE_BACKUP_PASSWORD تنظیم نشده است.'}, status: HttpStatus.preconditionFailed);
+      res.headers
+        ..contentType = ContentType.binary
+        ..set('content-disposition', 'attachment; filename="${f.uri.pathSegments.last}"');
+      await res.addStream(f.openRead());
+      return;
+    }
+    if (route.startsWith('admin/')) return _admin(req, space, route.substring(6));
+    if (route == 'coach/challenges' || route.startsWith('coach/challenges/')) return _challenges(req, space, route.substring(6));
+    if (route == 'coach/status' && req.method == 'GET' && _isAdmin(space)) {
+      final pending = people.members.where((m) => m.status == 'pending').length;
+      res.headers.set('x-gymmane-admin', '1');
+      res.headers.set('x-gymmane-pending', '$pending');
+    }
+    if (route.startsWith('coach/')) return handleCoach(req, space.coach, route.substring(6));
     if (route == 'rev' && method == 'GET') return _json(res, {'rev': store.current.rev});
     if (route == 'state') {
       if (method == 'GET') {
