@@ -29,6 +29,16 @@ List<PlanRoutine> coachRoutines(Map<String, dynamic> week, {int? onlyWeekday, St
   return parsePlan(jsonEncode({'program': group, 'routines': routines}));
 }
 
+/// Every working set is a hold: seconds and no reps.
+bool _timed(Map e) {
+  final working = [
+    for (final s in (e['sets'] as List?) ?? const [])
+      if (s is Map && s['kind'] != 'warmup') s,
+  ];
+  return working.isNotEmpty &&
+      working.every((s) => ((s['sec'] as num?) ?? 0) > 0 && ((s['reps'] as num?) ?? 0) == 0);
+}
+
 Map<String, Object?> _exercise(Map e) {
   final sets = [
     for (final s in (e['sets'] as List?) ?? const [])
@@ -52,7 +62,12 @@ Map<String, Object?> _exercise(Map e) {
     'name': '${e['name']}',
     'sets': sets,
     if (((e['rest_sec'] as num?) ?? 0) > 0) 'rest': e['rest_sec'],
-    'custom': {'muscle': '${e['muscle'] ?? 'abdomen'}', 'equipment': 'Other', 'level': 'Intermediate'},
+    'custom': {
+      'muscle': '${e['muscle'] ?? 'abdomen'}',
+      'equipment': 'Other',
+      'level': 'Intermediate',
+      if (_timed(e)) 'track': 'time',
+    },
     if (note.isNotEmpty) 'loggingNote': note,
   };
 }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../app_data.dart';
 import 'coach.dart';
 import 'llm.dart';
 
@@ -45,13 +46,14 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
     switch ((method, route)) {
       case ('GET', 'status'):
         final s = await coach.settings();
+        final date = parseDayKey(req.uri.queryParameters['date']);
         return send({
           'onboarded': s.raw['onboarded'] == true,
-          'readiness': await coach.readiness(),
+          'readiness': await coach.readiness(date: date),
           'person': coach.person,
           'settings': s.public(coach.env),
           'usage': await coach.usage(),
-          'checkin': await coach.todayCheckin(),
+          'checkin': await coach.todayCheckin(date: date),
           'plans': await coach.plans(),
           'gyms': await coach.gyms(),
         });
@@ -71,7 +73,8 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
         return send(await coach.newWeek(note: str(await body(), 'note')));
       case ('POST', 'plan/today'):
         final b = await body();
-        return send(await coach.adjustToday(note: str(b, 'note'), gymId: b['gymId'] as String?, slot: str(b, 'slot')));
+        return send(await coach.adjustToday(
+            note: str(b, 'note'), gymId: b['gymId'] as String?, slot: str(b, 'slot'), date: parseDayKey(b['date'])));
       case ('GET', 'meals'):
         return send(await coach.meals());
       case ('POST', 'meals/week'):

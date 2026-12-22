@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../app_data.dart';
 import '../media_store.dart';
 import '../state_store.dart';
 import 'coach_store.dart';
@@ -285,6 +286,8 @@ class Coach {
           _ => AnthropicProvider(key),
         };
     final model = s.model(task);
+    // The full context has the allergies already; the short requests must know them too.
+    if (context.isEmpty) context = CoachContext.allergyRule(await store.readMap('health'));
     final request = LlmRequest(
       model: model,
       system: system,
@@ -319,7 +322,8 @@ class Coach {
     return (json, changes);
   }
 
-  Future<CoachContext> _context() async {
+  /// [date] is the athlete's own day ('YYYY-MM-DD'); it can differ from the server's around midnight.
+  Future<CoachContext> _context({String? date}) async {
     final text = state.current.text;
     Map<String, dynamic> map = {};
     if (text != null) {
@@ -336,10 +340,11 @@ class Coach {
       habits: await store.readMap('habits'),
       tests: ((await store.readMap('reports'))['tests'] as List?) ?? const [],
       partnerNote: s.sharePartner && partnerNotes != null ? await partnerNotes!(person) : '',
+      now: date == null || date == _day(DateTime.now()) ? null : DateTime.parse('${date}T23:59:00'),
     );
   }
 
-  static String _day(DateTime d) => d.toIso8601String().substring(0, 10);
+  static String _day(DateTime d) => dayKey(d);
 
   // ---------- check-in ----------
 
@@ -353,7 +358,7 @@ class Coach {
     }
 
     final entry = <String, Object?>{
-      'date': '${body['date'] ?? _day(DateTime.now())}'.substring(0, 10),
+      'date': parseDayKey(body['date']) ?? _day(DateTime.now()),
       'at': DateTime.now().toUtc().toIso8601String(),
       'weight': ?n('weight', 25, 350),
       'sleepH': ?n('sleepH', 0, 24),
@@ -379,8 +384,8 @@ class Coach {
     return entry;
   }
 
-  Future<Map<String, Object?>?> todayCheckin() async {
-    final today = _day(DateTime.now());
+  Future<Map<String, Object?>?> todayCheckin({String? date}) async {
+    final today = date ?? _day(DateTime.now());
     return (await store.readList('checkins')).whereType<Map<String, Object?>>().where((c) => c['date'] == today).firstOrNull;
   }
 
@@ -511,20 +516,21 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
   }
 
   /// Adjusts one of today's sessions ([slot]: single, am or pm) to the check-in, the gym and the athlete's words.
-  Future<Map<String, Object?>> adjustToday({String note = '', String? gymId, String slot = 'single'}) async {
+  Future<Map<String, Object?>> adjustToday({String note = '', String? gymId, String slot = 'single', String? date}) async {
     if (!const {'single', 'am', 'pm'}.contains(slot)) slot = 'single';
-    final ctx = await _context();
-    final checkin = await todayCheckin();
+    final today = date ?? _day(DateTime.now());
+    final ctx = await _context(date: today);
+    final checkin = await todayCheckin(date: today);
     final plans = await store.readMap('plans');
-    final weekday = DateTime.now().weekday;
+    final weekday = DateTime.parse(today).weekday;
     final days = ((plans['week'] as Map?)?['days'] as List?)?.whereType<Map>().where((d) => d['weekday'] == weekday).toList() ?? [];
     final planned = days.where((d) => (d['slot'] ?? 'single') == slot).firstOrNull ?? (slot == 'single' ? days.firstOrNull : null);
-    final today = _day(DateTime.now());
-    final current = plans['today'] is Map && (plans['today'] as Map)['date'] == today
-        ? Map<String, Object?>.of(plans['today'] as Map<String, Object?>)
-        : <String, Object?>{'date': today, 'sessions': <String, Object?>{}};
-    final sessions = Map<String, Object?>.of((current['sessions'] as Map?)?.cast<String, Object?>() ?? {});
-    final other = sessions.entries.where((e) => e.key != slot).map((e) => '${e.key}: ${jsonEncode((e.value as Map?)?['day'])}').join('\n');
+    Map<String, Object?> decided(Map<String, Object?> plans) {
+      final t = plans['today'];
+      return t is Map && t['date'] == today && t['sessions'] is Map ? {...(t['sessions'] as Map).cast<String, Object?>()} : {};
+    }
+
+    final other = decided(plans).entries.where((e) => e.key != slot).map((e) => '${e.key}: ${jsonEncode((e.value as Map?)?['day'])}').join('\n');
     final label = switch (slot) { 'am' => 'the first (morning) session', 'pm' => 'the second (evening) session', _ => "today's session" };
     final (json, changes) = await _ask(
       op: 'today',
@@ -540,10 +546,11 @@ equipment) and to the athlete's words. Keep it as planned when nothing calls for
 ${checkin == null ? 'No check-in today.' : ''}${note.isEmpty ? '' : '\nThe athlete says: "$note"'}''',
       schema: dayAdjustSchema,
     );
-    sessions[slot] = json;
-    current['sessions'] = sessions;
-    plans['today'] = current;
-    await store.write('plans', plans);
+    // Read again: the other session may have been decided while the AI was answering.
+    final fresh = await store.readMap('plans');
+    final current = <String, Object?>{'date': today, 'sessions': {...decided(fresh), slot: json}};
+    fresh['today'] = current;
+    await store.write('plans', fresh);
     return {'today': current, 'memory': [for (final c in changes) c.toJson()]};
   }
 
@@ -1185,7 +1192,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
 
   // ---------- readiness and calories ----------
 
-  Future<Map<String, Object?>> readiness() async => (await _context()).readiness();
+  Future<Map<String, Object?>> readiness({String? date}) async => (await _context(date: date)).readiness();
 
   /// Compares the weight trend of the last 3 weeks with the wanted weekly change and corrects the daily
   /// calories of the current week (half of the gap, at most 300 kcal, carbs first, then fat).
@@ -1660,22 +1667,28 @@ Give the load and reps for the next set and one short sentence.''',
     final subs = [for (final x in (p['subs'] as List?) ?? const []) if (x is Map) x];
     if (subs.isEmpty) return 0;
     var sent = 0;
-    final keep = <Map>[];
+    final gone = <Object?>{};
     for (final sub in subs) {
-      final code = await wp.send(sub, {'title': title, 'body': body, 'tag': tag, 'url': url});
-      if (code == 404 || code == 410) continue;
-      keep.add(sub);
+      var code = 0;
+      try {
+        code = await wp
+            .send(sub, {'title': title, 'body': body, 'tag': tag, 'url': url})
+            .timeout(const Duration(seconds: 30), onTimeout: () => 0);
+      } catch (_) {} // one broken subscription must not stop the others
+      if (code == 404 || code == 410) gone.add(sub['endpoint']);
       if (code >= 200 && code < 300) sent++;
     }
-    if (keep.length != subs.length) {
-      p['subs'] = keep;
-      await store.write('push', p);
+    if (gone.isNotEmpty) {
+      // Read again: a device may have been added while sending.
+      final now = await store.readMap('push');
+      now['subs'] = [for (final x in (now['subs'] as List?) ?? const []) if (x is Map && !gone.contains(x['endpoint'])) x];
+      await store.write('push', now);
     }
     return sent;
   }
 
   static int? _minutes(Object? hm) {
-    final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch('${hm ?? ''}');
+    final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(latinDigits('${hm ?? ''}'));
     if (m == null) return null;
     final h = int.parse(m.group(1)!), mi = int.parse(m.group(2)!);
     return h < 24 && mi < 60 ? h * 60 + mi : null;
@@ -1690,9 +1703,13 @@ Give the load and reps for the next set and one short sentence.''',
     final local = nowUtc.add(Duration(minutes: (r['tz'] as num?)?.toInt() ?? 210));
     final date = _day(local);
     final minute = local.hour * 60 + local.minute;
+    final app = _appState();
+    // The app's own day: shortly after midnight it can still be the day before.
+    final now = local.hour < dayCutoffOf(app) ? local.subtract(const Duration(days: 1)) : local;
+    final day = _day(now);
     final sentMap = (p['sent'] as Map?)?.cast<String, Object?>() ?? {};
     final sent = {...((sentMap[date] as List?) ?? const []).map((e) => '$e')};
-    final due = <(String, String, String)>[]; // key, title, body
+    final due = <(String, String, String, String)>[]; // key, title, body, page to open
 
     bool at(Object? hm, [int grace = 10]) {
       final t = _minutes(hm);
@@ -1700,40 +1717,44 @@ Give the load and reps for the next set and one short sentence.''',
     }
 
     final checkins = await store.readList('checkins');
-    final checkedIn = checkins.whereType<Map>().any((c) => c['date'] == date);
+    final checkedIn = checkins.whereType<Map>().any((c) => c['date'] == day);
     if (!checkedIn && at(r['checkin'])) {
-      due.add(('checkin', 'چک‌این امروز', 'وزن صبح، خواب و حالت رو ثبت کن تا برنامه‌ی امروز رو برات تنظیم کنم.'));
+      due.add(('checkin', 'چک‌این امروز', 'وزن صبح، خواب و حالت رو ثبت کن تا برنامه‌ی امروز رو برات تنظیم کنم.', 'today'));
     }
 
     final plans = await store.readMap('plans');
     final days = [
       for (final d in ((plans['week'] as Map?)?['days'] as List?) ?? const [])
-        if (d is Map && d['weekday'] == local.weekday && d['type'] != 'rest') d,
+        if (d is Map && d['weekday'] == now.weekday && d['type'] != 'rest') d,
     ];
     final double = days.any((d) => d['slot'] == 'am' || d['slot'] == 'pm');
     for (final slot in const ['am', 'pm']) {
-      final day = days.where((d) => (d['slot'] ?? 'single') == slot).firstOrNull ??
+      final session = days.where((d) => (d['slot'] ?? 'single') == slot).firstOrNull ??
           (!double && slot == 'pm' ? days.firstOrNull : null);
-      if (day == null || !at(r[slot])) continue;
-      final mins = (day['duration_min'] as num?)?.toInt();
+      if (session == null || !at(r[slot])) continue;
+      final mins = (session['duration_min'] as num?)?.toInt();
       due.add((
         'train_$slot',
         double ? (slot == 'am' ? 'تمرین صبح' : 'تمرین عصر') : 'وقت تمرین',
-        '${day['title'] ?? 'تمرین امروز'}${mins == null || mins == 0 ? '' : ' · حدود $mins دقیقه'}',
+        '${session['title'] ?? 'تمرین امروز'}${mins == null || mins == 0 ? '' : ' · حدود $mins دقیقه'}',
+        'today',
       ));
     }
 
     if (r['meals'] == true) {
       final week = (await store.readMap('meals'))['week'];
-      final day = week is Map
-          ? ((week['days'] as List?) ?? const []).whereType<Map>().where((d) => d['weekday'] == local.weekday).firstOrNull
+      final menu = week is Map
+          ? ((week['days'] as List?) ?? const []).whereType<Map>().where((d) => d['weekday'] == now.weekday).firstOrNull
           : null;
-      for (final m in (day?['meals'] as List?) ?? const []) {
+      late final logged = mealsLoggedOn(app, day);
+      for (final m in (menu?['meals'] as List?) ?? const []) {
         if (m is! Map) continue;
         final t = _minutes(m['time']);
         if (t == null || minute < t || minute >= t + 10) continue;
+        // The app's own name for the snack slot is 'snacks'; the other names are the same.
+        if (logged.contains(m['slot'] == 'snack' ? 'snacks' : m['slot'])) continue;
         final items = ((m['items'] as List?) ?? const []).whereType<Map>().map((i) => '${i['name_fa']} ${i['grams']}g').take(4).join('، ');
-        due.add(('meal_${m['slot']}_$t', '${m['title_fa'] ?? 'وعده'} · ${m['time']}', items));
+        due.add(('meal_${m['slot']}_$t', '${m['title_fa'] ?? 'وعده'} · ${m['time']}', items, 'today'));
       }
     }
 
@@ -1741,19 +1762,27 @@ Give the load and reps for the next set and one short sentence.''',
     final from = _minutes(r['waterFrom']), to = _minutes(r['waterTo']);
     if (every > 0 && from != null && to != null && minute >= from && minute <= to && (minute - from) % (every * 60) < 10) {
       final slot = (minute - from) ~/ (every * 60);
-      due.add(('water_$slot', 'آب', 'یک لیوان آب بخور 💧'));
+      due.add(('water_$slot', 'آب', 'یک لیوان آب بخور 💧', 'today'));
     }
 
-    final supps = '${r['supplements'] ?? ''}';
-    for (final part in supps.split(RegExp(r'[,،\n]'))) {
+    // One notification per minute, from the app's supplements and the free text of the reminders page.
+    final supps = <int, List<String>>{};
+    final fromApp = [for (final s in supplementsDue(app, now)) if (minute >= s.at && minute < s.at + 10) s];
+    for (final s in fromApp) {
+      if (!s.taken) (supps[s.at] ??= []).add(s.label);
+    }
+    for (final part in '${r['supplements'] ?? ''}'.split(RegExp(r'[,،\n]'))) {
       final t = _minutes(part);
       if (t == null || minute < t || minute >= t + 10) continue;
-      final what = part.replaceAll(RegExp(r'\d{1,2}:\d{2}'), '').trim();
-      due.add(('supp_$t', 'مکمل', what.isEmpty ? 'وقت مکمل‌هاست.' : what));
+      final what = part.replaceAll(RegExp('[0-9۰-۹٠-٩]{1,2}:[0-9۰-۹٠-٩]{2}'), '').trim();
+      if (fromApp.any((s) => s.at == t && _sameSupplement(what, s.name))) continue;
+      final names = supps[t] ??= [];
+      if (what.isNotEmpty) names.add(what);
     }
+    supps.forEach((t, names) => due.add(('supp_$t', 'مکمل', names.isEmpty ? 'وقت مکمل‌هاست.' : names.join('، '), 'food')));
 
-    if (at(r['missed'], 15) && days.isNotEmpty && !_trainedOn(date)) {
-      due.add(('missed', 'تمرین امروز هنوز ثبت نشده', 'اگه تمرین کردی ثبتش کن؛ اگه نشد بگو تا برنامه‌ی فردا رو تنظیم کنم.'));
+    if (at(r['missed'], 15) && days.isNotEmpty && !_trainedOn(app, day) && !_trainingNow(app, local)) {
+      due.add(('missed', 'تمرین امروز هنوز ثبت نشده', 'اگه تمرین کردی ثبتش کن؛ اگه نشد بگو تا برنامه‌ی فردا رو تنظیم کنم.', 'today'));
     }
     final months = (r['bloodMonths'] as num?)?.toInt() ?? 3;
     if (months > 0 && local.weekday == 6 && at('10:00')) {
@@ -1770,49 +1799,73 @@ Give the load and reps for the next set and one short sentence.''',
           last == null
               ? 'هنوز آزمایشی ثبت نکردی. یک آزمایش کامل بده و نتیجه رو برام بفرست.'
               : 'از آخرین آزمایش خونت بیش از $months ماه گذشته. وقتشه دوباره بدی.',
+          'coach/health',
         ));
       }
     }
     final habitDoc = await store.readMap('habits');
     if ((habitDoc['quit'] as Map?)?['active'] == true && at('22:00')) {
       final st = quitStats(habitDoc, nowUtc);
-      due.add(('quit', 'ترک سیگار', 'سیگارهای امروز رو ثبت کن. تا امروز ${st['avoided']} سیگار نکشیدی 💪'));
+      due.add(('quit', 'ترک سیگار', 'سیگارهای امروز رو ثبت کن. تا امروز ${st['avoided']} سیگار نکشیدی 💪', 'coach/habits'));
     }
     if (local.weekday == 5 && at('20:00')) {
       final adj = await checkCalories();
-      if (adj != null) due.add(('calories', 'تنظیم کالری', '${adj['reason_fa']}'));
+      if (adj != null) due.add(('calories', 'تنظیم کالری', '${adj['reason_fa']}', 'food'));
     }
     final testsList = ((await store.readMap('reports'))['tests'] as List?) ?? const [];
     final lastTest = testsList.whereType<Map>().map((t) => DateTime.tryParse('${t['date']}')).whereType<DateTime>().fold<DateTime?>(
         null, (a, b) => a == null || b.isAfter(a) ? b : a);
     if (local.weekday == 6 && at('11:00') && (lastTest == null || nowUtc.difference(lastTest).inDays >= 42)) {
-      due.add(('tests', 'تست‌های دوره‌ای', 'وقت تست‌های ۶ هفته‌ایه: قدرت، کوپر، انعطاف و ضربان. نتایج رو در اپ ثبت کن.'));
+      due.add(('tests', 'تست‌های دوره‌ای', 'وقت تست‌های ۶ هفته‌ایه: قدرت، کوپر، انعطاف و ضربان. نتایج رو در اپ ثبت کن.', 'coach/tests'));
     }
-    if (at(r['bedtime'])) due.add(('bed', 'وقت خواب', 'خواب خوب نصف ریکاوریه. گوشی رو بذار کنار 😴'));
+    if (at(r['bedtime'])) due.add(('bed', 'وقت خواب', 'خواب خوب نصف ریکاوریه. گوشی رو بذار کنار 😴', 'today'));
     if (local.weekday == ((r['reportDay'] as num?)?.toInt() ?? 5) && at(r['reportAt'])) {
-      due.add(('report', 'گزارش هفتگی', 'بیا گزارش این هفته رو بگیریم و برنامه‌ی هفته‌ی بعد رو بچینیم.'));
+      due.add(('report', 'گزارش هفتگی', 'بیا گزارش این هفته رو بگیریم و برنامه‌ی هفته‌ی بعد رو بچینیم.', 'coach/report'));
     }
 
     final fresh = [for (final d in due) if (!sent.contains(d.$1)) d];
     if (fresh.isEmpty) return;
-    for (final d in fresh) {
-      await notify(d.$2, d.$3, tag: d.$1);
-      sent.add(d.$1);
-    }
+    // Marked before sending: the next tick can start while a slow device is still being served.
     final p2 = await store.readMap('push');
-    p2['sent'] = {date: sent.toList()};
+    p2['sent'] = {date: [...sent, for (final d in fresh) d.$1]};
     await store.write('push', p2);
+    for (final d in fresh) {
+      await notify(d.$2, d.$3, tag: d.$1, url: './?open=${d.$4}');
+    }
   }
 
-  bool _trainedOn(String date) {
-    final text = state.current.text;
-    if (text == null) return false;
+  /// Whether the free text [what] names the app's supplement [name], alone or with a dose («کراتین ۵ گرم»).
+  static bool _sameSupplement(String what, String name) {
+    final a = latinDigits(what).toLowerCase(), b = latinDigits(name).toLowerCase();
+    return a == b || (a.startsWith('$b ') && RegExp(r'^(\d|(نیم|نصف|یک|دو|سه)(\s|$))').hasMatch(a.substring(b.length).trim()));
+  }
+
+  Snapshot? _appSnapshot;
+  Map<String, dynamic> _app = const {};
+
+  /// The app state for [tick], decoded again only after a new save. Do not change the returned map.
+  Map<String, dynamic> _appState() {
+    final now = state.current;
+    if (identical(now, _appSnapshot)) return _app;
+    Object? map;
     try {
-      final map = jsonDecode(text) as Map;
-      return ((map['sessions'] as List?) ?? const []).whereType<Map>().any((s) => '${s['d']}'.startsWith(date));
-    } catch (_) {
-      return false;
-    }
+      map = jsonDecode(now.text ?? '{}');
+    } catch (_) {}
+    _appSnapshot = now;
+    return _app = map is Map<String, dynamic> ? map : const {};
+  }
+
+  static bool _trainedOn(Map app, String day) {
+    final sessions = app['sessions'];
+    return sessions is List && sessions.any((s) => s is Map && sessionDayKey(s, app) == day);
+  }
+
+  /// A workout is open and running. After six hours the app too treats it as forgotten.
+  static bool _trainingNow(Map app, DateTime local) {
+    final d = app['live'] is Map ? DateTime.tryParse('${app['liveStart']}') : null;
+    if (d == null) return false;
+    final ago = local.difference(DateTime.utc(d.year, d.month, d.day, d.hour, d.minute));
+    return ago.inMinutes >= -5 && ago.inHours < 6;
   }
 }
 

@@ -208,4 +208,126 @@ void main() {
       });
     });
   });
+
+  group('el plan del entrenador', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await Store.instance.init();
+      fit.resetAllData();
+      fit.onboarded = true;
+    });
+
+    FoodEntry item(String name, Meal meal, {double kcal = 300}) => FoodEntry(
+        id: 'x${DateTime.now().microsecondsSinceEpoch}', at: DateTime.now(), meal: meal, name: name, per: Macros(kcal: kcal));
+
+    MealPlan coachDay(int weekday, List<FoodEntry> items) => MealPlan(id: 'coach-meal-$weekday', name: 'مربی', items: items);
+
+    List<MealPlan> menu() => [
+          for (var d = 1; d <= 7; d++)
+            coachDay(d, [
+              item('Eggs', Meal.breakfast),
+              item('Dates', const Meal('pre_workout')),
+              item('Rice', Meal.lunch),
+              item('Fish', Meal.dinner),
+              item('Milk', const Meal('before_bed')),
+            ]),
+        ];
+
+    test('agua y comida van a hoy aunque se esté viendo ayer', () {
+      final today = todayDate();
+      final yesterday = shiftDays(today, -1);
+      fit.setNutritionDay(yesterday);
+      final sip = fit.addWaterOn(today, 200)!;
+      final plan = coachDay(today.weekday, [item('Rice', Meal.lunch)]);
+      final logged = fit.logPlanMeal(plan, Meal.lunch, day: today);
+      final free = fit.logEntriesOn(today, [item('Soup', Meal.dinner)], Meal.dinner);
+      expect((fit.waterOn(today), fit.waterOn(yesterday)), (200, 0));
+      expect([for (final e in fit.entriesOn(today)) e.id], [logged.single.id, free.single.id]);
+      expect(fit.entriesOn(yesterday), isEmpty);
+      fit.removeWaterSip(sip);
+      fit.removeEntry(logged.single.id);
+      expect((fit.waterOn(today), fit.entriesOn(today).length), (0, 1));
+
+      fit.addWater(150);
+      expect(fit.waterOn(yesterday), 150, reason: 'el botón de la pantalla sigue en el día abierto');
+      expect(fit.logPlanMeal(plan, Meal.lunch), hasLength(1));
+      expect(fit.entriesOn(yesterday), hasLength(1));
+    });
+
+    test('el menú se guarda una vez y no pisa los planes propios', () {
+      final mine = fit.saveMealPlan(
+          MealPlan(id: '', name: 'Mío', items: [item('Pan', Meal.breakfast)]), {DateTime.monday});
+      expect(fit.hasOwnMealWeek, isTrue);
+      expect(fit.mirrorCoachMenu(menu()), isTrue);
+      expect(fit.mealWeek[1], mine.id);
+      expect(fit.mealWeek[2], 'coach-meal-2');
+      expect(fit.slotOf(const Meal('pre_workout'))!.name, 'قبل تمرین');
+
+      var told = 0;
+      void heard() => told++;
+      fit.addListener(heard);
+      expect(fit.mirrorCoachMenu(menu()), isFalse);
+      fit.removeListener(heard);
+      expect(told, 0);
+
+      expect(fit.mirrorCoachMenu(menu(), replaceOwn: true), isTrue);
+      expect(fit.mealWeek[1], 'coach-meal-1');
+      expect(fit.hasOwnMealWeek, isFalse);
+      expect(fit.mealPlanById(mine.id), isNotNull, reason: 'el plan propio sigue guardado');
+
+      expect(fit.mirrorCoachMenu([coachDay(3, [item('Kebab', Meal.lunch)])]), isTrue);
+      expect(fit.mealWeek, {3: 'coach-meal-3'});
+      expect(fit.mealPlanById('coach-meal-3')!.items.single.name, 'Kebab');
+      expect(fit.mirrorCoachMenu(const []), isFalse);
+      expect(fit.mealWeek, {3: 'coach-meal-3'});
+    });
+
+    test('un plan archivado a mano no vuelve solo', () {
+      fit.mirrorCoachMenu(menu());
+      fit.setPlanArchived('coach-meal-2', true);
+      expect(fit.mirrorCoachMenu(menu()), isFalse);
+      expect(fit.mealWeek.containsKey(2), isFalse);
+      fit.mirrorCoachMenu([coachDay(2, [item('Nuevo', Meal.lunch)])]);
+      expect(fit.mealWeek[2], 'coach-meal-2');
+    });
+
+    test('usar el menú del entrenador trae también los planes archivados, y nada cambia tras reiniciar', () {
+      fit.mirrorCoachMenu(menu());
+      fit.setPlanArchived('coach-meal-2', true);
+      expect(fit.mirrorCoachMenu(menu(), replaceOwn: true), isTrue);
+      expect(fit.mealWeek[2], 'coach-meal-2');
+      expect(fit.archivedPlans, isEmpty);
+      fit.persistNow();
+      fit.loadFromStore();
+      expect(fit.mirrorCoachMenu(menu()), isFalse);
+    });
+
+    test('la siguiente comida planeada sigue el orden del día', () {
+      fit.mirrorCoachMenu(menu());
+      final tomorrow = shiftDays(todayDate(), 1);
+      final seen = <String>[];
+      for (var next = fit.nextPlannedMeal(tomorrow); next != null; next = fit.nextPlannedMeal(tomorrow)) {
+        seen.add(next.meal.id);
+        fit.logPlanMeal(next.plan, next.meal, day: tomorrow);
+        expect(seen.length, lessThan(6));
+      }
+      expect(seen, ['breakfast', 'pre_workout', 'lunch', 'dinner', 'before_bed']);
+
+      final today = todayDate();
+      final now = fit.nextPlannedMeal(today)!;
+      final hour = DateTime.now().hour;
+      expect(
+          now.meal.id,
+          hour >= 22
+              ? 'before_bed'
+              : hour >= 18
+                  ? 'dinner'
+                  : hour >= 11
+                      ? 'lunch'
+                      : 'breakfast');
+      expect(now.items, hasLength(1));
+      fit.mealWeek.clear();
+      expect(fit.nextPlannedMeal(today), isNull);
+    });
+  });
 }

@@ -239,10 +239,17 @@ mixin RoutinesState on FitCore, LibraryState {
 
   List<String> planIdsFor(DateTime day) {
     final key = _dayKey(day);
-    return planMoves[_moveKey(key)] ?? planIdsOn(key.weekday);
+    final at = _moveKey(key);
+    return planMoves[at] ?? coachDays[at] ?? planIdsOn(key.weekday);
   }
 
-  bool movedOn(DateTime day) => planMoves.containsKey(_moveKey(_dayKey(day)));
+  bool coachPlansOn(DateTime day) => coachDays.containsKey(_moveKey(_dayKey(day)));
+
+  bool movedOn(DateTime day) {
+    final key = _moveKey(_dayKey(day));
+    final now = planMoves[key];
+    return now != null && !listEquals(now, coachDays[key]);
+  }
 
   Routine? routineById(String id) => _routine(id);
 
@@ -312,9 +319,11 @@ mixin RoutinesState on FitCore, LibraryState {
   bool get restingToday => restOn(todayDate());
 
   bool restOn(DateTime day) {
-    if (rotating) return rotationRestOn(day);
+    final coached = coachPlansOn(day);
+    if (rotating && !coached) return rotationRestOn(day);
     final key = _dayKey(day);
     if (key.isBefore(todayDate()) || _sessionsOnDay(key).isNotEmpty) return false;
+    if (coached) return routinesOn(key).isEmpty;
     return routinesOn(key).isEmpty && nextPlannedAfter(key) != null;
   }
 
@@ -359,7 +368,7 @@ mixin RoutinesState on FitCore, LibraryState {
   bool hasPlanOn(DateTime day) => routinesOn(day).isNotEmpty;
 
   List<Routine> routinesOn(DateTime day) =>
-      rotating ? _rotationOn(day) : [for (final id in planIdsFor(day)) ?_routine(id)];
+      rotating && !coachPlansOn(day) ? _rotationOn(day) : [for (final id in planIdsFor(day)) ?_routine(id)];
 
   void setRotation(bool on) {
     if (rotation == on) return;
@@ -515,14 +524,32 @@ mixin RoutinesState on FitCore, LibraryState {
     };
   }
 
+  /// Plans exactly these routines on one date, over the week and the coach.
+  void setDayRoutines(DateTime day, List<String> ids) {
+    final known = {for (final id in ids) if (_routine(id) != null) id}.toList();
+    final key = _moveKey(_dayKey(day));
+    if (listEquals(planMoves[key], known)) return;
+    planMoves[key] = known;
+    _pruneMoves();
+    _planChanged();
+  }
+
   void undoMoves(DateTime day) {
-    if (planMoves.remove(_moveKey(day)) == null) return;
+    if (!movedOn(day)) return;
+    final key = _moveKey(_dayKey(day));
+    final coach = coachDays[key];
+    if (coach == null) {
+      planMoves.remove(key);
+    } else {
+      planMoves[key] = [...coach];
+    }
     _planChanged();
   }
 
   void _pruneMoves() {
     final cutoff = _moveKey(todayDate().subtract(const Duration(days: 14)));
     planMoves.removeWhere((k, _) => k.compareTo(cutoff) < 0);
+    coachDays.removeWhere((k, _) => k.compareTo(cutoff) < 0);
   }
 
   void _planChanged() {
@@ -548,6 +575,20 @@ mixin RoutinesState on FitCore, LibraryState {
       }
     }
     return left.sublist(math.min(free, left.length));
+  }
+
+  /// The routine to start now, or null when today is a rest day or everything is done.
+  Routine? get nextUpToday => nextUpAt(DateTime.now());
+
+  Routine? nextUpAt(DateTime now) {
+    final today = _dayKey(now);
+    final left = [for (final r in pendingRoutinesOn(today)) if (r.exerciseIds.isNotEmpty) r];
+    // Before the day start hour it is still the evening of the day before.
+    final late = now.hour >= 14 || today.day != now.day;
+    if (late && left.where((r) => isCoachRoutineId(r.id)).length > 1) {
+      return left.where((r) => isCoachRoutineId(r.id) && r.id.endsWith('-pm')).firstOrNull ?? left.first;
+    }
+    return left.firstOrNull;
   }
 
   Routine? routineOn(DateTime day) {

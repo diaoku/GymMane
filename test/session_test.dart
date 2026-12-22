@@ -47,6 +47,11 @@ void main() {
     });
 
     test('#584 speaks its own language while the app stays in English', () {
+      fit.setLanguage('en');
+      addTearDown(() {
+        fit.setLanguage('fa');
+        setAppLanguage('en');
+      });
       fit.setVoiceLang('es');
       addTearDown(() => fit.setVoiceLang(null));
       fit.startCountdown = false;

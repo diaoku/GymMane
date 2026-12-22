@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'app_data.dart';
+
 /// Group challenges between members (no group shopping or purchases): everyone joins on their own.
 class Challenges {
   Challenges(String dataDir) : file = File('$dataDir${Platform.pathSeparator}challenges.json');
@@ -14,7 +16,7 @@ class Challenges {
     'workouts': ('جلسه‌ی تمرین', 'جلسه در روز', 'at least the target number of workouts logged that day'),
     'checkins': ('چک‌این روزانه', 'روز', 'a check-in that day'),
     'water': ('آب', 'لیتر در روز', 'water logged that day at least the target in liters'),
-    'steps': ('قدم', 'قدم در روز', 'steps typed in the check-in at least the target'),
+    'steps': ('قدم', 'قدم در روز', "steps of that day, typed in the next day's check-in, at least the target"),
     'smokefree': ('بدون سیگار', 'روز', 'zero cigarettes logged that day'),
     'protein': ('پروتئین', 'گرم در روز', 'protein logged that day at least the target in grams'),
     'nosugar': ('بدون شیرینی', 'روز', 'zero sweets logged that day'),
@@ -71,15 +73,16 @@ class Challenges {
 
   /// Whether [day] counts as done for this challenge, from one member's app state, check-ins and habits.
   static bool dayDone(Map c, DateTime day, Map<String, dynamic> state, List<Object?> checkins, Map habits) {
-    final key = day.toIso8601String().substring(0, 10);
+    final key = dayKey(day);
     final target = ((c['target'] as num?) ?? 1).toDouble();
-    final checkin = checkins.whereType<Map>().where((x) => x['date'] == key).firstOrNull;
+    Map? checkinOn(String date) => checkins.whereType<Map>().where((x) => x['date'] == date).firstOrNull;
+    final checkin = checkinOn(key);
     final hd = (((habits['days'] as Map?) ?? const {})[key] as Map?) ?? const {};
-    bool sameDay(Object? iso) => '${DateTime.tryParse('$iso')?.toLocal().toIso8601String() ?? ''}'.startsWith(key);
+    bool sameDay(Object? iso) => appDayKey(iso, state) == key;
     final n = state['nutrition'] is Map ? state['nutrition'] as Map : const {};
     switch (c['kind']) {
       case 'workouts':
-        return ((state['sessions'] as List?) ?? const []).whereType<Map>().where((s) => sameDay(s['d'])).length >= target;
+        return ((state['sessions'] as List?) ?? const []).whereType<Map>().where((s) => sessionDayKey(s, state) == key).length >= target;
       case 'checkins':
         return checkin != null;
       case 'water':
@@ -87,9 +90,14 @@ class Challenges {
         for (final w in (n['water'] as List?) ?? const []) {
           if (w is Map && sameDay(w['at'])) ml += ((w['ml'] as num?) ?? 0).toDouble();
         }
+        for (final e in (n['log'] as List?) ?? const []) {
+          if (e is Map && sameDay(e['at'])) ml += entryWaterMl(e);
+        }
         return ml >= target * 1000;
       case 'steps':
-        return ((checkin?['steps'] as num?) ?? 0) >= target;
+        // The check-in asks for yesterday's steps.
+        final next = checkinOn(dayKey(DateTime(day.year, day.month, day.day + 1)));
+        return ((next?['steps'] as num?) ?? 0) >= target;
       case 'smokefree':
         return day.isBefore(DateTime.now()) && ((hd['cig'] as num?) ?? 0) == 0;
       case 'protein':

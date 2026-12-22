@@ -256,13 +256,16 @@ class GymManeServer {
         } catch (_) {}
         final checkins = await s.coach.store.readList('checkins');
         final habits = await s.coach.store.readMap('habits');
+        // Days that can still become done: today, and for steps yesterday until today's check-in brings them.
+        final today = now.toIso8601String().substring(0, 10);
+        final pending = c['kind'] == 'steps' && !checkins.any((x) => x is Map && x['date'] == today) ? 2 : 1;
         var done = 0, streak = 0;
         for (var i = 0; i < upTo; i++) {
           final ok = Challenges.dayDone(c, start.add(Duration(days: i)), state, checkins, habits);
           if (ok) {
             done++;
             streak++;
-          } else if (i < upTo - 1) {
+          } else if (i < upTo - pending) {
             streak = 0;
           }
         }

@@ -452,6 +452,17 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
     return slot;
   }
 
+  /// The slot of [meal], added at the end under its own id when it is missing.
+  MealSlot ensureMealSlot(Meal meal, String name) {
+    final known = slotOf(meal);
+    if (known != null) return known;
+    final slot = MealSlot(meal, name: name.trim());
+    mealSlots.add(slot);
+    _persist();
+    notifyListeners();
+    return slot;
+  }
+
   void renameMealSlot(Meal m, String name) {
     final i = mealSlots.indexWhere((s) => s.meal == m);
     if (i < 0) return;
@@ -725,12 +736,16 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
     notifyListeners();
   }
 
-  void addWater([int? ml]) {
+  void addWater([int? ml]) => addWaterOn(nutritionDay, ml);
+
+  WaterSip? addWaterOn(DateTime day, [int? ml]) {
     final amount = ml ?? activeGoals.glassMl;
-    if (amount <= 0) return;
-    waterLog.add(WaterSip(_stampFor(nutritionDay), amount.clamp(1, 5000)));
+    if (amount <= 0) return null;
+    final sip = WaterSip(_stampFor(day), amount.clamp(1, 5000));
+    waterLog.add(sip);
     _persist();
     notifyListeners();
+    return sip;
   }
 
   int takeWidgetLog(String pending) {
@@ -1034,8 +1049,11 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
     notifyListeners();
   }
 
-  List<FoodEntry> _logCopies(Iterable<FoodEntry> items, Meal meal, {double factor = 1}) {
-    final at = _stampFor(nutritionDay);
+  List<FoodEntry> logEntriesOn(DateTime day, Iterable<FoodEntry> items, Meal meal) =>
+      _logCopies(items, meal, day: day);
+
+  List<FoodEntry> _logCopies(Iterable<FoodEntry> items, Meal meal, {double factor = 1, DateTime? day}) {
+    final at = _stampFor(day ?? nutritionDay);
     final added = [
       for (final e in items) e.copyWith(id: _newId('e'), at: at, meal: meal, servings: e.servings * factor),
     ];
@@ -1280,7 +1298,121 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
     return count;
   }
 
-  List<FoodEntry> logPlanMeal(MealPlan plan, Meal meal) => _logCopies(plan.itemsOf(meal), meal);
+  List<FoodEntry> logPlanMeal(MealPlan plan, Meal meal, {DateTime? day}) =>
+      _logCopies(plan.itemsOf(meal), meal, day: day);
+
+  static const coachPlanPrefix = 'coach-meal-';
+
+  static bool isCoachMealPlan(String id) => id.startsWith(coachPlanPrefix);
+
+  /// Meals the coach plans besides the default ones.
+  static const _coachMeals = {
+    'pre_workout': 'قبل تمرین',
+    'post_workout': 'بعد تمرین',
+    'before_bed': 'قبل خواب',
+  };
+
+  /// True when at least one weekday holds a meal plan the user made.
+  bool get hasOwnMealWeek => mealWeek.values.any((id) => !isCoachMealPlan(id) && mealPlanById(id) != null);
+
+  /// Saves the coach menu as meal plans with fixed ids, one per weekday. A weekday with the user's own
+  /// plan is left alone unless [replaceOwn]. Returns whether anything changed.
+  bool mirrorCoachMenu(List<MealPlan> plans, {bool replaceOwn = false}) {
+    final menu = {
+      for (final p in plans)
+        for (var d = 1; d <= 7; d++)
+          if (p.id == '$coachPlanPrefix$d' && p.items.isNotEmpty) d: p,
+    };
+    if (menu.isEmpty) return false;
+    var changed = false;
+    for (final MapEntry(key: day, value: plan) in menu.entries) {
+      for (final e in plan.items) {
+        if (_coachMeals[e.meal.id] case final name? when slotOf(e.meal) == null) {
+          ensureMealSlot(e.meal, name);
+          changed = true;
+        }
+      }
+      final i = mealPlans.indexWhere((p) => p.id == plan.id);
+      if (i < 0) {
+        mealPlans.add(plan.copyWith(color: plan.color < 0 ? mealPlans.length : null));
+        changed = true;
+      } else if (_menuText(mealPlans[i]) != _menuText(plan)) {
+        mealPlans[i] = plan.copyWith(color: mealPlans[i].color);
+        archivedPlans.remove(plan.id);
+        changed = true;
+      } else if (archivedPlans.contains(plan.id)) {
+        if (!replaceOwn) continue;
+        archivedPlans.remove(plan.id);
+        changed = true;
+      }
+      final now = mealWeek[day];
+      if (now == plan.id) continue;
+      if (now == null || replaceOwn || isCoachMealPlan(now) || mealPlanById(now) == null) {
+        mealWeek[day] = plan.id;
+        changed = true;
+      }
+    }
+    final current = {for (final p in menu.values) p.id};
+    bool old(String id) => isCoachMealPlan(id) && !current.contains(id);
+    if (mealPlans.any((p) => old(p.id)) || mealWeek.values.any(old)) {
+      mealPlans.removeWhere((p) => old(p.id));
+      archivedPlans.removeWhere(old);
+      mealWeek.removeWhere((_, id) => old(id));
+      changed = true;
+    }
+    if (changed) {
+      _persist();
+      notifyListeners();
+    }
+    return changed;
+  }
+
+  /// The plan without the ids and times that are new every time it is built.
+  static String _menuText(MealPlan p) => jsonEncode([
+        p.name,
+        for (final e in p.items) e.toJson()..remove('id')..remove('at'),
+      ]);
+
+  /// The planned meals in the order of the day, with the hour each one starts to count.
+  List<(Meal, int)> _mealHours(MealPlan plan) {
+    final coach = isCoachMealPlan(plan.id);
+    final planned = {for (final e in plan.items) e.meal};
+    final out = <(Meal, int)>[];
+    var hour = 0;
+    for (final m in coach ? planned : [for (final s in mealSlots) if (planned.contains(s.meal)) s.meal]) {
+      hour = slotOf(m)?.from ?? (m.id == 'before_bed' ? 22 : hour);
+      out.add((m, hour));
+    }
+    if (coach) {
+      // The coach lists the meals in order, so a snack before lunch is a morning snack.
+      for (var i = out.length - 2; i >= 0; i--) {
+        out[i] = (out[i].$1, math.min(out[i].$2, out[i + 1].$2));
+      }
+      return out;
+    }
+    final order = {for (final (i, m) in out.indexed) m.$1: i};
+    return out..sort((a, b) => a.$2 != b.$2 ? a.$2.compareTo(b.$2) : order[a.$1]!.compareTo(order[b.$1]!));
+  }
+
+  /// The planned meal to log next on [day]: from the current meal on, else the last one that was missed.
+  ({MealPlan plan, Meal meal, List<FoodEntry> items})? nextPlannedMeal(DateTime day) {
+    final plan = planOn(day);
+    if (plan == null) return null;
+    final meals = _mealHours(plan);
+    final now = DateTime.now();
+    var from = 0;
+    if (_dayKey(day) == todayDate()) {
+      final hourNow = _dayKey(now).day == now.day ? now.hour : now.hour + 24;
+      for (final (_, h) in meals) {
+        if (h <= hourNow) from = h;
+      }
+    }
+    final eaten = {for (final e in entriesOn(day)) e.meal};
+    final open = [for (final m in meals) if (!eaten.contains(m.$1)) m];
+    if (open.isEmpty) return null;
+    final (meal, _) = open.where((m) => m.$2 >= from).firstOrNull ?? open.last;
+    return (plan: plan, meal: meal, items: plan.itemsOf(meal));
+  }
 
   int logPlanDay(MealPlan plan) {
     var n = 0;
@@ -2037,11 +2169,21 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
   }
 
   void goNutrition() {
+    if (coachNav) return goFood();
     if (!nutritionBeta) return;
+    _openFoodToday();
+    pushRoute('nutrition');
+  }
+
+  void goFood() {
+    _openFoodToday();
+    _setRoute('nutrition', reset: true);
+  }
+
+  void _openFoodToday() {
     nutritionDay = todayDate();
     _nutritionSetOn = nutritionDay;
     FoodLibrary.load().then((_) => notifyListeners());
-    pushRoute('nutrition');
   }
 
   Set<String> suppFocus = {};

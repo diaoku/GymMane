@@ -73,6 +73,9 @@ abstract class FitCore extends ChangeNotifier {
   String rotationNextId = '';
   DateTime? rotationRestDay;
   final Map<String, List<String>> planMoves = {};
+
+  /// What the coach planned per date, next to [planMoves], which also holds what the user changed by hand.
+  final Map<String, List<String>> coachDays = {};
   final List<Exercise> customExercises = [];
 
   final _detailedMuscles = _DetailedMuscles();
@@ -329,10 +332,17 @@ abstract class FitCore extends ChangeNotifier {
 
   void goHome() => _setRoute('home', reset: true);
 
-  void goProgress() => _setRoute('progress', reset: true);
+  /// The app talks to a coach server, so the coach's own places replace the original four tabs.
+  bool get coachNav => ServerLink.instance.available;
 
-  void goExercises() => _setRoute('exercises', reset: true);
+  void goProgress() => coachNav ? pushRoute('progress') : _setRoute('progress', reset: true);
+
+  void goExercises() => coachNav ? pushRoute('exercises') : _setRoute('exercises', reset: true);
   void goCoach() => _setRoute('coach', reset: true);
+
+  void goTraining() => _setRoute('training', reset: true);
+
+  void goCoachPage(String id) => pushRoute('coach/$id');
 
   void goSettings() => _setRoute('settings', reset: true);
 
@@ -372,7 +382,11 @@ abstract class FitCore extends ChangeNotifier {
 
   int get routeDepth => _routeStack.length;
 
-  bool get showNav => const ['home', 'progress', 'exercises', 'settings'].contains(route);
+  bool get showNav {
+    if (!coachNav) return const ['home', 'progress', 'exercises', 'settings'].contains(route);
+    if (route.startsWith('coach/')) return route != 'coach/chat' && route != 'coach/intake';
+    return const ['home', 'training', 'nutrition', 'settings', 'progress', 'exercises'].contains(route);
+  }
 
   void setUnits(String u) {
     units = u;

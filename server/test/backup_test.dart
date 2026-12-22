@@ -34,17 +34,55 @@ void main() {
           {'at': today.toIso8601String(), 'ml': 2000},
           {'at': today.toIso8601String(), 'ml': 1200},
         ],
+        'log': [
+          {'at': today.toIso8601String(), 'w': 250, 'x': 2},
+          {'at': today.toIso8601String(), 'w': 300},
+          {'at': today.toIso8601String(), 'n': 'rice'},
+          {'at': today.subtract(const Duration(days: 1)).toIso8601String(), 'w': 5000},
+        ],
       },
       'sessions': [
         {'d': today.toIso8601String()},
       ],
     };
     expect(Challenges.dayDone({'kind': 'water', 'target': 3}, today, state, const [], const {}), isTrue);
+    expect(Challenges.dayDone({'kind': 'water', 'target': 4}, today, state, const [], const {}), isTrue, reason: 'drinks from the food log count');
+    expect(Challenges.dayDone({'kind': 'water', 'target': 4.1}, today, state, const [], const {}), isFalse);
     expect(Challenges.dayDone({'kind': 'workouts', 'target': 2}, today, state, const [], const {}), isFalse);
-    expect(Challenges.dayDone({'kind': 'steps', 'target': 8000}, today, state, [{'date': key, 'steps': 9000}], const {}), isTrue);
-    final yesterday = today.subtract(const Duration(days: 1));
+    // The check-in asks for yesterday's steps, so today's answer belongs to yesterday.
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    expect(Challenges.dayDone({'kind': 'steps', 'target': 8000}, today, state, [{'date': key, 'steps': 9000}], const {}), isFalse);
+    expect(Challenges.dayDone({'kind': 'steps', 'target': 8000}, yesterday, state, [{'date': key, 'steps': 9000}], const {}), isTrue);
     final ykey = yesterday.toIso8601String().substring(0, 10);
     expect(Challenges.dayDone({'kind': 'smokefree'}, yesterday, state, const [], {'days': {ykey: {'cig': 0}}}), isTrue);
     expect(Challenges.dayDone({'kind': 'smokefree'}, yesterday, state, const [], {'days': {ykey: {'cig': 2}}}), isFalse);
+  });
+
+  test('a late night counts for the day before when the app says so', () {
+    final state = <String, dynamic>{
+      'dayCutoff': 4,
+      'nutrition': {
+        'water': [
+          {'at': '2026-12-22T01:30:00.000', 'ml': 3000},
+        ],
+      },
+    };
+    bool done(int day) => Challenges.dayDone({'kind': 'water', 'target': 3}, DateTime(2026, 12, day), state, const [], const {});
+    expect(done(21), isTrue);
+    expect(done(22), isFalse);
+    state.remove('dayCutoff');
+    expect(done(21), isFalse);
+    expect(done(22), isTrue);
+  });
+
+  test('a workout that ends after midnight counts for the day it started', () {
+    final state = <String, dynamic>{
+      'sessions': [
+        {'d': '2026-12-22T00:30:00.000', 'dur': 3600},
+      ],
+    };
+    bool done(int day) => Challenges.dayDone({'kind': 'workouts', 'target': 1}, DateTime(2026, 12, day), state, const [], const {});
+    expect(done(21), isTrue);
+    expect(done(22), isFalse);
   });
 }

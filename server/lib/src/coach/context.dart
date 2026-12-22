@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:gymmane_mcp/gymmane_mcp.dart' show TrainingLog;
 
+import '../app_data.dart';
+
 /// Builds the "today" part of the prompt from the app state and the coach documents.
 /// This part changes every call, so it goes in the user message, after the cached prefix.
 class CoachContext {
@@ -33,6 +35,8 @@ class CoachContext {
   String render({int workoutDays = 14, bool full = true}) {
     final log = TrainingLog(state, now: now);
     final out = StringBuffer('# Today: $today\n');
+    final cutoff = dayCutoffOf(state);
+    if (cutoff > 0) out.writeln('In the app of this athlete, times before 0$cutoff:00 count for the day before.');
     out.writeln('\n## Athlete overview\n${log.overview()}');
     out.writeln('\n## Workouts of the last $workoutDays days (every set)\n${log.listWorkouts(days: workoutDays, limit: 30)}');
     if (full) {
@@ -179,18 +183,24 @@ class CoachContext {
   /// Body weight change per week over the last [days] (least squares), or null.
   double? weightRate({int days = 21}) {
     final from = now.subtract(Duration(days: days));
-    final pts = <(double, double)>[];
+    // One point per day, the newest: the app may hold several weighings of a day, and a check-in weight is
+    // saved in the app too.
+    final byDay = <String, (DateTime, double)>{};
     for (final b in (state['bodyweight'] as List?) ?? const []) {
       if (b is! Map || b['kg'] is! num) continue;
-      final d = DateTime.tryParse('${b['d']}');
-      if (d == null || d.isBefore(from)) continue;
-      pts.add((d.difference(from).inHours / 24, (b['kg'] as num).toDouble()));
+      final d = DateTime.tryParse('${b['d']}'), day = appDayKey(b['d'], state);
+      if (d == null || day == null || (byDay[day]?.$1.isAfter(d) ?? false)) continue;
+      byDay[day] = (d, (b['kg'] as num).toDouble());
     }
     for (final c in checkins.whereType<Map>()) {
       final d = DateTime.tryParse('${c['date']}');
-      if (d == null || d.isBefore(from) || c['weight'] is! num) continue;
-      pts.add((d.difference(from).inHours / 24, (c['weight'] as num).toDouble()));
+      if (d == null || c['weight'] is! num) continue;
+      byDay.putIfAbsent('${c['date']}', () => (d, (c['weight'] as num).toDouble()));
     }
+    final pts = [
+      for (final (d, kg) in byDay.values)
+        if (!d.isBefore(from)) (d.difference(from).inHours / 24, kg),
+    ];
     if (pts.length < 4) return null;
     final n = pts.length.toDouble();
     final sx = pts.fold(0.0, (a, p) => a + p.$1), sy = pts.fold(0.0, (a, p) => a + p.$2);
@@ -207,8 +217,9 @@ class CoachContext {
     final c = list.where((x) => x['date'] == todayKey).firstOrNull;
     if (c == null) return {};
     double? avg(String k) {
+      final before = list.reversed.where((x) => '${x['date']}'.compareTo(todayKey) < 0);
       final v = [
-        for (final x in list.reversed.skip(1).take(14))
+        for (final x in before.take(14))
           if (x[k] is num) (x[k] as num).toDouble(),
       ];
       return v.length < 3 ? null : v.reduce((a, b) => a + b) / v.length;
@@ -306,15 +317,15 @@ class CoachContext {
   String _intake(int days) {
     final n = state['nutrition'];
     if (n is! Map) return '';
-    final from = DateTime(now.year, now.month, now.day).subtract(Duration(days: days - 1));
+    final from = dayKey(DateTime(now.year, now.month, now.day - (days - 1)));
     final totals = <String, List<double>>{}; // kcal, p, c, f, waterMl, items
     final todayItems = <String>[];
-    final todayKey = now.toIso8601String().substring(0, 10);
+    final todayKey = dayKey(now), itemsKey = appDayKey(now, state); // differ shortly after midnight
     for (final e in (n['log'] as List?) ?? const []) {
       if (e is! Map) continue;
       final at = DateTime.tryParse('${e['at']}')?.toLocal();
-      if (at == null || at.isBefore(from)) continue;
-      final key = at.toIso8601String().substring(0, 10);
+      final key = appDayKey(e['at'], state);
+      if (at == null || key == null || key.compareTo(from) < 0) continue;
       final x = ((e['x'] as num?) ?? 1).toDouble();
       final m = (e['m'] as Map?) ?? const {};
       final t = totals[key] ??= [0, 0, 0, 0, 0, 0];
@@ -324,7 +335,7 @@ class CoachContext {
       t[3] += ((m['f'] as num?) ?? 0) * x;
       t[4] += ((e['w'] as num?) ?? 0) * x;
       t[5] += 1;
-      if (key == todayKey) {
+      if (key == itemsKey) {
         final g = ((e['g'] as num?) ?? 0) * x;
         todayItems.add('${'${at.hour}'.padLeft(2, '0')}:${'${at.minute}'.padLeft(2, '0')} ${e['n']}'
             '${g > 0 ? ' ${g.round()}g' : ''} (${(((m['k'] as num?) ?? 0) * x).round()} kcal)');
@@ -332,9 +343,9 @@ class CoachContext {
     }
     for (final w in (n['water'] as List?) ?? const []) {
       if (w is! Map) continue;
-      final at = DateTime.tryParse('${w['at']}')?.toLocal();
-      if (at == null || at.isBefore(from)) continue;
-      (totals[at.toIso8601String().substring(0, 10)] ??= [0, 0, 0, 0, 0, 0])[4] += ((w['ml'] as num?) ?? 0).toDouble();
+      final key = appDayKey(w['at'], state);
+      if (key == null || key.compareTo(from) < 0) continue;
+      (totals[key] ??= [0, 0, 0, 0, 0, 0])[4] += ((w['ml'] as num?) ?? 0).toDouble();
     }
     if (totals.isEmpty) return '';
     final keys = totals.keys.toList()..sort();
@@ -344,7 +355,7 @@ class CoachContext {
       out.writeln('- $k: ${t[0].round()} kcal · P ${t[1].round()} g · C ${t[2].round()} g · F ${t[3].round()} g · '
           'water ${(t[4] / 1000).toStringAsFixed(1)} L · ${t[5].round()} items logged');
     }
-    if (todayItems.isNotEmpty) out.writeln('Today, item by item: ${todayItems.join('; ')}');
+    if (todayItems.isNotEmpty) out.writeln('${itemsKey == todayKey ? 'Today' : itemsKey}, item by item: ${todayItems.join('; ')}');
     return out.toString().trim();
   }
 
@@ -416,12 +427,21 @@ class CoachContext {
     }).join('\n');
   }
 
+  static String allergyRule(Map health) {
+    final v = '${health['allergies'] ?? ''}'.trim();
+    return v.isEmpty ? '' : 'Allergies and intolerances (never suggest these foods or supplements): $v';
+  }
+
   String _health() {
     final out = StringBuffer();
     final history = '${health['history'] ?? ''}'.trim();
     if (history.isNotEmpty) out.writeln('Medical / injury history: $history');
     final meds = '${health['medication'] ?? ''}'.trim();
     if (meds.isNotEmpty) out.writeln('Medication: $meds');
+    final allergies = allergyRule(health);
+    if (allergies.isNotEmpty) out.writeln(allergies);
+    final notes = '${health['notes'] ?? ''}'.trim();
+    if (notes.isNotEmpty) out.writeln('Health notes: $notes');
     final tests = (health['blood'] as List?)?.whereType<Map>().toList() ?? const [];
     for (final t in tests.length > 3 ? tests.sublist(tests.length - 3) : tests) {
       final values = (t['values'] as List?)?.whereType<Map>().map((v) {
