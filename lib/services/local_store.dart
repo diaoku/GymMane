@@ -17,18 +17,20 @@ class Store {
     final person = ServerLink.person;
     if (_prefs == null && person != null) SharedPreferences.setPrefix('flutter.$person.');
     _prefs ??= await SharedPreferences.getInstance();
-    if (kIsWeb) await ServerLink.instance.connect();
+    if (kIsWeb) await ServerLink.instance.connect(_prefs!, legacy: _prefs!.getString(_key));
   }
 
   Map<String, dynamic> load() {
     final link = ServerLink.instance;
-    var raw = link.available ? link.remoteText : null;
-    if (raw == null) {
-      raw = _prefs?.getString(_key);
-      if (link.available && raw != null && raw.isNotEmpty) link.push(raw);
-    }
-    return decodeState(raw);
+    return decodeState(link.keeps ? link.takeStart() : _prefs?.getString(_key));
   }
+
+  /// Whether the state goes through [ServerLink], which then has to know what the app made of it: see [adopted].
+  bool get linked => ServerLink.instance.keeps;
+
+  /// The app has taken the state it was given; [data] is that state as the app writes it.
+  void adopted(Map<String, dynamic> data, {Map<String, String> raw = const {}}) =>
+      ServerLink.instance.adopted(_text(data, raw), data);
 
   static Map<String, dynamic> decodeState(String? raw) {
     if (raw == null || raw.isEmpty) return {};
@@ -46,19 +48,24 @@ class Store {
 
   Future<void> save(Map<String, dynamic> data, {Map<String, String> raw = const {}}) async {
     try {
-      var text = encode(data);
-      for (final e in raw.entries) {
-        text = text.replaceFirst(jsonEncode(rawMark(e.key)), e.value);
-      }
+      final text = _text(data, raw);
       final link = ServerLink.instance;
-      if (link.available) {
-        link.push(text);
+      if (link.keeps) {
+        link.save(text, data.keys);
         return;
       }
       await _prefs?.setString(_key, text);
     } catch (e) {
       debugPrint('Store.save failed: $e');
     }
+  }
+
+  static String _text(Map<String, dynamic> data, Map<String, String> raw) {
+    var text = encode(data);
+    for (final e in raw.entries) {
+      text = text.replaceFirst(jsonEncode(rawMark(e.key)), e.value);
+    }
+    return text;
   }
 
   static String rawMark(String tag) => '\u0000$tag\u0000';

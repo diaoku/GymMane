@@ -225,11 +225,23 @@ class FitState extends FitCore
     _stampMemberSince();
     _seedCalculatorsFromProfile();
     _loading = false;
+    noteAdopted();
     finishStaleRecovery();
     refreshAwards(silent: true);
     pendingAwards.clear();
     if (gamification) pendingAwards.addAll(unseenAwards);
     notifyListeners();
+  }
+
+  /// Tells the phone's copy how the state it handed out looks when this app writes it.
+  void noteAdopted() {
+    if (!Store.instance.linked) return;
+    _storing = {};
+    try {
+      Store.instance.adopted(toJson(), raw: _storing!);
+    } finally {
+      _storing = null;
+    }
   }
 
   void _stampMemberSince() {
