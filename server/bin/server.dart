@@ -15,6 +15,10 @@ Environment:
   GYMMANE_PASSWORD   ask for this password in the browser (optional)
   GYMMANE_PEOPLE     several people, each with their own data: "Ana, Pablo" or "Ana:pass1, Pablo:pass2"
   GYMMANE_SYNC       folder shared with your phone through Syncthing (default DATA/sync, "off" to disable)
+  GYMMANE_AI_KEY_JARVIS, _ANTHROPIC, _OPENAI, _GEMINI
+                     the AI key everybody shares; one typed by the admin in the app is used first
+  GYMMANE_AI_BUDGET_TOMAN, GYMMANE_AI_BUDGET_USD
+                     the admin's own monthly cap until one is set in the app; without a cap nobody can use the AI
   GYMMANE_KEEP_DAYS  daily copies of your data to keep (default 30)
 
   --health           exit 0 if the server answers, 1 if not''');
@@ -63,7 +67,7 @@ Environment:
       stdout.writeln('    Open:  http://localhost:${server.port}${s.base}');
       stdout.writeln('    Data:  ${Directory(s.dataDir).absolute.path}');
       if (s.syncDir != null) stdout.writeln('    Phone: ${Directory(s.syncDir!).absolute.path}');
-      stdout.writeln(s.password != null ? '    Password required.' : '    No password.');
+      stdout.writeln(s.needsPassword ? '    Password required.' : '    No password.');
     }
   } else {
     stdout.writeln('  Data:  ${Directory(config.dataDir).absolute.path}');

@@ -1,13 +1,16 @@
 import 'dart:io';
 
-import 'coach/coach.dart' show CoachKeys;
+import 'ai_access.dart' show CoachKeys;
 
 class Person {
-  const Person(this.name, this.label, this.password);
+  const Person(this.name, this.label, this.password, {this.passwordHash});
 
   final String name;
   final String label;
   final String? password;
+
+  /// Set for members: only the slow hash of their password is kept.
+  final String? passwordHash;
 
   String get display => label;
 

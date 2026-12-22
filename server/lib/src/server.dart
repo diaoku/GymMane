@@ -6,17 +6,21 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'ai_access.dart';
 import 'coach/coach.dart';
 import 'coach/coach_store.dart';
+import 'coach/llm.dart';
 import 'coach/push.dart';
 import 'coach/routes.dart';
 import 'config.dart';
 import 'media_store.dart';
 import 'phone_sync.dart';
 import 'pages.dart';
+import 'passwords.dart';
 import 'backup.dart';
 import 'challenges.dart';
 import 'people.dart';
+import 'serial.dart';
 import 'state_store.dart';
 import 'web_files.dart';
 
@@ -29,7 +33,8 @@ class Space {
       required this.syncDir,
       required this.password,
       required int keepDays,
-      CoachKeys coachKeys = const CoachKeys(),
+      required AiSeat access,
+      LlmProvider Function(String provider, String key)? providerFor,
       PartnerNotes? partnerNotes,
       PartnerBoard? partnerBoard})
       : store = StateStore(dataDir, keepDays: keepDays),
@@ -38,7 +43,8 @@ class Space {
         store: CoachStore(dataDir),
         state: store,
         media: media,
-        env: coachKeys,
+        access: access,
+        providerFor: providerFor,
         partnerNotes: partnerNotes,
         partnerBoard: partnerBoard,
         person: person?.display ?? '');
@@ -47,6 +53,8 @@ class Space {
   final Person? person;
   final String dataDir;
   final String? syncDir;
+
+  /// Readable: from the server's environment. A member has [Person.passwordHash] instead.
   final String? password;
   final StateStore store;
   final MediaFiles media;
@@ -72,13 +80,57 @@ class Space {
 
   void failed() => _fails.add(DateTime.now());
 
+  bool get needsPassword => password != null || person?.passwordHash != null;
+
+  // The last password that was right, as a keyed hash that lives only in memory: requests with basic
+  // authentication carry it every time and must not pay for the slow hash.
+  static final List<int> _key = List<int>.generate(32, (_) => Random.secure().nextInt(256));
+  List<int>? _right;
+  int _checking = 0;
+
+  /// Whether [given] opens this space. Counts failures; always false while [locked].
+  Future<bool> check(String given) async {
+    final hash = person?.passwordHash;
+    final plain = password;
+    if (locked) return false;
+    if (hash == null) {
+      final ok = plain == null || Passwords.same(utf8.encode(given), utf8.encode(plain));
+      if (!ok) failed();
+      return ok;
+    }
+    final quick = Hmac(sha256, _key).convert(utf8.encode(given)).bytes;
+    final right = _right;
+    if (right != null && Passwords.same(quick, right)) return true;
+    if (_fails.length + _checking >= maxFails) return false;
+    _checking++;
+    try {
+      final ok = await Passwords.matches(given, hash);
+      ok ? _right = quick : failed();
+      return ok;
+    } finally {
+      _checking--;
+    }
+  }
+
+  File get _loginKey => File('$dataDir/login.key');
+
+  /// Stops the phone copies and ends every session. The space can be started again.
+  Future<void> stop({bool signOut = false}) async {
+    sync?.stop();
+    if (!signOut) return;
+    _token = null;
+    _right = null;
+    if (await _loginKey.exists()) await _loginKey.delete();
+  }
+
   Future<void> start() async {
     await store.open();
     await media.open();
     await coach.open();
-    final pass = password;
+    // For a member the cookie comes from the stored hash: a quick hash of the password itself never exists.
+    final pass = person?.passwordHash ?? password;
     if (pass != null) {
-      final file = File('$dataDir/login.key');
+      final file = _loginKey;
       List<int> key;
       try {
         key = base64.decode((await file.readAsString()).trim());
@@ -98,14 +150,21 @@ class Space {
 }
 
 class GymManeServer {
-  GymManeServer(this.config);
+  GymManeServer(this.config, {this.providerFor});
+
+  /// Lets tests swap the network provider.
+  final LlmProvider Function(String provider, String key)? providerFor;
 
   final Config config;
   final List<Space> spaces = [];
+
+  /// Spaces of blocked people, to go on with the same documents when they are let in again.
+  final Map<String, Space> _parked = {};
   HttpServer? _http;
   Timer? _reminders;
   WebPush? _push;
   late final PeopleStore people = PeopleStore(config.dataDir);
+  late final AiAccess ai = AiAccess(config.dataDir, config.coach);
   late final Challenges challenges = Challenges(config.dataDir);
   late final WebFiles webFiles = WebFiles(Directory(config.webDir).absolute.path);
   late final Backups backups = Backups(config.dataDir, config.backupPassword);
@@ -127,12 +186,14 @@ class GymManeServer {
   }
 
   Future<void> start() async {
+    await ai.open();
     spaces
       ..clear()
       ..addAll(await _layout());
     for (final s in List.of(spaces)) {
       await s.start();
     }
+    await _oldAiSettings();
     try {
       final wp = await WebPush.open(File('${config.dataDir}/vapid.json'));
       _push = wp;
@@ -146,6 +207,7 @@ class GymManeServer {
       final now = DateTime.now().toUtc();
       if (now.minute == 0) unawaited(backups.daily().catchError((_) => null));
       for (final s in List.of(spaces)) {
+        if (!spaces.contains(s)) continue; // blocked while the others were served
         try {
           await s.coach.tick(now);
         } catch (_) {}
@@ -169,8 +231,62 @@ class GymManeServer {
     await webFiles.settled;
   }
 
+  /// The first start with ai.json takes over what the admin had set in his own coach settings.
+  Future<void> _oldAiSettings() async {
+    if (ai.broken) return;
+    final mark = File('${config.dataDir}/owner.txt');
+    final owner = shared ? _owner : (await mark.exists() ? (await mark.readAsString()).trim() : '');
+    if (owner.isNotEmpty) await ai.moveSolo(owner);
+    final admin = spaces.where((s) => s.coach.access.isAdmin).firstOrNull;
+    if (admin == null) return;
+    await ai.takeOver(admin.coach.store);
+    await _dropKeyCopies();
+  }
+
+  /// The admin may have typed the same key in a friend's app: once shared, it stays only in ai.json.
+  Future<void> _dropKeyCopies() async {
+    final names = {if (shared) ..._names else AiAccess.solo};
+    final stores = {for (final name in names) name: _storeOf(name)};
+    // Folders of people who are no longer on the list too.
+    final folders = Directory('${config.dataDir}/people');
+    if (await folders.exists()) {
+      await for (final d in folders.list()) {
+        final name = d.uri.pathSegments.lastWhere((p) => p.isNotEmpty);
+        if (d is Directory && !names.contains(name)) stores[name] = CoachStore(d.path);
+      }
+    }
+    for (final MapEntry(key: name, value: store) in stores.entries) {
+      try {
+        if (await ai.dropCopies(store)) {
+          stdout.writeln('A copy of the shared AI key was removed from the coach settings of $name.');
+        }
+      } on FileSystemException catch (_) {}
+    }
+  }
+
+  Iterable<String> get _names => {for (final p in config.people) p.name, for (final m in people.members) m.name};
+
+  /// The documents of anybody, blocked people included. A loaded space must always use its own store.
+  CoachStore _storeOf(String name) {
+    final space = shared ? spaceOf(name) ?? _parked[name] : spaces.first;
+    return space?.coach.store ?? CoachStore(_dirOf(name));
+  }
+
+  String _dirOf(String name) => !shared || name == _owner ? config.dataDir : '${config.dataDir}/people/$name';
+
+  /// Approved and not blocked, read live. The admin always is.
+  bool _allowed(String name) {
+    if (!shared || name == _owner) return true;
+    if (config.people.any((p) => p.name == name)) return !ai.broken && !ai.of(name).blocked;
+    return people.byName(name)?.status == 'active';
+  }
+
   Future<List<Space>> _layout() async {
     if (!shared) {
+      // Passwords from when it was shared: not readable in the file or its backups either.
+      final old = PeopleStore(config.dataDir);
+      await old.open();
+      await old.hashOld();
       return [
         Space(
             person: null,
@@ -178,7 +294,8 @@ class GymManeServer {
             syncDir: config.syncDir,
             password: config.password,
             keepDays: config.keepDays,
-            coachKeys: config.coach),
+            access: AiSeat(ai, AiAccess.solo),
+            providerFor: providerFor),
       ];
     }
     final taken = _taken;
@@ -201,9 +318,13 @@ class GymManeServer {
       await mark.writeAsString(owner, flush: true);
     }
     _owner = owner;
+    ai.admin = owner;
     await people.open();
+    // Before the daily backup and before anybody signs in.
+    await people.hashOld();
     return [
-      for (final p in config.people) _spaceFor(p),
+      for (final p in config.people)
+        if (_allowed(p.name)) _spaceFor(p),
       for (final m in people.members)
         if (m.status == 'active' && !config.people.any((p) => p.name == m.name) && !taken.contains(m.name)) _spaceFor(m.person),
     ];
@@ -211,14 +332,15 @@ class GymManeServer {
 
   Space _spaceFor(Person p) {
     final own = p.name == _owner;
-    final dir = own ? config.dataDir : '${config.dataDir}/people/${p.name}';
+    final dir = _dirOf(p.name);
     return Space(
         person: p,
         dataDir: dir,
         syncDir: config.syncDir == null ? null : (own ? config.syncDir : '$dir/sync'),
-        password: p.password ?? config.password,
+        password: p.passwordHash != null ? null : p.password ?? config.password,
         keepDays: config.keepDays,
-        coachKeys: config.coach,
+        access: AiSeat(ai, p.name, allowed: () => _allowed(p.name)),
+        providerFor: providerFor,
         partnerNotes: _partnerNotes,
         partnerBoard: _partnerBoard);
   }
@@ -321,49 +443,168 @@ class GymManeServer {
     return out;
   }
 
-  bool _isAdmin(Space space) => space.person != null && space.person!.name == _owner;
+  bool _isAdmin(Space space) => space.coach.access.isAdmin;
 
-  /// Admin: see requests and people, approve, disable or enable.
+  /// Everybody with their cap and their use of this month: first who waits for something from the admin.
+  Future<Map<String, Object?>> _peopleList() async {
+    Future<Map<String, Object?>> row(Map<String, Object?> base) async {
+      final name = '${base['name']}';
+      final seat = AiSeat(ai, name, allowed: () => _allowed(name));
+      final p = seat.person;
+      final pending = base['status'] == 'pending';
+      final store = _storeOf(name);
+      final used = pending ? const <Object?>[] : await store.readList('usage');
+      final damaged = store.damaged('usage');
+      final use = Coach.usageOf(used, seat, damaged: damaged);
+      final oldKeys = pending ? null : (await store.readMap('settings'))['keys'];
+      return {
+        ...base,
+        if (seat.isAdmin) 'admin': true,
+        'ai': p.on,
+        'cap': p.cap,
+        'currency': p.currency.isEmpty ? ai.currency : p.currency,
+        'friday': p.friday,
+        'needsCap': !pending && base['status'] == 'active' && (seat.cap == null || damaged),
+        // A key they typed in an older version; nothing uses it.
+        'oldKey': oldKeys is Map && oldKeys.isNotEmpty,
+        'usage': {for (final k in const ['month', 'usd', 'toman', 'tokens', 'calls', 'estimated', 'left', 'blocked']) k: use[k]},
+      };
+    }
+
+    final all = [
+      if (!shared) await row({'name': AiAccess.solo, 'label': 'شما', 'status': 'active', 'fixed': true}),
+      for (final p in config.people)
+        await row({'name': p.name, 'label': p.label, 'status': _allowed(p.name) ? 'active' : 'disabled', 'fixed': true}),
+      for (final m in List.of(people.members))
+        if (!config.people.any((p) => p.name == m.name)) await row(m.public),
+    ];
+    int rank(Map<String, Object?> p) => p['status'] == 'pending' ? 0 : p['needsCap'] == true ? 1 : 2;
+    return {
+      'admin': ai.admin,
+      'currency': ai.currency,
+      'people': [for (var i = 0; i < 3; i++) ...all.where((p) => rank(p) == i)],
+    };
+  }
+
+  /// Admin: the shared AI account, and people with their approval, cap and switches.
   Future<void> _admin(HttpRequest req, Space space, String route) async {
+    if (!_isAdmin(space)) return _json(req.response, {'error': 'admin only'}, status: HttpStatus.forbidden);
+    try {
+      if (req.method == 'GET') return await _adminRoute(req, route, const {});
+      final Map<String, Object?> body;
+      try {
+        body = (jsonDecode(utf8.decode(await _body(req, 65536) ?? const [])) as Map).cast<String, Object?>();
+      } catch (_) {
+        throw CoachError('bad_body', 'درخواست خوانده نشد؛ چیزی تغییر نکرد.');
+      }
+      await _adminWork.run(() => _adminRoute(req, route, body));
+    } on CoachError catch (e) {
+      _json(req.response, {'error': e.code, 'message': e.message}, status: e.status);
+    }
+  }
+
+  /// One change at a time: letting somebody in and blocking them must not overlap.
+  final _adminWork = Serial();
+
+  Future<void> _adminRoute(HttpRequest req, String route, Map<String, Object?> body) async {
     final res = req.response;
-    if (!_isAdmin(space)) return _json(res, {'error': 'admin only'}, status: HttpStatus.forbidden);
-    if (route == 'people' && req.method == 'GET') {
-      return _json(res, {
-        'admin': space.person!.name,
-        'people': [
-          for (final p in config.people) {'name': p.name, 'label': p.label, 'status': 'active', 'fixed': true},
-          for (final m in people.members) m.public,
-        ],
-      });
+    if (req.method == 'GET') {
+      if (route == 'people') return _json(res, await _peopleList());
+      if (route == 'ai') return _json(res, ai.public(forAdmin: true));
+      return _json(res, {'error': 'not found'}, status: HttpStatus.notFound);
+    }
+    if (route == 'ai' && req.method == 'PUT') {
+      await ai.change(body);
+      if (body['keys'] != null) await _dropKeyCopies();
+      return _json(res, ai.public(forAdmin: true));
     }
     if (req.method != 'POST') return _json(res, {'error': 'not found'}, status: HttpStatus.notFound);
-    final bytes = await _body(req, 8192);
-    var name = '';
-    try {
-      name = '${(jsonDecode(utf8.decode(bytes ?? const [])) as Map)['name'] ?? ''}';
-    } catch (_) {}
-    final m = people.byName(name);
-    if (m == null) return _json(res, {'error': 'unknown'}, status: HttpStatus.notFound);
+    final name = '${body['name'] ?? ''}';
+    final fixed = shared ? config.people.where((p) => p.name == name).firstOrNull : null;
+    final m = fixed == null ? people.byName(name) : null;
+    if (m == null && fixed == null && name != ai.admin) return _json(res, {'error': 'unknown'}, status: HttpStatus.notFound);
+    Never refuse(String code, String message) => throw CoachError(code, message);
+    bool? flag(String key) {
+      final v = body[key];
+      if (v != null && v is! bool) refuse(key, 'مقدار «$key» درست نیست.');
+      return v as bool?;
+    }
+
     switch (route) {
-      case 'people/approve' || 'people/enable':
-        m.status = 'active';
-        if (spaceOf(m.name) == null) {
-          final s = _spaceFor(m.person);
-          await s.start();
-          s.coach.push = _push;
-          spaces.add(s);
+      case 'people/approve':
+        if (m == null || m.status == 'active') refuse('active', 'این فرد از قبل فعال است.');
+        final on = flag('ai');
+        if (on == null) refuse('ai', 'مشخص کنید هوش مصنوعی برای این فرد روشن باشد یا نه.');
+        final friday = flag('friday');
+        await Coach.saveCap(ai, name, _storeOf(name), cap: ai.checkCap(body['cap'], body['currency']), on: on, friday: friday);
+        await _letIn(m);
+      case 'people/ai':
+        if (m?.status == 'pending') refuse('pending', 'اول درخواست این فرد را تایید کنید.');
+        final cap = body['cap'] == null ? null : ai.checkCap(body['cap'], body['currency']);
+        final on = flag('ai'), friday = flag('friday');
+        if (cap == null && on == null && friday == null) refuse('empty', 'چیزی برای تغییر فرستاده نشد.');
+        await Coach.saveCap(ai, name, _storeOf(name), cap: cap, on: on, friday: friday);
+      case 'people/enable':
+        if (fixed != null) {
+          await ai.setPerson(name, blocked: false);
+          await _openSpace(fixed);
+        } else if (m != null && m.status == 'disabled') {
+          // Otherwise a request could get in this way without a cap.
+          if (ai.of(name).cap == null) refuse('cap', 'اول سقف ماهانه را تعیین و درخواست را تایید کنید.');
+          await _letIn(m);
+        } else if (m?.status == 'pending') {
+          refuse('pending', 'اول درخواست این فرد را تایید کنید.');
         }
       case 'people/disable':
-        m.status = 'disabled';
-        spaces.removeWhere((s) => s.person?.name == m.name);
+        if (name == ai.admin) refuse('admin', 'مدیر را نمی‌شود مسدود کرد.');
+        if (fixed != null) {
+          await ai.setPerson(name, blocked: true);
+        } else if (m!.status == 'active') {
+          m.status = 'disabled';
+          await _savePeople(() => m.status = 'active');
+        } else if (m.status == 'pending') {
+          refuse('pending', 'این درخواست هنوز تایید نشده؛ می‌توانید آن را رد کنید.');
+        }
+        final s = spaceOf(name);
+        if (s != null) {
+          _parked[name] = s;
+          spaces.remove(s);
+          await s.stop(signOut: true);
+        }
       case 'people/reject':
-        if (m.status != 'pending') return _json(res, {'error': 'only pending'}, status: HttpStatus.badRequest);
+        if (m == null || m.status != 'pending') refuse('only_pending', 'فقط درخواست تاییدنشده را می‌شود رد کرد.');
         people.members.remove(m);
+        await _savePeople(() => people.members.add(m));
       default:
         return _json(res, {'error': 'not found'}, status: HttpStatus.notFound);
     }
-    await people.save();
-    return _json(res, {'ok': true, 'people': [for (final x in people.members) x.public]});
+    return _json(res, {'ok': true, ...await _peopleList()});
+  }
+
+  /// What was not saved must not stay in memory either.
+  Future<void> _savePeople(void Function() undo) async {
+    try {
+      await people.save();
+    } catch (_) {
+      undo();
+      rethrow;
+    }
+  }
+
+  Future<void> _letIn(Member m) async {
+    final before = m.status;
+    m.status = 'active';
+    await _savePeople(() => m.status = before);
+    await _openSpace(m.person);
+  }
+
+  Future<void> _openSpace(Person p) async {
+    if (spaceOf(p.name) != null) return;
+    final s = _parked[p.name] ?? _spaceFor(p);
+    await s.start();
+    s.coach.push = _push;
+    _parked.remove(p.name);
+    spaces.add(s);
   }
 
   Future<void> _signup(HttpRequest req) async {
@@ -389,14 +630,14 @@ class GymManeServer {
     final ip = req.connectionInfo?.remoteAddress.address ?? '?';
     final error = await people.ask(label, pass,
         ip: req.headers.value('x-forwarded-for')?.split(',').first.trim() ?? ip,
-        taken: {..._taken, for (final s in spaces) s.person?.name ?? ''});
+        taken: {..._taken, for (final p in config.people) p.name, for (final s in spaces) s.person?.name ?? ''});
     if (error != null) {
       res.write(signupPage(error: error, label: label));
       return;
     }
     res.write(signupPage(done: true, label: label.trim()));
     final admin = spaceOf(_owner);
-    if (admin != null) unawaited(admin.coach.notify('درخواست عضویت', '${label.trim()} می‌خواهد عضو شود. از «مربی ← بیشتر ← مدیریت افراد» تایید کنید.', tag: 'signup'));
+    if (admin != null) unawaited(admin.coach.notify('درخواست عضویت', '${label.trim()} می‌خواهد عضو شود. برای تعیین سقف و تایید بزنید.', tag: 'signup', url: './?open=coach/admin'));
   }
 
   /// Notes from the other people whose coach shares them, for [self]'s coach.
@@ -451,6 +692,11 @@ class GymManeServer {
     if (space == null) {
       if (path == '/api/health') return _json(res, {'ok': true});
       if (path == '/signup' && (req.method == 'GET' || req.method == 'POST')) return _signup(req);
+      if (parts.length > 1 && parts[1] == 'api' && _names.contains(parts.first.toLowerCase())) {
+        // Waiting or blocked. 401 makes an open app load again, which ends on the start page.
+        return _json(res, {'error': 'not_allowed', 'message': 'دسترسی شما فعال نیست؛ با مدیر صحبت کنید.'},
+            status: HttpStatus.unauthorized);
+      }
       if (parts.isNotEmpty && parts.first != 'api' && parts.last.contains('.') && parts.last != 'index.html') {
         return _static(req, path, null);
       }
@@ -491,7 +737,7 @@ class GymManeServer {
         ..set(HttpHeaders.locationHeader, shared ? '/' : space.base);
       return;
     }
-    if (!_authorized(req, space)) {
+    if (!await _authorized(req, space)) {
       if (rest.startsWith('/api/')) return _json(res, {'error': 'sign in'}, status: HttpStatus.unauthorized);
       final last = rest.substring(rest.lastIndexOf('/') + 1);
       if (last.contains('.') && last != 'index.html') return _static(req, rest, space);
@@ -525,14 +771,15 @@ class GymManeServer {
     try {
       given = Uri.splitQueryString(utf8.decode(bytes ?? const []))['password'] ?? '';
     } catch (_) {}
-    final pass = space.password;
-    if (pass != null && space.locked) return _loginPage(res, space);
-    if (pass != null && !_same(given, pass)) {
-      space.failed();
+    final locked = space.needsPassword;
+    if (locked && space.locked) return _loginPage(res, space);
+    if (locked && !await space.check(given)) {
       await Future<void>.delayed(const Duration(milliseconds: 800));
       return _loginPage(res, space, wrong: true);
     }
-    if (pass != null) _setCookie(req, space, space.token!, 400 * 24 * 3600);
+    // Null when the person was blocked in this moment.
+    final token = space.token;
+    if (locked && token != null) _setCookie(req, space, token, 400 * 24 * 3600);
     res.statusCode = HttpStatus.seeOther;
     res.headers
       ..set('cache-control', 'no-store')
@@ -548,39 +795,26 @@ class GymManeServer {
             '${secure ? '; Secure' : ''}');
   }
 
-  bool _authorized(HttpRequest req, Space space) {
-    final password = space.password;
-    if (password == null) return true;
+  Future<bool> _authorized(HttpRequest req, Space space) async {
+    if (!space.needsPassword) return true;
     final token = space.token;
     for (final line in req.headers[HttpHeaders.cookieHeader] ?? const <String>[]) {
       for (final part in line.split(';')) {
         final eq = part.indexOf('=');
         if (eq < 0 || part.substring(0, eq).trim() != space.cookie) continue;
-        if (token != null && _same(part.substring(eq + 1).trim(), token)) return true;
+        if (token != null && Passwords.same(utf8.encode(part.substring(eq + 1).trim()), utf8.encode(token))) return true;
       }
     }
     final header = req.headers.value(HttpHeaders.authorizationHeader) ?? '';
     if (!header.toLowerCase().startsWith('basic ')) return false;
+    final String given;
     try {
       final decoded = utf8.decode(base64.decode(header.substring(6).trim()));
-      final given = decoded.contains(':') ? decoded.substring(decoded.indexOf(':') + 1) : decoded;
-      if (space.locked) return false;
-      if (_same(given, password)) return true;
-      space.failed();
-      return false;
+      given = decoded.contains(':') ? decoded.substring(decoded.indexOf(':') + 1) : decoded;
     } catch (_) {
       return false;
     }
-  }
-
-  static bool _same(String a, String b) {
-    final x = utf8.encode(a);
-    final y = utf8.encode(b);
-    var diff = x.length ^ y.length;
-    for (var i = 0; i < x.length && i < y.length; i++) {
-      diff |= x[i] ^ y[i];
-    }
-    return diff == 0;
+    return space.check(given);
   }
 
   void _json(HttpResponse res, Object body, {int status = HttpStatus.ok}) {
@@ -613,7 +847,7 @@ class GymManeServer {
         'rev': now.rev,
         if (now.savedAt != null) 'savedAt': now.savedAt!.toIso8601String(),
         'source': now.source,
-        'auth': space.password != null,
+        'auth': space.needsPassword,
         if (space.person != null) 'person': space.person!.display,
         'sync': sync?.info ?? {'enabled': false},
       });
@@ -646,7 +880,12 @@ class GymManeServer {
       res.headers.set('x-gymmane-admin', '1');
       res.headers.set('x-gymmane-pending', '$pending');
     }
-    if (route.startsWith('coach/')) return handleCoach(req, space.coach, route.substring(6));
+    if (route.startsWith('coach/')) {
+      await handleCoach(req, space.coach, route.substring(6));
+      // The admin may have typed the key on the old settings page.
+      if (route == 'coach/settings' && method == 'PUT' && _isAdmin(space)) await _adminWork.run(_dropKeyCopies);
+      return;
+    }
     if (route == 'rev' && method == 'GET') return _json(res, {'rev': store.current.rev});
     if (route == 'state') {
       if (method == 'GET') {
@@ -733,6 +972,22 @@ class GymManeServer {
     'frag': 'application/octet-stream',
   };
 
+  static const _secrets = {AiAccess.fileName, 'people.json', 'login.key', 'vapid.json'};
+
+  /// Keys and personal data are never served, not even when the web files lie in the data folder itself.
+  bool _private(String root, List<String> parts) {
+    final names = [for (final p in parts) p.toLowerCase()];
+    if (names.any((n) => _secrets.any(n.startsWith))) return true;
+    final data = Directory(config.dataDir).absolute.path;
+    String plain(String p) => '${p.replaceAll('\\', '/').toLowerCase()}/'.replaceAll(RegExp('/+'), '/');
+    if (plain(data) != plain(root)) {
+      // The data folder may lie in the web folder; the other way round the web files stay public.
+      return plain(data).startsWith(plain(root)) && '${plain(root)}${names.join('/')}/'.startsWith(plain(data));
+    }
+    return const {'coach', 'people', 'history', 'backups', 'media', 'sync', 'fonts'}.contains(names.firstOrNull) ||
+        (names.length == 1 && RegExp(r'^(state|sync|owner|challenges)\b').hasMatch(names.single));
+  }
+
   Future<void> _static(HttpRequest req, String path, Space? space) async {
     final res = req.response;
     if (req.method != 'GET' && req.method != 'HEAD') {
@@ -766,7 +1021,8 @@ class GymManeServer {
     var rel = Uri.decodeComponent(path);
     if (rel.isEmpty || rel.endsWith('/')) rel = '${rel}index.html';
     final parts = rel.split('/').where((p) => p.isNotEmpty).toList();
-    if (parts.any((p) => p == '..' || p.startsWith('.'))) {
+    // The last three mean another file on Windows.
+    if (parts.any((p) => p.startsWith('.') || p.endsWith('.') || p.endsWith(' ') || p.contains(RegExp(r'[\\:]'))) || _private(root, parts)) {
       res.statusCode = HttpStatus.notFound;
       return;
     }
