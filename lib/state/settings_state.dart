@@ -188,16 +188,17 @@ mixin SettingsState on FitCore, ToolsState, LibraryState {
   bool onboarded = false;
   bool alarmAllowed = true;
   int? alarmAskedAt;
-  String language = 'en';
+  String language = 'fa';
 
   Locale get locale => localeOf(language);
 
-  void _adoptDeviceLanguage() =>
-      _applyLanguage(PlatformDispatcher.instance.locale.toLanguageTag());
+  /// This fork is made for Persian speakers: a new person starts in Persian (Settings can change it).
+  void _adoptDeviceLanguage() => _applyLanguage('fa');
 
   void _applyLanguage(String code) {
     setAppLanguage(code);
     language = appLanguage;
+    AppTheme.useLanguage(appLanguage);
   }
 
   void setThemePref(String pref) {

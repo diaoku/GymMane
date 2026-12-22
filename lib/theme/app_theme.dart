@@ -5,9 +5,22 @@ import 'app_colors.dart';
 class AppTheme {
   AppTheme._();
 
-  static const String disp = 'Nunito';
-  static const String sans = 'Nunito';
-  static const String round = 'Nunito';
+  static String _family = 'Nunito';
+
+  /// The Persian font: a font installed on the server (see CustomFont) or the bundled Vazirmatn.
+  static String persian = 'Vazirmatn';
+
+  /// Glyphs missing from the main font come from these, so Persian text never renders empty.
+  static List<String> get fallback => [persian, 'Vazirmatn', 'Nunito'];
+
+  static String get disp => _family;
+  static String get sans => _family;
+  static String get round => _family;
+
+  /// Persian, Arabic and Urdu use the Persian font for everything; other languages keep Nunito.
+  static void useLanguage(String code) {
+    _family = const {'fa', 'ar', 'ur'}.contains(code.split(RegExp('[-_]')).first) ? persian : 'Nunito';
+  }
 
   static ThemeData get dark => _build(Brightness.dark, GymColors.dark);
   static ThemeData get amoled => _build(Brightness.dark, GymColors.amoled);
@@ -26,6 +39,7 @@ class AppTheme {
       ),
       textTheme: base.textTheme.apply(
         fontFamily: sans,
+        fontFamilyFallback: fallback,
         bodyColor: gc.text,
         displayColor: gc.text,
       ),
@@ -64,6 +78,7 @@ class AppTheme {
   }) =>
       TextStyle(
         fontFamily: disp,
+        fontFamilyFallback: fallback,
         fontSize: size,
         fontWeight: weight,
         color: color,
@@ -80,6 +95,7 @@ class AppTheme {
   }) =>
       TextStyle(
         fontFamily: round,
+        fontFamilyFallback: fallback,
         fontSize: size,
         fontWeight: weight,
         color: color,
@@ -96,6 +112,7 @@ class AppTheme {
   }) =>
       TextStyle(
         fontFamily: sans,
+        fontFamilyFallback: fallback,
         fontSize: size,
         fontWeight: weight,
         color: color,

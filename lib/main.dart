@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app/gymmane_app.dart';
+import 'services/custom_font.dart';
 import 'services/alarm_store.dart';
 import 'services/auto_backup.dart';
 import 'services/device_kind.dart';
@@ -47,6 +48,7 @@ Future<void> main() async {
     AlarmStore.init(),
     RestAlarm.instance.init(),
   ]);
+  await CustomFont.load();
   GraphicsMode.load();
   AppIcon.load();
   fit.loadFromStore();

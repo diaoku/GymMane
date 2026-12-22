@@ -47,6 +47,14 @@ docker compose up -d
 - **Update:** `docker compose pull && docker compose up -d`.
 - **Images:** `ghcr.io/diaoku/gymmane-coach:latest` (every change) or `:1.0.0` (a release).
 
+## Language and font
+
+- The whole app is **Persian and right-to-left by default**, from the sign-in page to every screen. Each person can change the language in Settings.
+- The default font is **Vazirmatn** (free, OFL), bundled with the app.
+- **Your own font on your server:** put `.ttf` or `.otf` files in a `fonts` folder inside the server's data folder (`deploy/data/fonts/`). The app loads them at start and uses them for all text.
+  - Each file's weight comes from its name: Regular, Medium, SemiBold, Bold, ExtraBold, Black.
+- Keep commercial fonts out of the public repository; install them only on your own server, as their license allows.
+
 ## Backups
 
 With `GYMMANE_BACKUP_PASSWORD` the server keeps an encrypted copy of all data every day in `data/backups` (last 14). The admin can download the latest from the app.

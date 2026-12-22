@@ -277,6 +277,42 @@ class GymManeServer {
     });
   }
 
+  /// Fonts the owner of the server put in `<data>/fonts` (for example a licensed Persian font): the app loads
+  /// them at start and uses them for every text. They never go into the public repository.
+  Future<List<Map<String, Object?>>> _fonts() async {
+    final dir = Directory('${config.dataDir}/fonts');
+    if (!await dir.exists()) return const [];
+    final out = <Map<String, Object?>>[];
+    await for (final f in dir.list()) {
+      if (f is! File) continue;
+      final name = f.uri.pathSegments.last;
+      if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9 ._-]{0,100}\.(ttf|otf)$', caseSensitive: false).hasMatch(name)) continue;
+      final lower = name.toLowerCase();
+      final weight = lower.contains('extrablack')
+          ? 900
+          : lower.contains('black')
+              ? 900
+              : lower.contains('extrabold')
+                  ? 800
+                  : lower.contains('semibold')
+                      ? 600
+                      : lower.contains('bold')
+                          ? 700
+                          : lower.contains('medium')
+                              ? 500
+                              : lower.contains('extralight')
+                                  ? 200
+                                  : lower.contains('light')
+                                      ? 300
+                                      : lower.contains('thin')
+                                          ? 100
+                                          : 400;
+      out.add({'file': name, 'weight': weight});
+    }
+    out.sort((a, b) => '${a['file']}'.compareTo('${b['file']}'));
+    return out;
+  }
+
   bool _isAdmin(Space space) => space.person != null && space.person!.name == _owner;
 
   /// Admin: see requests and people, approve, disable or enable.
@@ -582,6 +618,17 @@ class GymManeServer {
         ..contentType = ContentType.binary
         ..set('content-disposition', 'attachment; filename="${f.uri.pathSegments.last}"');
       await res.addStream(f.openRead());
+      return;
+    }
+    if (route == 'fonts' && method == 'GET') return _json(res, await _fonts());
+    if (route.startsWith('fonts/') && method == 'GET') {
+      final name = Uri.decodeComponent(route.substring(6));
+      final ok = (await _fonts()).any((f) => f['file'] == name);
+      if (!ok) return _json(res, {'error': 'missing'}, status: HttpStatus.notFound);
+      res.headers
+        ..contentType = ContentType('font', name.toLowerCase().endsWith('.otf') ? 'otf' : 'ttf')
+        ..set('cache-control', 'private, max-age=86400');
+      await res.addStream(File('${config.dataDir}/fonts/$name').openRead());
       return;
     }
     if (route.startsWith('admin/')) return _admin(req, space, route.substring(6));

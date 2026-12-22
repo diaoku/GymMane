@@ -1,3 +1,4 @@
+import 'jalali.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -346,19 +347,37 @@ extension GymL10n on AppLocalizations {
   String monthName(int m) =>
       _capitalize(_dates(DateFormat.MMMM).format(DateTime(2024, m)));
 
-  String monthYear(DateTime d) => _capitalize(_dates(DateFormat.yMMMM).format(d));
+  String monthYear(DateTime d) {
+    if (appLanguage == 'fa') {
+      final j = Jalali.fromDate(d);
+      return '${j.monthName} ${faDigits(j.year)}';
+    }
+    return _capitalize(_dates(DateFormat.yMMMM).format(d));
+  }
 
   String fullDate(DateTime d) => '${weekday(d.weekday)}, ${shortDateYear(d)}';
 
   String longDate(DateTime d) => '${weekday(d.weekday)}, ${shortDate(d)}';
 
-  String shortDate(DateTime d) => _dates(DateFormat.MMMd).format(d);
+  String shortDate(DateTime d) {
+    if (appLanguage == 'fa') {
+      final j = Jalali.fromDate(d);
+      return '${faDigits(j.day)} ${j.monthName}';
+    }
+    return _dates(DateFormat.MMMd).format(d);
+  }
 
   String clockTime(DateTime d) => _dates(DateFormat.Hm).format(d);
 
-  String shortDateYear(DateTime d) => _dates(DateFormat.yMMMd).format(d);
+  String shortDateYear(DateTime d) {
+    if (appLanguage == 'fa') {
+      final j = Jalali.fromDate(d);
+      return '${faDigits(j.day)} ${j.monthName} ${faDigits(j.year)}';
+    }
+    return _dates(DateFormat.yMMMd).format(d);
+  }
 
-  String shortMonthYear(DateTime d) => _dates(DateFormat.yMMM).format(d);
+  String shortMonthYear(DateTime d) => appLanguage == 'fa' ? monthYear(d) : _dates(DateFormat.yMMM).format(d);
 
   String catalogName(String id, String fallback) => _catalogNames[appLanguage]?[id] ?? fallback;
 

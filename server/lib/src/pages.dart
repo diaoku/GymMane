@@ -28,14 +28,14 @@ const _style = '''
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; background: #0A0A0A; color: #F2EEE9; }
 body { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 32px 16px;
-  font-family: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  font-family: Vazirmatn, "Nunito", Tahoma, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 main { width: 100%; max-width: 360px; display: flex; flex-direction: column; align-items: center; }
 .icon { width: 72px; height: 72px; border-radius: 16px; }
 h1 { margin: 22px 0 6px; max-width: 100%; font-size: 28px; font-weight: 800; letter-spacing: -.02em; text-align: center;
   overflow-wrap: anywhere; }
 p { margin: 0 0 22px; color: #8C857F; font-size: 14px; font-weight: 600; text-align: center; }
 nav, form { width: 100%; display: flex; flex-direction: column; gap: 8px; }
-.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px 10px 10px;
+.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 10px 10px 16px;
   border-radius: 16px; background: #161514; color: inherit; text-decoration: none; transition: background .15s ease; }
 .row:hover, .row:focus-visible { background: #1F1D1B; outline: none; }
 .row:active { background: #262321; }
@@ -61,7 +61,7 @@ button:active { transform: scale(.98); opacity: .9; }
 ''';
 
 String _page(String body, String script) => '''<!DOCTYPE html>
-<html lang="en">
+<html lang="fa" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -77,9 +77,6 @@ String _page(String body, String script) => '''<!DOCTYPE html>
 $body
 </main>
 <script>
-var es = (navigator.language || '').toLowerCase().indexOf('es') === 0;
-function say(id, en, sp) { var e = document.getElementById(id); if (e) e[e.tagName === 'INPUT' ? 'placeholder' : 'textContent'] = es ? sp : en; }
-if (es) document.documentElement.lang = 'es';
 $script
 </script>
 </body>
@@ -91,32 +88,27 @@ String pickerPage(List<Person> people) {
     final label = _esc(p.display);
     rows.write('<a class="row" href="/${p.name}/"><span class="dot">${_esc(p.display.substring(0, 1).toUpperCase())}</span>'
         '<span class="name">$label</span>'
-        '<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M96 48l80 80-80 80" fill="none" '
+        '<svg viewBox="0 0 256 256" aria-hidden="true"><path d="M160 48l-80 80 80 80" fill="none" '
         'stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/></svg></a>');
   }
   return _page(
-    '<h1 id="t">Who\'s training?</h1>\n<p id="s">Each person has their own data.</p>\n<nav>$rows</nav>'
-        '<a class="back" href="/signup" dir="rtl">عضو نیستید؟ درخواست عضویت</a>',
-    "say('t', \"Who's training?\", '¿Quién entrena?');\nsay('s', 'Each person has their own data.', 'Cada persona tiene sus propios datos.');",
+    '<h1 id="t">چه کسی تمرین می‌کند؟</h1>\n<p id="s">هر نفر داده‌ها و مربی خودش را دارد.</p>\n<nav>$rows</nav>'
+        '<a class="back" href="/signup">عضو نیستید؟ درخواست عضویت</a>',
+    '',
   );
 }
 
 String loginPage({required String action, Person? person, bool wrong = false, bool wait = false, bool shared = false}) {
   final title = person == null ? 'GymMane' : _esc(person.display);
   final user = person?.name ?? 'gymmane';
-  final back = shared ? '<a class="back" id="b" href="/">Not you?</a>' : '';
+  final back = shared ? '<a class="back" id="b" href="/">شما نیستید؟</a>' : '';
   return _page(
-    '<h1>$title</h1>\n<p id="s">Enter your password to continue.</p>\n'
+    '<h1>$title</h1>\n<p id="s">برای ادامه رمزتان را وارد کنید.</p>\n'
         '<form method="post" action="$action"${wrong || wait ? ' class="bad"' : ''}${wait ? ' data-wait="1"' : ''}>'
         '<input class="hide" type="text" name="username" value="$user" autocomplete="username" tabindex="-1" aria-hidden="true">'
-        '<input id="p" type="password" name="password" placeholder="Password" autocomplete="current-password" autofocus required>'
-        '<div class="err" id="e" role="alert">${wait ? 'Too many tries. Wait a few minutes and try again.' : 'That password isn\'t right.'}</div>'
-        '<button id="go" type="submit">Sign in</button></form>$back',
-    "say('s', 'Enter your password to continue.', 'Escribe tu contraseña para entrar.');\n"
-        "say('p', 'Password', 'Contraseña');\n"
-        "if (document.querySelector('form[data-wait]')) say('e', 'Too many tries. Wait a few minutes and try again.', 'Demasiados intentos. Espera unos minutos y vuelve a probar.');\n"
-        "else say('e', \"That password isn't right.\", 'Esa contraseña no es correcta.');\n"
-        "say('go', 'Sign in', 'Entrar');\n"
-        "say('b', 'Not you?', '¿No eres tú?');",
+        '<input id="p" type="password" name="password" placeholder="رمز" autocomplete="current-password" autofocus required>'
+        '<div class="err" id="e" role="alert">${wait ? 'تلاش‌های زیادی شد؛ چند دقیقه صبر کنید و دوباره امتحان کنید.' : 'رمز درست نیست.'}</div>'
+        '<button id="go" type="submit">ورود</button></form>$back',
+    '',
   );
 }

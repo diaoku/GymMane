@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../services/coach_api.dart';
 import '../services/coach_plan.dart';
+import '../models/profile.dart' show kDefaultName;
 import 'fit_state.dart';
 
 /// State of the AI coach screens. Everything lives on the server; this keeps the last answers.
@@ -122,6 +123,9 @@ class CoachState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Shows a message set directly on [error] (refreshes the screen).
+  void clearErrorLater() => notifyListeners();
+
   Future<void> load() => _run('load', () async {
         final s = await api.status();
         settings = (s['settings'] as Map<String, dynamic>?) ?? {};
@@ -132,6 +136,8 @@ class CoachState extends ChangeNotifier {
         onboarded = s['onboarded'] == true;
         readiness = (s['readiness'] as Map<String, dynamic>?) ?? {};
         person = '${s['person'] ?? ''}';
+        // A new person still carries the app's placeholder name: use the name they joined with.
+        if (fit.profile.name == kDefaultName && person.isNotEmpty) fit.updateProfile(name: person);
         _applyCalories();
         try {
           await api.people();

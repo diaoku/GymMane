@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../models/profile.dart' show kDefaultName;
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
@@ -45,7 +46,7 @@ const _steps = [
     _Q('هدف اصلی', 'مهم‌ترین هدف کدام است؟', _Kind.text, hint: 'مثلاً: کاهش چربی شکم بدون از دست دادن قدرت'),
     _Q('هدف عددی', 'هدف عددی و زمان', _Kind.text, hint: 'مثلاً: ۷۸ کیلو و چربی ۱۲٪ تا خرداد', optional: true),
     _Q('تغییر وزن هفتگی (کیلو)', 'تغییر وزن هفتگی دلخواه', _Kind.one,
-        options: ['-1', '-0.75', '-0.5', '-0.25', '0', '+0.25', '+0.5'], hint: 'منفی = کاهش وزن'),
+        options: ['-1', '-0.75', '-0.5', '-0.25', '0', '+0.25', '+0.5']),
   ]),
   _Step('سابقه‌ی تمرین', PhosphorIconsRegular.barbell, [
     _Q('سابقه', 'چند وقت است تمرین می‌کنید؟', _Kind.one, options: ['تازه شروع کرده‌ام', 'کمتر از ۱ سال', '۱ تا ۳ سال', '۳ تا ۵ سال', 'بیشتر از ۵ سال']),
@@ -115,12 +116,15 @@ class _CoachIntakeState extends State<CoachIntake> {
   @override
   void initState() {
     super.initState();
+    // Only real data: a new person's profile still holds the app's placeholder values.
     final p = fit.profile;
-    _a['جنسیت'] = p.sex == 'female' ? 'زن' : 'مرد';
-    _controller('سن').text = '${p.age}';
-    _controller('قد (سانتی‌متر)').text = p.heightCm.round().toString();
-    final w = fit.latestBodyweightKg ?? p.weightKg;
-    _controller('وزن (کیلو)').text = w.toStringAsFixed(1);
+    if (fit.onboarded) {
+      _a['جنسیت'] = p.sex == 'female' ? 'زن' : 'مرد';
+      _controller('سن').text = '${p.age}';
+      _controller('قد (سانتی‌متر)').text = p.heightCm.round().toString();
+    }
+    final w = fit.latestBodyweightKg ?? (fit.onboarded ? p.weightKg : null);
+    if (w != null) _controller('وزن (کیلو)').text = w.toStringAsFixed(1);
     _places.add({'name': 'باشگاه', 'kind': 'gym', 'missing': <String>[], 'extra': <String>[], 'notes': ''});
   }
 
@@ -168,13 +172,49 @@ class _CoachIntakeState extends State<CoachIntake> {
       },
     });
     if (coach.error != null) return setState(() => _error = coach.error);
+    _copyToProfile(a);
     await coach.load();
     if (!mounted) return;
+    if (!coach.hasKey) {
+      coach.error = 'پرسشنامه ذخیره شد ✅ برای ساختن برنامه، کلید هوش مصنوعی را در «بیشتر ← تنظیمات مربی» وارد کنید.';
+      openCoachTab(5);
+      coach.clearErrorLater();
+      return;
+    }
     setState(() => _building = true);
     await coach.newWeek(note: 'اولین برنامه بعد از پرسشنامه');
     await coach.newMeals(note: 'اولین منو بعد از پرسشنامه');
     if (mounted) setState(() => _building = false);
     openCoachTab(1);
+  }
+
+  /// Sex, age, height and weight also go to the app's own profile, so every screen agrees.
+  void _copyToProfile(Map<String, Object> a) {
+    double? num(Object? v) => double.tryParse(_latin('${v ?? ''}'));
+    final age = num(a['سن']), height = num(a['قد (سانتی‌متر)']), weight = num(a['وزن (کیلو)']);
+    fit.updateProfile(
+      name: fit.profile.name == kDefaultName && coach.person.isNotEmpty ? coach.person : null,
+      sex: a['جنسیت'] == 'زن' ? 'female' : a['جنسیت'] == 'مرد' ? 'male' : null,
+      ageDelta: age == null ? null : age.round() - fit.profile.age,
+      heightDelta: height == null ? null : height - fit.profile.heightCm,
+    );
+    if (weight != null && weight > 25 && weight < 350) fit.addBodyweight(weight);
+  }
+
+  static String _latin(String s) {
+    const fa = '۰۱۲۳۴۵۶۷۸۹', ar = '٠١٢٣٤٥٦٧٨٩';
+    return s.split('').map((c) {
+      final i = fa.indexOf(c), j = ar.indexOf(c);
+      return i >= 0 ? '$i' : j >= 0 ? '$j' : c == '٫' ? '.' : c;
+    }).join();
+  }
+
+  static String _optionLabel(_Q q, String o) {
+    if (q.key != 'تغییر وزن هفتگی (کیلو)') return o;
+    final v = double.parse(o);
+    if (v == 0) return 'حفظ وزن';
+    final kg = faNum(v.abs());
+    return v < 0 ? 'کاهش $kg کیلو در هفته' : 'افزایش $kg کیلو در هفته';
   }
 
   @override
@@ -266,7 +306,7 @@ class _CoachIntakeState extends State<CoachIntake> {
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final o in q.options)
               ChoiceChip(
-                label: Text(o),
+                label: Text(_optionLabel(q, o)),
                 selected: picked.contains(o),
                 onSelected: (on) => setState(() {
                   if (many) {

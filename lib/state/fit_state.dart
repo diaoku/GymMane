@@ -46,6 +46,7 @@ import '../services/supplement_reminder.dart';
 import '../services/train_reminder.dart';
 import '../services/voice_coach.dart';
 import '../services/workout_import.dart';
+import '../theme/app_theme.dart';
 
 export '../models/day_clock.dart';
 
