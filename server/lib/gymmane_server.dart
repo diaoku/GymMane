@@ -1,3 +1,4 @@
+export 'src/ai_access.dart';
 export 'src/config.dart';
 export 'src/media_store.dart';
 export 'src/phone_sync.dart';

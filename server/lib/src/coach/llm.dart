@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 /// One image sent to the model (already base64 encoded).
 class LlmImage {
@@ -43,6 +44,28 @@ class LlmRequest {
   final Map<String, Object?>? schema;
   final int maxTokens;
   final String effort;
+
+  /// Tokens of the whole request, rather too many than too few: it is reserved before the call. Persian takes
+  /// about one token for two letters, English one for four; a gateway gets the schema twice.
+  int get inputEstimate {
+    var n = 0.0;
+    void add(String text, [int times = 1]) {
+      var ascii = 0;
+      for (final c in text.codeUnits) {
+        if (c < 128) ascii++;
+      }
+      n += times * (ascii / 3 + (text.length - ascii));
+    }
+
+    add(system);
+    add(stableContext);
+    if (schema != null) add(jsonEncode(schema), 2);
+    for (final m in messages) {
+      add(m.text);
+      n += 10 + 5000 * m.images.length;
+    }
+    return n.ceil() + 100;
+  }
 }
 
 class LlmUsage {
@@ -52,6 +75,8 @@ class LlmUsage {
   final int output;
   final int cacheRead;
   final int cacheWrite;
+
+  int get total => input + output + cacheRead + cacheWrite;
 
   Map<String, Object?> toJson() => {'in': input, 'out': output, 'cr': cacheRead, 'cw': cacheWrite};
 }
@@ -85,10 +110,17 @@ class LlmReply {
 }
 
 class LlmException implements Exception {
-  LlmException(this.message, {this.status});
+  LlmException(this.message, {this.status, this.unsent = false});
 
+  /// May quote the provider's answer, so it is neither logged nor sent to the browser.
   final String message;
   final int? status;
+
+  /// The request never reached the provider.
+  final bool unsent;
+
+  /// Certainly not billed: never sent, or refused as a wrong request. A timeout (408 too) or a 5xx may have cost.
+  bool get free => unsent || (status != null && status! >= 400 && status! < 500 && status != 408);
 
   @override
   String toString() => 'LlmException($status): $message';
@@ -102,10 +134,16 @@ abstract class LlmProvider {
   static Future<Map<String, Object?>> postJson(Uri url, Map<String, String> headers, Map<String, Object?> body,
       {Duration timeout = const Duration(minutes: 10)}) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    var sent = false;
     try {
       final req = await client.postUrl(url).timeout(timeout);
       req.headers.contentType = ContentType.json;
-      headers.forEach(req.headers.set);
+      try {
+        headers.forEach(req.headers.set);
+      } on FormatException {
+        throw LlmException('header', unsent: true); // a key with a character that cannot be sent
+      }
+      sent = true;
       req.add(utf8.encode(jsonEncode(body)));
       final res = await req.close().timeout(timeout);
       final text = await res.transform(utf8.decoder).join().timeout(timeout);
@@ -120,9 +158,9 @@ abstract class LlmProvider {
       if (decoded is! Map<String, Object?>) throw LlmException('bad response');
       return decoded;
     } on TimeoutException {
-      throw LlmException('timeout');
-    } on SocketException catch (e) {
-      throw LlmException('network: ${e.message}');
+      throw LlmException('timeout', unsent: !sent);
+    } on IOException {
+      throw LlmException('network', unsent: !sent);
     } finally {
       client.close(force: true);
     }
@@ -357,6 +395,10 @@ class Price {
   final double cacheRead;
   final double cacheWrite;
   final String currency;
+
+  /// The most a call with this input and output can cost.
+  double highest(int inputTokens, int outputTokens) =>
+      (inputTokens * max(input, max(cacheRead, cacheWrite)) + outputTokens * output) / 1e6;
 
   double cost(LlmUsage u) =>
       (u.input * input + u.output * output + u.cacheRead * cacheRead + u.cacheWrite * cacheWrite) / 1e6;

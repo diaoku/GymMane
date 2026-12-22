@@ -3,33 +3,45 @@ import 'dart:io';
 import 'dart:math';
 
 import 'config.dart';
+import 'passwords.dart';
+import 'serial.dart';
 
 /// People who asked to join or were added by the admin, kept in `<data>/people.json`.
 /// Anyone can ask to join from the start page; only the admin can let them in. There is no limit.
 class Member {
-  Member({required this.name, required this.label, required this.password, required this.status, required this.at});
+  Member({required this.name, required this.label, required this.password, required this.status, required this.at, this.hashed = true});
 
   final String name;
   String label;
+
+  /// The hash from [Passwords]. Readable only in an entry of an older version ([hashed] is false), until
+  /// [PeopleStore.hashOld] has run.
   String password;
+  bool hashed;
 
   /// pending, active or disabled.
   String status;
   final String at;
 
-  Person get person => Person(name, label, password);
+  Person get person => Person(name, label, null, passwordHash: hashed ? password : '');
 
-  Map<String, Object?> toJson() => {'name': name, 'label': label, 'password': password, 'status': status, 'at': at};
+  // The hash stays in the field older versions read as the password: after going back to one of them nobody
+  // gets in with it or with an empty one.
+  Map<String, Object?> toJson() =>
+      {'name': name, 'label': label, 'password': password, if (hashed) 'hashed': true, 'status': status, 'at': at};
 
   /// What the admin sees (never the password).
   Map<String, Object?> get public => {'name': name, 'label': label, 'status': status, 'at': at};
 
   static Member? fromJson(Object? raw) {
     if (raw is! Map || raw['name'] is! String) return null;
+    final password = '${raw['password'] ?? ''}';
     return Member(
       name: raw['name'] as String,
       label: '${raw['label'] ?? raw['name']}',
-      password: '${raw['password'] ?? ''}',
+      password: password,
+      // An older version that ran in between writes the hash back without the mark.
+      hashed: raw['hashed'] == true || Passwords.isHash(password),
       status: const {'pending', 'active', 'disabled'}.contains(raw['status']) ? raw['status'] as String : 'pending',
       at: '${raw['at'] ?? ''}',
     );
@@ -45,21 +57,51 @@ class PeopleStore {
 
   static const maxPending = 50;
 
+  /// Requests whose password is being hashed. Few, because sign-ins wait in the same queue.
+  int _asking = 0;
+  static const _maxAsking = 5;
+
+  final _writes = Serial();
+
+  /// The file is there but cannot be read: nobody of it gets in, and it is not written over.
+  bool broken = false;
+
+  /// Entries this version does not understand, kept as they are.
+  final List<Object?> _other = [];
+
   Future<void> open() async {
     members.clear();
+    _other.clear();
+    broken = false;
     if (!await file.exists()) return;
     try {
       for (final m in (jsonDecode(await file.readAsString()) as List)) {
         final x = Member.fromJson(m);
-        if (x != null) members.add(x);
+        x == null ? _other.add(m) : members.add(x);
       }
-    } catch (_) {}
+    } catch (_) {
+      members.clear();
+      _other.clear();
+      broken = true;
+      stderr.writeln('people.json cannot be read: members cannot sign in until it is repaired.');
+    }
   }
 
-  Future<void> save() async {
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(const JsonEncoder.withIndent(' ').convert([for (final m in members) m.toJson()]), flush: true);
-    await tmp.rename(file.path);
+  Future<void> save() => _writes.run(() async {
+        if (broken) throw StateError('people.json cannot be read');
+        await writeWhole(file, const JsonEncoder.withIndent(' ').convert([for (final m in members) m.toJson(), ..._other]));
+      });
+
+  /// Replaces the readable passwords of an older version by their hash. Everybody keeps their password.
+  Future<void> hashOld() async {
+    final old = members.where((m) => !m.hashed).toList();
+    if (old.isEmpty) return;
+    for (final m in old) {
+      // An empty one lets nobody in.
+      m.password = m.password.isEmpty ? '' : await Passwords.hash(m.password);
+      m.hashed = true;
+    }
+    await save();
   }
 
   Member? byName(String name) => members.where((m) => m.name == name).firstOrNull;
@@ -85,20 +127,32 @@ class PeopleStore {
     label = label.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (label.length < 2 || label.length > 40) return 'نام باید بین ۲ تا ۴۰ حرف باشد.';
     if (password.length < 6) return 'رمز باید حداقل ۶ حرف باشد.';
-    if (members.any((m) => m.label.toLowerCase() == label.toLowerCase()) || taken.contains(Person.slug(label))) {
-      return 'این نام قبلاً ثبت شده؛ نام دیگری بنویسید.';
-    }
+    if (password.length > 200) return 'رمز خیلی بلند است.';
+    if (broken) return 'فعلاً ثبت درخواست ممکن نیست؛ به مدیر بگویید.';
+    bool exists() => members.any((m) => m.label.toLowerCase() == label.toLowerCase()) || taken.contains(Person.slug(label));
+    const used = 'این نام قبلاً ثبت شده؛ نام دیگری بنویسید.';
+    if (exists()) return used;
     final since = DateTime.now().subtract(const Duration(hours: 1));
     final asks = (_askedBy[ip] ??= [])..removeWhere((t) => t.isBefore(since));
     if (asks.length >= 5) return 'درخواست‌های زیادی از این دستگاه فرستاده شده؛ کمی بعد دوباره امتحان کنید.';
-    if (members.where((m) => m.status == 'pending').length >= maxPending) {
-      return 'فعلاً درخواست‌های زیادی در انتظار تایید است؛ بعداً امتحان کنید.';
-    }
+    bool full() => members.where((m) => m.status == 'pending').length >= maxPending;
+    const wait = 'فعلاً درخواست‌های زیادی در انتظار تایید است؛ بعداً امتحان کنید.';
+    if (full() || _asking >= _maxAsking) return wait;
     asks.add(DateTime.now());
+    _asking++;
+    final String hash;
+    try {
+      hash = await Passwords.hash(password);
+    } finally {
+      _asking--;
+    }
+    // Hashing takes a moment; the same name may have been sent twice.
+    if (exists()) return used;
+    if (full()) return wait;
     members.add(Member(
       name: slugFor(label, taken),
       label: label,
-      password: password,
+      password: hash,
       status: 'pending',
       at: DateTime.now().toUtc().toIso8601String(),
     ));
