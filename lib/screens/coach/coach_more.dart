@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../services/coach_api.dart';
+import '../../services/fa_number.dart';
 import '../../services/photo_upload.dart';
 import '../../services/push_stub.dart' if (dart.library.js_interop) '../../services/push_web.dart' as push;
 import '../../state/fit_state.dart';
@@ -11,93 +14,106 @@ import '../../state/coach_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/photo_source_sheet.dart';
+import '../../widgets/report_sheet.dart';
 import '../../widgets/ui_kit.dart';
+import '../pressure_screen.dart' show openPressureScreen;
+import '../progress_screen.dart' show showBodyweightSheet;
+import 'coach_chat.dart';
+import 'coach_habits.dart';
+import 'coach_intake.dart';
+import 'coach_meals.dart';
+import 'coach_page.dart';
 import 'coach_screen.dart';
 import 'coach_week.dart';
 
-class CoachMore extends StatefulWidget {
+String coachPageTitle(String id) => switch (id) {
+      'chat' => 'مربی',
+      'week' => 'برنامه‌ی هفته',
+      'menu' => 'منوی هفته و لیست خرید',
+      'habits' => 'عادت‌ها و ترک سیگار',
+      'report' => 'گزارش‌ها',
+      'body' => 'بدن من',
+      'health' => 'سلامت و آزمایش خون',
+      'notify' => 'یادآورها',
+      'board' => 'دوستان و چالش‌ها',
+      'challenges' => 'چالش‌ها',
+      'tests' => 'تست‌های دوره‌ای',
+      'exports' => 'گزارش ماهانه و پرونده‌ی سلامت',
+      'memory' => 'حافظه‌ی مربی',
+      'profile' => 'هدف‌ها و پرسشنامه',
+      'settings' => 'تنظیمات مربی',
+      'admin' => 'مدیریت افراد',
+      'intake' => 'پرسشنامه',
+      'gyms' => 'جاهای تمرین',
+      _ => 'مربی',
+    };
+
+/// The page behind the route 'coach/' plus [id], without its title. 'gyms' stays until the app's own places page can edit
+/// what the coach needs to know about a place.
+Widget coachPageBody(String id) => switch (id) {
+      'chat' => CoachChat(),
+      'week' => CoachWeek(),
+      'menu' => CoachMeals(),
+      'habits' => CoachHabits(),
+      'report' => _ReportPage(),
+      'body' => _BodyPage(),
+      'health' => _HealthPage(),
+      'notify' => _NotifyPage(),
+      'board' => _BoardPage(),
+      'challenges' => _ChallengesPage(),
+      'tests' => _TestsPage(),
+      'exports' => _ExportsPage(),
+      'memory' => _MemoryPage(),
+      'profile' => CoachIntake(edit: true),
+      'settings' => _SettingsPage(),
+      'admin' => _AdminPage(),
+      'intake' => CoachIntake(),
+      'gyms' => _GymsPage(),
+      _ => CoachMore(),
+    };
+
+/// The list of pages in the old coach screen.
+class CoachMore extends StatelessWidget {
   const CoachMore({super.key});
 
-  @override
-  State<CoachMore> createState() => _CoachMoreState();
-}
-
-class _CoachMoreState extends State<CoachMore> {
-  String? _page;
-
   static const _pages = [
-    ('profile', PhosphorIconsRegular.target, 'پرسشنامه و اهداف', 'هدف، سابقه، روزهای تمرین، ترجیحات'),
-    ('report', PhosphorIconsRegular.chartBar, 'گزارش هفتگی', 'جمع‌بندی هفته و تمرکز هفته‌ی بعد'),
-    ('body', PhosphorIconsRegular.personSimple, 'تحلیل بدن و پیشرفت', 'عکس از زاویه‌های مختلف ← چربی، تقارن، پوسچر، درصد پیشرفت'),
-    ('health', PhosphorIconsRegular.firstAid, 'سلامت', 'سابقه‌ی پزشکی، دارو، آزمایش خون'),
-    ('notify', PhosphorIconsRegular.bell, 'نوتیف‌ها و یادآورها', 'چک‌این، تمرین صبح و عصر، وعده‌ها، آب، مکمل، خواب'),
-    ('gyms', PhosphorIconsRegular.buildings, 'باشگاه، خانه و سفر', 'جاهای تمرین و وسایل هر کدام'),
-    ('board', PhosphorIconsRegular.trophy, 'جدول دوستانه', 'پایبندی، رکوردها و پیشرفت هم‌تمرینی‌ها'),
-    ('challenges', PhosphorIconsRegular.flagBanner, 'چالش‌ها', 'چالش گروهی: تمرین، آب، قدم، بدون سیگار…'),
-    ('tests', PhosphorIconsRegular.ruler, 'تست‌های دوره‌ای', 'قدرت، کوپر، انعطاف، ضربان؛ هر ۶ هفته'),
-    ('exports', PhosphorIconsRegular.filePdf, 'گزارش ماهانه و پرونده‌ی سلامت', 'نسخه‌ی قابل چاپ و PDF برای خودتان یا پزشک'),
-    ('memory', PhosphorIconsRegular.brain, 'حافظه‌ی مربی', 'هر چیزی که مربی از شما می‌داند'),
-    ('settings', PhosphorIconsRegular.gear, 'تنظیمات مربی', 'سرویس هوش مصنوعی، کلید، مدل، سقف هزینه'),
+    ('profile', PhosphorIconsRegular.target, 'هدف، سابقه، روزهای تمرین، لحن مربی'),
+    ('report', PhosphorIconsRegular.chartBar, 'جمع‌بندی هفته و تمرکز هفته‌ی بعد'),
+    ('body', PhosphorIconsRegular.personSimple, 'عکس از زاویه‌های مختلف ← چربی، تقارن، پوسچر، درصد پیشرفت'),
+    ('health', PhosphorIconsRegular.firstAid, 'سابقه‌ی پزشکی، دارو، آزمایش خون'),
+    ('notify', PhosphorIconsRegular.bell, 'چک‌این، تمرین صبح و عصر، وعده‌ها، آب، خواب'),
+    ('gyms', PhosphorIconsRegular.buildings, 'باشگاه، خانه و سفر، و وسایل هر کدام'),
+    ('board', PhosphorIconsRegular.trophy, 'پایبندی و رکوردهای هم‌تمرینی‌ها'),
+    ('challenges', PhosphorIconsRegular.flagBanner, 'چالش گروهی: تمرین، آب، قدم، بدون سیگار…'),
+    ('tests', PhosphorIconsRegular.ruler, 'قدرت، کوپر، انعطاف، ضربان؛ هر ۶ هفته'),
+    ('exports', PhosphorIconsRegular.filePdf, 'نسخه‌ی قابل چاپ و PDF برای خودتان یا پزشک'),
+    ('memory', PhosphorIconsRegular.brain, 'هر چیزی که مربی از شما می‌داند'),
+    ('settings', PhosphorIconsRegular.gear, 'مصرف هوش مصنوعی و هم‌تمرینی'),
   ];
 
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final page = _page;
-    if (page != null) {
-      return Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Row(children: [
-            GestureDetector(
-              onTap: () => setState(() => _page = null),
-              child: Row(children: [
-                Icon(PhosphorIconsRegular.caretRight, size: 18, color: gc.ember),
-                Text('بیشتر', style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.ember)),
-              ]),
-            ),
-          ]),
-        ),
-        Expanded(
-          child: switch (page) {
-            'profile' => _ProfilePage(),
-            'report' => _ReportPage(),
-            'body' => _BodyPage(),
-            'health' => _HealthPage(),
-            'gyms' => _GymsPage(),
-            'notify' => _NotifyPage(),
-            'board' => _BoardPage(),
-            'challenges' => _ChallengesPage(),
-            'tests' => _TestsPage(),
-            'exports' => _ExportsPage(),
-            'admin' => _AdminPage(),
-            'memory' => _MemoryPage(),
-            _ => _SettingsPage(),
-          },
-        ),
-      ]);
-    }
-    final pages = [
-      if (coach.admin) ('admin', PhosphorIconsRegular.usersThree, 'مدیریت افراد', 'تایید عضویت، غیرفعال کردن، پشتیبان'),
-      ..._pages,
-    ];
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
       children: [
-        for (final p in pages)
+        for (final (id, icon, about) in [
+          if (coach.admin) ('admin', PhosphorIconsRegular.usersThree, 'تایید عضویت، غیرفعال کردن، پشتیبان'),
+          ..._pages,
+        ])
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Pressable(
-              onTap: () => setState(() => _page = p.$1),
+              onTap: () => openCoachPage(id),
               child: SoftCard(
                 padding: const EdgeInsets.all(16),
                 child: Row(children: [
-                  Icon(p.$2, color: gc.ember, size: 24),
+                  Icon(icon, color: gc.ember, size: 24),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(p.$3, style: AppTheme.f(15, weight: FontWeight.w800, color: gc.text)),
-                      Text(p.$4, style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
+                      Text(coachPageTitle(id), style: AppTheme.f(15, weight: FontWeight.w800, color: gc.text)),
+                      Text(about, style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
                     ]),
                   ),
                   Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary),
@@ -118,77 +134,6 @@ InputDecoration _input(String label, {String? hint}) => InputDecoration(
     );
 
 Text _p(GymColors gc, String s) => Text(s, style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7));
-
-// ---------------- questionnaire ----------------
-
-class _ProfilePage extends StatefulWidget {
-  const _ProfilePage();
-
-  @override
-  State<_ProfilePage> createState() => _ProfilePageState();
-}
-
-class _ProfilePageState extends State<_ProfilePage> {
-  static const _questions = [
-    ('goals', 'هدف‌های اصلی', 'مثلاً: حجم و قدرت، کم کردن چربی شکم، اصلاح قوز'),
-    ('target', 'هدف عددی و زمانی', 'مثلاً: رسیدن به ۷۸ کیلو با چربی ۱۲٪ تا خرداد'),
-    ('experience', 'سابقه‌ی تمرین', 'مثلاً: ۴ سال بدنسازی، رکورد اسکات ۱۴۰'),
-    ('days', 'روزها و زمان تمرین', 'مثلاً: هر روز، ۹۰ دقیقه، عصرها'),
-    ('sessions', 'جلسه در روز', 'مثلاً: بیشتر روزها دو جلسه؛ صبح قدرتی ۷۵ دقیقه، عصر هوازی و اصلاحی ۴۵ دقیقه'),
-    ('cardio', 'هوازی', 'مثلاً: تردمیل و دویدن پارک، HIIT هفته‌ای ۲ بار'),
-    ('likes', 'حرکاتی که دوست دارید / ندارید', ''),
-    ('food', 'عادت غذایی', 'مثلاً: صبحانه نمی‌خورم، ماهی دوست ندارم، بودجه متوسط'),
-    ('job', 'کار و سبک زندگی', 'مثلاً: پشت میز ۸ ساعت، خواب ۱۲ شب'),
-    ('partner', 'هم‌تمرینی', 'مثلاً: با دوستم رضا هر روز با هم تمرین می‌کنیم'),
-    ('style', 'سبک مربی‌گری دلخواه', 'مثلاً: سخت‌گیر و دقیق / کوتاه و خودمونی'),
-  ];
-
-  final Map<String, TextEditingController> _c = {};
-
-  @override
-  void initState() {
-    super.initState();
-    for (final q in _questions) {
-      _c[q.$1] = TextEditingController();
-    }
-    coach.loadMemory().then((_) {
-      final p = (coach.memory['profile'] as Map?) ?? const {};
-      for (final q in _questions) {
-        _c[q.$1]!.text = '${p[q.$2] ?? ''}';
-      }
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    for (final c in _c.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
-      _p(gc, 'هر چه دقیق‌تر بنویسید، برنامه‌ها شخصی‌تر می‌شوند. این جواب‌ها همیشه جلوی چشم مربی است.'),
-      for (final q in _questions)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: TextField(controller: _c[q.$1], minLines: 1, maxLines: 4, decoration: _input(q.$2, hint: q.$3)),
-        ),
-      const SizedBox(height: 16),
-      CoachButton(
-        label: 'ذخیره',
-        busyKey: 'memory',
-        onTap: () => coach.editMemory({
-          'profile': {for (final q in _questions) q.$2: _c[q.$1]!.text.trim()},
-        }),
-      ),
-    ]);
-  }
-}
 
 // ---------------- weekly report ----------------
 
@@ -211,6 +156,10 @@ class _ReportPageState extends State<_ReportPage> {
     final gc = context.gc;
     final list = [for (final r in (coach.reports['weekly'] as List?) ?? const []) if (r is Map) r].reversed.toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+      CoachLinks([
+        ('گزارش ماهانه و پرونده‌ی سلامت', () => openCoachPage('exports')),
+        ('گزارش تمرین اپ', () => showReportSheet(context)),
+      ]),
       CoachButton(label: 'گزارش این هفته را بنویس', busyKey: 'report', onTap: coach.weeklyReport),
       for (final r in list)
         Padding(
@@ -271,6 +220,8 @@ class _BodyPageState extends State<_BodyPage> {
   @override
   void initState() {
     super.initState();
+    // Photos of today's check-in are already in the timeline.
+    _photos.addAll({...?fit.entryOn(todayDate())?.shots});
     coach.loadReports();
   }
 
@@ -282,11 +233,15 @@ class _BodyPageState extends State<_BodyPage> {
 
   Future<void> _pick(String? pose) async {
     final source = await pickPhotoSource(context);
-    if (source == null) return;
+    if (source == null || !mounted) return;
     setState(() => _picking = true);
     try {
       final names = await pickOriginalPhotos('body', source: source, many: pose == null);
       if (names.isEmpty) return;
+      if (pose != null && const {'front', 'side', 'back'}.contains(pose)) {
+        fit.attachSavedShot(todayDate(), pose, names.first);
+      }
+      if (!mounted) return;
       setState(() {
         if (pose == null) {
           _extra.addAll(names);
@@ -294,9 +249,6 @@ class _BodyPageState extends State<_BodyPage> {
           _photos[pose] = names.first;
         }
       });
-      if (pose != null && const {'front', 'side', 'back'}.contains(pose)) {
-        fit.attachSavedShot(DateTime.now(), pose, names.first);
-      }
     } finally {
       if (mounted) setState(() => _picking = false);
     }
@@ -309,6 +261,12 @@ class _BodyPageState extends State<_BodyPage> {
     final r = _result ?? history.lastOrNull;
     final count = _photos.length + _extra.length;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+      CoachLinks([
+        ('عکس‌ها', fit.goTimeline),
+        ('اندازه‌ها', fit.goMeasures),
+        ('وزن', () => showBodyweightSheet(context)),
+        ('تست‌های دوره‌ای', () => openCoachPage('tests')),
+      ]),
       _p(gc,
           'نور یکنواخت، پس‌زمینه‌ی ساده، دوربین هم‌ارتفاع ناف، هر بار در همان ساعت (ترجیحاً صبح ناشتا). عکس‌ها با کیفیت اصلی فرستاده می‌شوند. مربی با اولین و آخرین تحلیل مقایسه می‌کند و درصد پیشرفت را می‌دهد. این تحلیل تشخیص پزشکی نیست.'),
       const SizedBox(height: 10),
@@ -341,7 +299,7 @@ class _BodyPageState extends State<_BodyPage> {
           if (!await askPhotoConsent(context)) return;
           final photos = {..._photos, for (var i = 0; i < _extra.length; i++) 'extra_${i + 1}': _extra[i]};
           final res = await coach.bodyAnalysis(photos, note: _note.text.trim());
-          if (res != null) {
+          if (res != null && mounted) {
             setState(() {
               _result = res;
               _photos.clear();
@@ -471,15 +429,25 @@ class _HealthPageState extends State<_HealthPage> {
   final _blood = TextEditingController();
   final List<String> _photos = [];
 
+  /// False until the saved record is in the fields, because saving empty fields would erase it.
+  bool _ready = false;
+
   @override
   void initState() {
     super.initState();
-    coach.loadHealth().then((_) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final loaded = await loadHealthRecord();
+    if (!mounted) return;
+    if (loaded) {
       _history.text = '${coach.health['history'] ?? ''}';
       _meds.text = '${coach.health['medication'] ?? ''}';
       _allergies.text = '${coach.health['allergies'] ?? ''}';
-      if (mounted) setState(() {});
-    });
+      _ready = true;
+    }
+    setState(() {});
   }
 
   @override
@@ -494,10 +462,15 @@ class _HealthPageState extends State<_HealthPage> {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
+    if (!_ready) return CoachWaiting(busy: coach.busy.contains('health'), onRetry: _load);
     final tests = [for (final t in (coach.health['blood'] as List?) ?? const []) if (t is Map) t].reversed.toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
-      _p(gc, 'فشار خون و ضربان استراحت را از بخش «اندازه‌ها»ی اپ ثبت کنید؛ مربی آن‌ها را می‌بیند. مکمل‌ها را از بخش تغذیه‌ی اپ اضافه کنید تا یادآور داشته باشند.'),
-      const SizedBox(height: 12),
+      CoachLinks([
+        ('پرونده برای پزشک', () => openCoachPage('exports')),
+        ('فشار خون', () => openPressureScreen(context)),
+        ('مکمل‌ها', fit.goFood),
+        if (fit.healthShown.isNotEmpty) ('داده‌های گوشی و ساعت', () => fit.pushRoute('health')),
+      ]),
       TextField(controller: _history, minLines: 2, maxLines: 6, decoration: _input('سابقه‌ی آسیب و بیماری', hint: 'مثلاً: جراحی مینیسک زانوی چپ ۱۴۰۱، فتق دیسک L5')),
       const SizedBox(height: 10),
       TextField(controller: _meds, minLines: 1, maxLines: 4, decoration: _input('داروها')),
@@ -522,7 +495,7 @@ class _HealthPageState extends State<_HealthPage> {
             final source = await pickPhotoSource(context);
             if (source == null) return;
             final names = await pickOriginalPhotos('blood', source: source);
-            if (names.isNotEmpty) setState(() => _photos.addAll(names));
+            if (names.isNotEmpty && mounted) setState(() => _photos.addAll(names));
           },
         ),
       ]),
@@ -533,7 +506,7 @@ class _HealthPageState extends State<_HealthPage> {
         onTap: () async {
           if (_photos.isNotEmpty && !await askPhotoConsent(context)) return;
           final r = await coach.bloodTest(text: _blood.text, photos: List.of(_photos));
-          if (r != null) {
+          if (r != null && mounted) {
             _blood.clear();
             setState(_photos.clear);
           }
@@ -582,9 +555,28 @@ class _GymsPage extends StatefulWidget {
 class _GymsPageState extends State<_GymsPage> {
   late List<Map<String, Object?>> _gyms;
 
+  /// The gyms that were there when the list was read. One the coach adds later is not in it, and saving
+  /// must not take that for a removed one.
+  late Set<Object?> _known;
+
   @override
   void initState() {
     super.initState();
+    _read();
+  }
+
+  Future<void> _save() async {
+    final sent = jsonEncode(_gyms), names = {for (final g in _gyms) g['name']};
+    if (!await coach.saveGyms(_gyms, known: _known) || !mounted) return;
+    setState(() {
+      if (jsonEncode(_gyms) == sent) return _read();
+      // Edited meanwhile: that stays, and what was saved from here is known now.
+      _known.addAll([for (final g in coach.gyms) if (names.contains(g['name'])) g['id']]);
+    });
+  }
+
+  void _read() {
+    _known = {for (final g in coach.gyms) g['id']};
     _gyms = [
       for (final g in coach.gyms)
         {
@@ -697,7 +689,7 @@ class _GymsPageState extends State<_GymsPage> {
           ),
       ]),
       const SizedBox(height: 16),
-      CoachButton(label: 'ذخیره', busyKey: 'gyms', onTap: () => coach.saveGyms(_gyms)),
+      CoachButton(label: 'ذخیره', busyKey: 'gyms', onTap: _save),
     ]);
   }
 }
@@ -809,6 +801,7 @@ class _SettingsPageState extends State<_SettingsPage> {
   late bool _share;
   late bool _review;
   final _rate = TextEditingController();
+  String? _msg;
 
   static const _names = {'jarvis': 'جارویس', 'anthropic': 'Claude (Anthropic)', 'openai': 'OpenAI', 'gemini': 'Google Gemini'};
   static const _tasks = {
@@ -858,7 +851,62 @@ class _SettingsPageState extends State<_SettingsPage> {
     final info = (((coach.settings['providers'] as Map?) ?? const {})[_provider] as Map?) ?? const {};
     final usage = coach.usage;
     final options = _modelsOf(_provider);
+    final spent = usage['currency'] == 'IRT' || (usage['currency'] == null && _toman)
+        ? '${faNum(((usage['toman'] as num?) ?? 0).round())} تومان'
+        : '\$${((usage['usd'] as num?) ?? 0).toStringAsFixed(3)}';
+    final cap = (usage[_toman ? 'budgetToman' : 'budgetUsd'] as num?) ?? 0;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+      CoachLinks([
+        if (coach.admin) ('مدیریت افراد', () => openCoachPage('admin')),
+        ('لحن مربی و پرسشنامه', () => openCoachPage('profile')),
+        ('یادآورها', () => openCoachPage('notify')),
+      ]),
+      const CoachSection('مصرف این ماه'),
+      _p(gc,
+          '$spent${cap > 0 ? ' از سقف ${_toman ? '${faNum(cap.round())} تومان' : '\$${cap.toStringAsFixed(0)}'}' : ''} · ${faNum(((usage['tokens'] as num?) ?? 0))} توکن در ${faNum((usage['calls'] as num?) ?? 0)} درخواست'),
+      if (canManageCoach) ..._service(gc, info, options) else _p(gc, 'سرویس، کلید و سقف هزینه را مدیر تعیین می‌کند.'),
+      const CoachSection('هم‌تمرینی'),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        value: _share,
+        onChanged: (v) => setState(() => _share = v),
+        title: Text('هماهنگی با هم‌تمرینی و جدول دوستان', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
+        subtitle: _p(gc, 'فقط وقتی هر دو نفر روشن کنند. مربی روزهای تمرین را هماهنگ می‌کند و در جدول پایبندی، تعداد جلسه و رکوردها دیده می‌شود.'),
+      ),
+      if (_msg != null) CoachBanner(text: _msg!, danger: true, onClose: () => setState(() => _msg = null)),
+      const SizedBox(height: 12),
+      CoachButton(label: 'ذخیره', busyKey: 'settings', onTap: _save),
+    ]);
+  }
+
+  /// Members keep only their own switches: the service, the key and the limit belong to the admin.
+  Future<void> _save() async {
+    final body = <String, Object?>{'sharePartner': _share};
+    if (canManageCoach) {
+      final budget = parseFaNum(_budget.text), rate = parseFaNum(_rate.text);
+      // A wrong number must not become 0, which means no limit.
+      if (_budget.text.trim().isNotEmpty && (budget == null || budget < 0)) {
+        return setState(() => _msg = 'سقف هزینه عدد درستی نیست.');
+      }
+      if (_toman && _rate.text.trim().isNotEmpty && (rate == null || rate <= 0)) {
+        return setState(() => _msg = 'نرخ هر میلیون توکن عدد درستی نیست.');
+      }
+      body.addAll({
+        'provider': _provider,
+        'models': _models,
+        _toman ? 'budgetToman' : 'budgetUsd': budget ?? 0,
+        if (_toman) 'tomanPerMillion': ?rate,
+        'review': _review,
+        if (_key.text.trim().isNotEmpty) 'keys': {_provider: _key.text.trim()},
+      });
+    }
+    setState(() => _msg = null);
+    if (!await coach.saveSettings(body) || !mounted) return;
+    _key.clear();
+    coachSnack(context, 'ذخیره شد.');
+  }
+
+  List<Widget> _service(GymColors gc, Map info, List<String> options) => [
       const CoachSection('سرویس هوش مصنوعی'),
       Wrap(spacing: 6, runSpacing: 6, children: [
         for (final p in _names.entries)
@@ -917,35 +965,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           decoration: _input('نرخ پلن جارویس (تومان برای هر ۱ میلیون توکن)'),
         ),
       ],
-      const SizedBox(height: 6),
-      _p(gc,
-          'مصرف این ماه: ${_toman ? '${faNum(((usage['toman'] as num?) ?? 0).round())} تومان' : '\$${((usage['usd'] as num?) ?? 0).toStringAsFixed(3)}'} · ${faNum(((usage['tokens'] as num?) ?? 0))} توکن در ${faNum((usage['calls'] as num?) ?? 0)} درخواست'),
-      const CoachSection('هم‌تمرینی'),
-      SwitchListTile(
-        value: _share,
-        onChanged: (v) => setState(() => _share = v),
-        title: Text('هماهنگی برنامه با هم‌تمرینی', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
-        subtitle: _p(gc, 'وقتی هر دو نفر روشن کنند، مربی خلاصه‌ی تقسیم‌بندی هفته‌ی دیگری را می‌بیند و اگر صلاح بداند روزها را هماهنگ می‌کند.'),
-      ),
-      const SizedBox(height: 12),
-      CoachButton(
-        label: 'ذخیره',
-        busyKey: 'settings',
-        onTap: () async {
-          await coach.saveSettings({
-            'provider': _provider,
-            'models': _models,
-            if (_toman) 'budgetToman': double.tryParse(_budget.text.trim()) ?? 0 else 'budgetUsd': double.tryParse(_budget.text.trim()) ?? 0,
-            if (_toman && double.tryParse(_rate.text.trim()) != null) 'tomanPerMillion': double.parse(_rate.text.trim()),
-            'review': _review,
-            'sharePartner': _share,
-            if (_key.text.trim().isNotEmpty) 'keys': {_provider: _key.text.trim()},
-          });
-          _key.clear();
-        },
-      ),
-    ]);
-  }
+      ];
 }
 
 // ---------------- notifications ----------------
@@ -960,7 +980,6 @@ class _NotifyPage extends StatefulWidget {
 class _NotifyPageState extends State<_NotifyPage> {
   Map<String, dynamic> _status = {};
   Map<String, dynamic> _r = {};
-  final _supps = TextEditingController();
   String? _msg;
   bool _busy = false;
 
@@ -979,22 +998,50 @@ class _NotifyPageState extends State<_NotifyPage> {
     _load();
   }
 
-  @override
-  void dispose() {
-    _supps.dispose();
-    super.dispose();
-  }
-
   Future<void> _load() async {
     try {
       final st = await CoachApi.instance.pushStatus();
+      if (!mounted) return;
       setState(() {
         _status = st;
         _r = Map.of((st['reminders'] as Map<String, dynamic>?) ?? {});
-        _supps.text = '${_r['supplements'] ?? ''}';
       });
     } on CoachFailure catch (e) {
-      setState(() => _msg = e.message);
+      if (mounted) setState(() => _msg = e.message);
+    }
+  }
+
+  /// Runs a call to the server and shows its error; tells whether it was done.
+  Future<bool> _try(Future<void> Function() job) async {
+    try {
+      await job();
+      if (mounted) setState(() {});
+      return true;
+    } on CoachFailure catch (e) {
+      if (mounted) setState(() => _msg = e.message);
+      return false;
+    }
+  }
+
+  /// Supplements once written here as text. They belong in the app's own list, which has reminders too.
+  String get _oldSupplements => '${_r['supplements'] ?? ''}'.trim();
+
+  Future<void> _dropSupplements({required bool keep}) async {
+    final list = supplementsIn(_oldSupplements);
+    // The server forgets the text first, else both lists would remind.
+    final ok = await _try(() async => _status = await CoachApi.instance.saveReminders({'supplements': ''}));
+    if (!ok) return;
+    if (keep) {
+      final known = {for (final s in fit.supplements) (s.name.trim(), s.at)};
+      for (final s in list) {
+        if (known.add((s.name, s.at))) fit.addSupplement(s.name, dose: s.dose, at: s.at);
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _r['supplements'] = '';
+        _msg = keep ? 'به مکمل‌های اپ اضافه شد و از همان‌جا یادآوری می‌شود.' : 'پاک شد.';
+      });
     }
   }
 
@@ -1010,17 +1057,18 @@ class _NotifyPageState extends State<_NotifyPage> {
       final r = await push.subscribePush(key);
       if (r is Map<String, dynamic>) {
         final st = await CoachApi.instance.subscribePush(r);
+        if (!mounted) return;
         setState(() {
           _status = st;
           _msg = 'نوتیف روی این دستگاه فعال شد.';
         });
-      } else {
+      } else if (mounted) {
         setState(() => _msg = r == 'denied'
             ? 'اجازه‌ی نوتیف داده نشد. از تنظیمات مرورگر یا گوشی اجازه را روشن کنید.'
             : 'این مرورگر نوتیف وب را پشتیبانی نمی‌کند.');
       }
     } catch (e) {
-      setState(() => _msg = 'فعال‌سازی نشد: $e');
+      if (mounted) setState(() => _msg = 'فعال‌سازی نشد: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1051,10 +1099,10 @@ class _NotifyPageState extends State<_NotifyPage> {
       CoachButtonPlain(
         label: 'ارسال نوتیف آزمایشی',
         secondary: true,
-        onTap: () async {
+        onTap: () => _try(() async {
           final r = await CoachApi.instance.testPush();
-          setState(() => _msg = (r['sent'] as num? ?? 0) > 0 ? 'ارسال شد.' : 'هیچ دستگاهی فعال نیست.');
-        },
+          _msg = (r['sent'] as num? ?? 0) > 0 ? 'ارسال شد.' : 'هیچ دستگاهی فعال نیست.';
+        }),
       ),
       if (_r.isNotEmpty) ...[
         SwitchListTile(
@@ -1102,28 +1150,52 @@ class _NotifyPageState extends State<_NotifyPage> {
           ),
         ]),
         const SizedBox(height: 8),
-        TextField(
-          controller: _supps,
-          minLines: 1,
-          maxLines: 3,
-          decoration: _input('مکمل‌ها', hint: 'مثلاً: 09:00 کراتین ۵ گرم، 22:00 منیزیم'),
-        ),
+        if (_oldSupplements.isNotEmpty)
+          SoftCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('مکمل‌هایی که قبلاً اینجا نوشته‌ای', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
+              const SizedBox(height: 4),
+              _p(gc, _oldSupplements),
+              Wrap(children: [
+                LinkButton('اضافه کن به مکمل‌های اپ', onTap: () => _dropSupplements(keep: true)),
+                LinkButton('پاک کن', color: gc.textSecondary, onTap: () => _dropSupplements(keep: false)),
+              ]),
+            ]),
+          )
+        else
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: LinkButton('یادآور مکمل‌ها در صفحه‌ی غذا', onTap: fit.goFood),
+          ),
         const SizedBox(height: 16),
         CoachButtonPlain(
           label: 'ذخیره',
-          onTap: () async {
-            _r['supplements'] = _supps.text.trim();
-            final st = await CoachApi.instance.saveReminders(_r);
-            setState(() {
-              _status = st;
-              _msg = 'ذخیره شد.';
-            });
-          },
+          onTap: () => _try(() async {
+            _status = await CoachApi.instance.saveReminders(_r);
+            _msg = 'ذخیره شد.';
+          }),
         ),
       ],
     ]);
   }
 }
+
+/// The supplements in a line like «09:00 کراتین ۵ گرم، 22:00 منیزیم», with the time in minutes of the day.
+@visibleForTesting
+List<({String name, String dose, int? at})> supplementsIn(String text) => [
+      for (final part in text.split(RegExp(r'[,،\n]')))
+        if (RegExp(r'^\s*(?:([0-9۰-۹٠-٩]{1,2}):([0-9۰-۹٠-٩]{2}))?\s*([^0-9۰-۹٠-٩]*)(.*)$').firstMatch(part) case final m?)
+          if ('${m[3]}${m[4]}'.trim().isNotEmpty)
+            (
+              // A name that starts with a number, such as «۵HTP», stays whole.
+              name: (m[3]!.trim().isEmpty ? m[4]! : m[3]!).trim(),
+              dose: m[3]!.trim().isEmpty ? '' : m[4]!.trim(),
+              at: m[1] == null
+                  ? null
+                  : (int.parse(latinDigits(m[1]!)) * 60 + int.parse(latinDigits(m[2]!))).clamp(0, 24 * 60 - 1),
+            ),
+    ];
 
 class CoachButtonPlain extends StatelessWidget {
   const CoachButtonPlain({super.key, required this.label, required this.onTap, this.secondary = false});
@@ -1160,21 +1232,23 @@ class _BoardPageState extends State<_BoardPage> {
     final gc = context.gc;
     final rows = coach.board;
     String v(Object? x, {String unit = ''}) => x is num ? '${faNum(x)}$unit' : '-';
-    final metrics = <(String, String Function(Map), bool)>[
-      ('پایبندی هفته', (m) => v(m['adherence'], unit: '٪'), true),
-      ('جلسه در ۷ روز', (m) => v(m['sessions7']), true),
-      ('چک‌این در ۷ روز', (m) => v(m['checkins7']), true),
-      ('رکورد جدید (۳۰ روز)', (m) => v(m['prs30']), true),
-      ('پیشرفت تا هدف', (m) => v(m['progressPct'], unit: '٪'), true),
-      ('چربی بدن', (m) => v(m['bodyFat'], unit: '٪'), false),
-      ('تغییر وزن ۳۰ روز', (m) => v(m['weightChange30'], unit: ' کیلو'), false),
+    final metrics = <(String, String Function(Map))>[
+      ('پایبندی هفته', (m) => v(m['adherence'], unit: '٪')),
+      ('جلسه در ۷ روز', (m) => v(m['sessions7'])),
+      ('رکورد جدید (۳۰ روز)', (m) => v(m['prs30'])),
     ];
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
-      _p(gc,
-          'رقابت دوستانه، اختیاری. هر نفر باید در «تنظیمات مربی» گزینه‌ی «هماهنگی با هم‌تمرینی» را روشن کند تا اینجا دیده شود. هر کس فقط با هدف خودش سنجیده می‌شود.'),
+      CoachLinks([('چالش‌ها', () => openCoachPage('challenges'))]),
+      _p(gc, 'رقابت دوستانه و اختیاری، فقط درباره‌ی تمرین: پایبندی، تعداد جلسه و رکورد. وزن و چربی بدن اینجا نیست.'),
       const SizedBox(height: 12),
-      if (rows.length < 2)
-        const CoachBanner(text: 'هم‌تمرینی هنوز اشتراک را روشن نکرده یا شما روشن نکرده‌اید.'),
+      if (rows.length < 2) ...[
+        CoachBanner(
+          text: 'هنوز کسی با تو در جدول نیست. اشتراک باید برای هر دو نفر روشن باشد.',
+          action: 'روشن یا خاموش کردن اشتراک',
+          onAction: () => openCoachPage('settings'),
+        ),
+        const SizedBox(height: 12),
+      ],
       SoftCard(
         padding: const EdgeInsets.all(12),
         child: Table(
@@ -1314,7 +1388,8 @@ class _ChallengesPageState extends State<_ChallengesPage> {
     try {
       final d = await (job ?? CoachApi.instance.challenges)();
       if (mounted) setState(() => _data = d);
-    } catch (_) {
+    } on CoachFailure catch (e) {
+      if (mounted) coachSnack(context, e.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1353,11 +1428,15 @@ class _ChallengesPageState extends State<_ChallengesPage> {
         ),
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    final goal = parseFaNum(target.text), length = days.text.trim().isEmpty ? 30 : parseFaNum(days.text);
+    if ((target.text.trim().isNotEmpty && (goal == null || goal <= 0)) || length == null || length < 1) {
+      return coachSnack(context, 'هدف یا تعداد روز عدد درستی نیست.');
+    }
     await _load(() => CoachApi.instance.newChallenge({
           'kind': kind,
-          if (num.tryParse(target.text.trim()) != null) 'target': num.parse(target.text.trim()),
-          'days': int.tryParse(days.text.trim()) ?? 30,
+          'target': ?goal,
+          'days': length.round(),
           'title': title.text.trim(),
         }));
   }
@@ -1461,14 +1540,20 @@ class _TestsPageState extends State<_TestsPage> {
       CoachButtonPlain(
         label: 'ثبت نتایج امروز',
         onTap: () async {
+          final wrong = kinds.where((k) {
+            final text = _c['${k['key']}']?.text.trim() ?? '';
+            return text.isNotEmpty && parseFaNum(text) == null;
+          }).firstOrNull;
+          if (wrong != null) return setState(() => _msg = 'عدد «${wrong['name']}» درست نیست.');
           final items = [
             for (final k in kinds)
-              if (num.tryParse(_c['${k['key']}']?.text.trim() ?? '') != null)
-                {'key': k['key'], 'name': k['name'], 'unit': k['unit'], 'value': num.parse(_c['${k['key']}']!.text.trim())},
+              if (parseFaNum(_c['${k['key']}']?.text ?? '') case final value?)
+                {'key': k['key'], 'name': k['name'], 'unit': k['unit'], 'value': value},
           ];
           if (items.isEmpty) return setState(() => _msg = 'حداقل یک نتیجه وارد کنید.');
           try {
             final l = await CoachApi.instance.addTest({'items': items});
+            if (!mounted) return;
             setState(() {
               _data = {..._data, 'list': l};
               for (final c in _c.values) {
@@ -1477,7 +1562,7 @@ class _TestsPageState extends State<_TestsPage> {
               _msg = 'ثبت شد.';
             });
           } on CoachFailure catch (e) {
-            setState(() => _msg = e.message);
+            if (mounted) setState(() => _msg = e.message);
           }
         },
       ),
@@ -1528,7 +1613,7 @@ class _ExportsPageState extends State<_ExportsPage> {
                   await CoachApi.instance.monthlyReport();
                   await _openPage('api/coach/export/monthly');
                 } on CoachFailure catch (e) {
-                  setState(() => _msg = e.message);
+                  if (mounted) setState(() => _msg = e.message);
                 } finally {
                   if (mounted) setState(() => _busy = false);
                 }
@@ -1575,7 +1660,7 @@ class _AdminPageState extends State<_AdminPage> {
       await CoachApi.instance.personAction(action, '${p['name']}');
       await _load();
     } on CoachFailure catch (e) {
-      setState(() => _msg = e.message);
+      if (mounted) setState(() => _msg = e.message);
     }
   }
 

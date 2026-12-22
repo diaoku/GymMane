@@ -11,18 +11,12 @@ import 'coach_habits.dart';
 import 'coach_intake.dart';
 import 'coach_meals.dart';
 import 'coach_more.dart';
+import 'coach_page.dart';
 import 'coach_today.dart';
 import 'coach_week.dart';
 
-/// Which coach tab is open; other parts of the coach can switch it with [openCoachTab].
+/// Which tab of the old coach screen is open.
 int coachTab = 0;
-
-void openCoachTab(int i) {
-  coachTab = i;
-  coach.clearError();
-}
-
-const coachChatTab = 4;
 
 /// The AI coach: today, week, meals, habits, chat and the rest. Persian, right to left.
 class CoachScreen extends StatefulWidget {
@@ -57,9 +51,12 @@ class _CoachScreenState extends State<CoachScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: ListenableBuilder(
-        listenable: coach,
+        listenable: Listenable.merge([coach, fit]),
         builder: (context, _) {
-          if (!coach.available) return _Offline();
+          if (!coach.available) return CoachOffline();
+          if (coachPages.lastOrNull case final id?) {
+            return CoachPage(key: ValueKey((coachPages.length, id)), id: id);
+          }
           return SafeArea(
             bottom: false,
             child: Column(
@@ -83,7 +80,7 @@ class _CoachScreenState extends State<CoachScreen> {
                   ]),
                 ),
                 if (coach.loaded && !coach.onboarded) ...[
-                  if (coach.error != null) CoachBanner(text: coach.error!, danger: true, onClose: coach.clearError),
+                  CoachNotices(),
                   Expanded(child: CoachIntake()),
                 ] else ...[
                 SingleChildScrollView(
@@ -103,17 +100,7 @@ class _CoachScreenState extends State<CoachScreen> {
                       ),
                   ]),
                 ),
-                if (coach.error != null) CoachBanner(text: coach.error!, danger: true, onClose: coach.clearError),
-                if (coach.lastMemory.isNotEmpty) MemoryToast(),
-                if (coach.calorieNote != null)
-                  CoachBanner(
-                    text: '${coach.calorieNote!['reason_fa']} هدف تغذیه‌ی اپ هم به‌روز شد.',
-                    icon: PhosphorIconsFill.scales,
-                    onClose: () {
-                      coach.calorieNote = null;
-                      coach.clearError();
-                    },
-                  ),
+                CoachNotices(),
                 Expanded(
                   child: switch (_tab) {
                     0 => CoachToday(),
@@ -153,8 +140,8 @@ class _CoachScreenState extends State<CoachScreen> {
   }
 }
 
-class _Offline extends StatelessWidget {
-  const _Offline();
+class CoachOffline extends StatelessWidget {
+  const CoachOffline({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -177,14 +164,36 @@ class _Offline extends StatelessWidget {
   }
 }
 
-/// A coloured message row (errors, red flags, info).
+/// Errors, what the coach just remembered, and the calorie change the person agreed to.
+class CoachNotices extends StatelessWidget {
+  const CoachNotices({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        if (coach.error != null) CoachBanner(text: coach.error!, danger: true, onClose: coach.clearError),
+        if (coach.lastMemory.isNotEmpty) MemoryToast(),
+        if (coach.calorieNote != null)
+          CoachBanner(
+            text: '${coach.calorieNote!['reason_fa'] ?? ''} هدف تغذیه‌ی اپ هم به‌روز شد.'.trim(),
+            icon: PhosphorIconsFill.scales,
+            onClose: () {
+              coach.calorieNote = null;
+              coach.clearError();
+            },
+          ),
+      ]);
+}
+
+/// A coloured message row (errors, red flags, info), with a button when there is something to do.
 class CoachBanner extends StatelessWidget {
-  const CoachBanner({super.key, required this.text, this.danger = false, this.onClose, this.icon});
+  const CoachBanner({super.key, required this.text, this.danger = false, this.onClose, this.icon, this.action, this.onAction});
 
   final String text;
   final bool danger;
   final VoidCallback? onClose;
   final IconData? icon;
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -202,7 +211,12 @@ class CoachBanner extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon ?? (danger ? PhosphorIconsFill.warningCircle : PhosphorIconsFill.info), size: 18, color: color),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text, height: 1.5))),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(text, style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text, height: 1.5)),
+              if (action != null) LinkButton(action!, onTap: onAction ?? () {}),
+            ]),
+          ),
           if (onClose != null)
             GestureDetector(onTap: onClose, child: Icon(PhosphorIconsRegular.x, size: 16, color: gc.textSecondary)),
         ]),
@@ -347,6 +361,20 @@ Future<bool> askPhotoConsent(BuildContext context) async {
   );
   return ok ?? false;
 }
+
+/// A short message at the bottom, with a way back when [undo] is given.
+void coachSnack(BuildContext context, String text, {VoidCallback? undo}) {
+  ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(text, textDirection: TextDirection.rtl),
+      persist: false,
+      action: undo == null ? null : SnackBarAction(label: 'برگردان', onPressed: undo),
+    ));
+}
+
+/// The app's own day as the coach's documents name it.
+String get coachDay => todayDate().toIso8601String().substring(0, 10);
 
 String faNum(num v) {
   const digits = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];

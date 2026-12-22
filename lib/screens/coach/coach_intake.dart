@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../models/profile.dart' show kDefaultName;
+import '../../services/fa_number.dart';
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui_kit.dart';
+import 'coach_page.dart';
 import 'coach_screen.dart';
 
 enum _Kind { text, long, number, one, many }
@@ -74,7 +75,7 @@ const _steps = [
     _Q('قدم روزانه', 'تقریباً چند قدم در روز؟', _Kind.one, options: ['کمتر از ۴۰۰۰', '۴۰۰۰ تا ۸۰۰۰', '۸۰۰۰ تا ۱۲۰۰۰', 'بیشتر از ۱۲۰۰۰']),
   ]),
   _Step('تغذیه', PhosphorIconsRegular.forkKnife, [
-    _Q('رژیم', 'نوع تغذیه', _Kind.one, options: ['معمولی', 'گیاه‌خوار', 'وگان', 'بدون گلوتن', 'کم‌کربو', 'روزه‌داری متناوب']),
+    _Q('رژیم', 'نوع تغذیه', _Kind.one, options: ['معمولی', 'گیاه‌خوار', 'وگان', 'بدون گلوتن', 'کم‌کربو']),
     _Q('وعده در روز', 'چند وعده در روز؟', _Kind.one, options: ['۲', '۳', '۴', '۵', '۶']),
     _Q('غذاهای نامطلوب', 'غذاهایی که نمی‌خورید یا دوست ندارید', _Kind.text, optional: true),
     _Q('آشپزی', 'آشپزی', _Kind.one, options: ['خودم آشپزی می‌کنم', 'خانواده آشپزی می‌کند', 'بیشتر غذای بیرون', 'غذای ظرفی یا رستوران']),
@@ -90,42 +91,117 @@ const _steps = [
     _Q('الکل', 'نوشیدنی الکلی', _Kind.one, options: ['هیچ', 'گاهی', 'هفتگی', 'بیشتر'], optional: true),
   ]),
   _Step('مربی شما', PhosphorIconsRegular.chatTeardropText, [
-    _Q('سبک مربی', 'دوست دارید مربی چطور باشد؟', _Kind.one, options: ['دقیق و سخت‌گیر', 'دوستانه و تشویقی', 'کوتاه و فقط عدد', 'با توضیح علمی']),
+    _Q('سبک مربی', 'مربی چطور با شما حرف بزند؟', _Kind.one, options: ['رفیق حرفه‌ای (تو، کوتاه، با عدد، بدون سرزنش)', 'سخت‌گیر (تو، رک و مستقیم)', 'مؤدب (شما)']),
     _Q('انگیزه', 'چه چیزی بیشتر انگیزه‌تان را بالا می‌برد؟', _Kind.text, optional: true),
     _Q('توضیح بیشتر', 'هر چیز دیگری که مربی باید بداند', _Kind.long, optional: true),
   ]),
 ];
 
-/// The questionnaire every new person fills in once, before the coach starts.
+/// Sensible limits for the numbers, by question.
+const _limits = {
+  'سن': (10, 95),
+  'قد (سانتی‌متر)': (100, 250),
+  'وزن (کیلو)': (25, 350),
+  'دور کمر (سانتی‌متر)': (40, 250),
+};
+
+/// Not offered any more, but an older answer stays saved until another one is chosen.
+const _retired = {'روزه‌داری متناوب'};
+
+/// What was answered so far.
+class _Draft {
+  int step = 0;
+
+  /// Chosen options: a text, or a list where several can be chosen.
+  final Map<String, Object> picked = {};
+  final Map<String, String> typed = {};
+  List<Map<String, Object?>>? places;
+
+  /// The ids of the coach's places when [places] was made.
+  Set<Object?> known = {};
+  bool share = false;
+
+  Map<String, Object> get answers => {
+        for (final e in picked.entries)
+          if (e.value is! List || (e.value as List).isNotEmpty) e.key: e.value,
+        for (final e in typed.entries)
+          if (e.value.trim().isNotEmpty) e.key: e.value.trim(),
+      };
+}
+
+/// The first questionnaire while it is being filled in, so leaving the page does not lose it.
+_Draft? _draft;
+
+@visibleForTesting
+void forgetIntakeDraft() => _draft = null;
+
+/// The answers the health record is made of.
+Map<String, String> _healthOf(Map a) => {
+      'history': [a['آسیب‌ها'], a['بیماری‌ها'], a['محدودیت پزشکی']]
+          .whereType<String>()
+          .where((x) => x.trim().isNotEmpty)
+          .join(' · '),
+      'medication': '${a['داروها'] ?? ''}',
+      'allergies': '${a['حساسیت‌ها'] ?? ''}',
+    };
+
+/// What changes in the health record when these answers go from [from] to [to]. The record has a page of its
+/// own: what was written there by hand stays.
+Map<String, String> _healthNews(Map<String, String> from, Map<String, String> to) {
+  final news = <String, String>{};
+  for (final MapEntry(key: k, value: next) in to.entries) {
+    final before = from[k] ?? '';
+    if (before == next) continue;
+    final old = '${coach.health[k] ?? ''}'.trim();
+    if (old.isEmpty || old == before) {
+      if (old != next) news[k] = next;
+    } else if (next.isNotEmpty && !old.contains(next)) {
+      news[k] = '$old · $next';
+    }
+  }
+  return news;
+}
+
+/// The questionnaire every new person fills in once, before the coach starts. With [edit] it shows the saved
+/// answers, open to change one at a time.
 class CoachIntake extends StatefulWidget {
-  const CoachIntake({super.key});
+  const CoachIntake({super.key, this.edit = false});
+
+  final bool edit;
 
   @override
   State<CoachIntake> createState() => _CoachIntakeState();
 }
 
 class _CoachIntakeState extends State<CoachIntake> {
-  int _step = 0;
-  final Map<String, Object> _a = {};
+  late final _Draft _d = widget.edit ? _Draft() : _draft ??= _firstDraft();
   final Map<String, TextEditingController> _c = {};
-  final List<Map<String, Object?>> _places = [];
-  bool _share = true;
   String? _error;
-  bool _building = false;
+
+  // Edit mode: the saved answers as text, whether they are here, the open part, and a note after saving.
+  Map<String, String> _saved = {};
+  bool _ready = false;
+  int? _open;
+  bool _done = false;
+
+  static _Draft _firstDraft() {
+    final d = _Draft();
+    // Only real data: a new person's profile still holds the app's placeholder values.
+    final p = fit.profile;
+    if (fit.onboarded) {
+      d.picked['جنسیت'] = p.sex == 'female' ? 'زن' : 'مرد';
+      d.typed['سن'] = '${p.age}';
+      d.typed['قد (سانتی‌متر)'] = p.heightCm.round().toString();
+    }
+    final w = fit.latestBodyweightKg ?? (fit.onboarded ? p.weightKg : null);
+    if (w != null) d.typed['وزن (کیلو)'] = w.toStringAsFixed(1);
+    return d;
+  }
 
   @override
   void initState() {
     super.initState();
-    // Only real data: a new person's profile still holds the app's placeholder values.
-    final p = fit.profile;
-    if (fit.onboarded) {
-      _a['جنسیت'] = p.sex == 'female' ? 'زن' : 'مرد';
-      _controller('سن').text = '${p.age}';
-      _controller('قد (سانتی‌متر)').text = p.heightCm.round().toString();
-    }
-    final w = fit.latestBodyweightKg ?? (fit.onboarded ? p.weightKg : null);
-    if (w != null) _controller('وزن (کیلو)').text = w.toStringAsFixed(1);
-    _places.add({'name': 'باشگاه', 'kind': 'gym', 'missing': <String>[], 'extra': <String>[], 'notes': ''});
+    if (widget.edit) _loadSaved();
   }
 
   @override
@@ -136,82 +212,237 @@ class _CoachIntakeState extends State<CoachIntake> {
     super.dispose();
   }
 
-  TextEditingController _controller(String key) => _c[key] ??= TextEditingController();
+  TextEditingController _controller(String key) =>
+      _c[key] ??= TextEditingController(text: _d.typed[key])..addListener(() => _d.typed[key] = _c[key]!.text);
 
-  bool get _placesStep => _step == _steps.length;
+  bool get _placesStep => _d.step == _steps.length;
 
-  bool _valid() {
-    if (_placesStep) return _places.isNotEmpty;
-    for (final q in _steps[_step].questions) {
-      if (q.optional) continue;
-      final v = q.kind == _Kind.one || q.kind == _Kind.many ? _a[q.key] : _controller(q.key).text.trim();
-      if (v == null || (v is String && v.isEmpty) || (v is List && v.isEmpty)) return false;
+  /// Null when the answers of [questions] are fine.
+  String? _problem(List<_Q> questions, {required bool complete}) {
+    final a = _d.answers;
+    for (final q in questions) {
+      final v = a[q.key];
+      if (v == null) {
+        if (complete && !q.optional) return 'لطفاً سؤال‌های ضروری این مرحله را جواب دهید.';
+        continue;
+      }
+      final limit = _limits[q.key];
+      if (limit == null || (widget.edit && v == _saved[q.key])) continue;
+      final n = parseFaNum('$v');
+      if (n == null || n < limit.$1 || n > limit.$2) return 'عدد «${q.label}» درست نیست.';
     }
-    return true;
+    return null;
   }
 
-  Map<String, Object> _answers() {
-    final out = <String, Object>{..._a};
-    for (final e in _c.entries) {
-      final t = e.value.text.trim();
-      if (t.isNotEmpty) out[e.key] = t;
-    }
-    return out;
+  // ---------- first questionnaire ----------
+
+  Future<void> _next() async {
+    final problem = _placesStep
+        ? _d.places!.any((p) => '${p['name']}'.trim().isEmpty)
+            ? 'نام همه‌ی جاها را بنویسید.'
+            : null
+        : _problem(_steps[_d.step].questions, complete: true);
+    setState(() => _error = problem);
+    if (problem != null) return;
+    if (_placesStep) return _finish();
+    final next = _d.step + 1;
+    if (next == _steps.length) await _startPlaces();
+    if (mounted) setState(() => _d.step = next);
   }
+
+  /// The places the app or the coach already knows, with their ids, else one gym.
+  Future<void> _startPlaces() async {
+    if (_d.places != null) return;
+    if (coach.gyms.isEmpty && fit.places.isNotEmpty) {
+      try {
+        await coach.mergePlaces();
+      } catch (_) {
+        // Without them the person starts with one gym; the next load merges the lists.
+      }
+    }
+    _readPlaces();
+    if (_d.places!.isEmpty) _d.places!.add(_newPlace('باشگاه', 'gym'));
+  }
+
+  void _readPlaces() {
+    List<String> texts(Object? v) => [for (final x in (v as List?) ?? const []) '$x'];
+    _d.known = {for (final g in coach.gyms) g['id']};
+    _d.places = [
+      for (final g in coach.gyms)
+        {
+          ...g,
+          'kind': const {'gym', 'home', 'travel'}.contains(g['kind']) ? g['kind'] : 'gym',
+          'missing': texts(g['missing']),
+          'extra': texts(g['extra']),
+        },
+    ];
+  }
+
+  static Map<String, Object?> _newPlace(String name, String kind) =>
+      {'name': name, 'kind': kind, 'missing': <String>[], 'extra': <String>[], 'notes': ''};
+
+  bool _finishing = false;
 
   Future<void> _finish() async {
-    final a = _answers();
-    await coach.saveIntake({
-      'answers': a,
-      'gyms': _places,
-      'sharePartner': _share,
-      'health': {
-        'history': [a['آسیب‌ها'], a['بیماری‌ها'], a['محدودیت پزشکی']].whereType<String>().join(' · '),
-        'medication': a['داروها'] ?? '',
-        'allergies': a['حساسیت‌ها'] ?? '',
-      },
-    });
-    if (coach.error != null) return setState(() => _error = coach.error);
-    _copyToProfile(a);
-    await coach.load();
-    if (!mounted) return;
-    if (!coach.hasKey) {
-      coach.error = 'پرسشنامه ذخیره شد ✅ برای ساختن برنامه، کلید هوش مصنوعی را در «بیشتر ← تنظیمات مربی» وارد کنید.';
-      openCoachTab(5);
-      coach.clearErrorLater();
-      return;
+    if (_finishing) return;
+    _finishing = true;
+    try {
+      await _send();
+    } finally {
+      _finishing = false;
     }
-    setState(() => _building = true);
-    await coach.newWeek(note: 'اولین برنامه بعد از پرسشنامه');
-    await coach.newMeals(note: 'اولین منو بعد از پرسشنامه');
-    if (mounted) setState(() => _building = false);
-    openCoachTab(1);
   }
 
-  /// Sex, age, height and weight also go to the app's own profile, so every screen agrees.
-  void _copyToProfile(Map<String, Object> a) {
-    double? num(Object? v) => double.tryParse(_latin('${v ?? ''}'));
-    final age = num(a['سن']), height = num(a['قد (سانتی‌متر)']), weight = num(a['وزن (کیلو)']);
-    fit.updateProfile(
-      name: fit.profile.name == kDefaultName && coach.person.isNotEmpty ? coach.person : null,
-      sex: a['جنسیت'] == 'زن' ? 'female' : a['جنسیت'] == 'مرد' ? 'male' : null,
-      ageDelta: age == null ? null : age.round() - fit.profile.age,
-      heightDelta: height == null ? null : height - fit.profile.heightCm,
-    );
-    if (weight != null && weight > 25 && weight < 350) fit.addBodyweight(weight);
+  Future<void> _send() async {
+    final a = _d.answers;
+    // The server replaces each part of the health record it gets, so the empty answers stay out.
+    final health = _healthOf(a);
+    if (health.values.any((x) => x.isNotEmpty) && !await loadHealthRecord()) return;
+    // The questionnaire matches places by name only, so a renamed one would be saved twice under one id.
+    final known = coach.gyms.isNotEmpty;
+    if (known) {
+      if (!await coach.saveGyms(_d.places!, known: _d.known)) return;
+      _readPlaces();
+    }
+    await coach.finishIntake({
+      'answers': a,
+      if (!known) 'gyms': _d.places,
+      'sharePartner': _d.share,
+      'health': _healthNews(const {}, health),
+    });
+    if (coach.onboarded) _draft = null;
   }
 
-  static String _latin(String s) {
-    const fa = '۰۱۲۳۴۵۶۷۸۹', ar = '٠١٢٣٤٥٦٧٨٩';
-    return s.split('').map((c) {
-      final i = fa.indexOf(c), j = ar.indexOf(c);
-      return i >= 0 ? '$i' : j >= 0 ? '$j' : c == '٫' ? '.' : c;
-    }).join();
+  // ---------- edit mode ----------
+
+  Future<void> _loadSaved() async {
+    await coach.loadMemory();
+    if (!mounted) return;
+    // A loaded memory always has its parts, so an empty one means that there was no answer.
+    if (coach.memory.isEmpty) return setState(() {});
+    final profile = (coach.memory['profile'] as Map?) ?? const {};
+    _saved = {
+      for (final e in profile.entries)
+        '${e.key}': e.value is List ? (e.value as List).join('، ') : '${e.value ?? ''}',
+    };
+    final questions = {for (final s in _steps) for (final q in s.questions) q.key: q};
+    for (final MapEntry(:key, :value) in _saved.entries) {
+      switch (questions[key]?.kind) {
+        case _Kind.one:
+          _d.picked[key] = value;
+        case _Kind.many:
+          _d.picked[key] = [for (final x in value.split('،')) if (x.trim().isNotEmpty) x.trim()];
+        default:
+          _d.typed[key] = value;
+      }
+    }
+    setState(() => _ready = true);
+  }
+
+  Future<void> _saveEdit() async {
+    final problem = _problem([for (final s in _steps) ...s.questions], complete: false);
+    setState(() {
+      _error = problem;
+      _done = false;
+    });
+    if (problem != null) return;
+    final now = {for (final e in _d.answers.entries) e.key: e.value is List ? (e.value as List).join('، ') : '${e.value}'};
+    // Only what was changed is sent; an empty text removes the answer.
+    final changed = {
+      for (final key in {..._saved.keys, ...now.keys})
+        if ((now[key] ?? '') != (_saved[key] ?? '').trim()) key: now[key] ?? '',
+    };
+    if (changed.isNotEmpty) {
+      if (!await coach.editMemory({'profile': changed})) return;
+      _healthBefore ??= _healthOf(_saved);
+      _saved = {..._saved, ...changed}..removeWhere((_, v) => v.isEmpty);
+      _toApp(changed);
+    }
+    if (_healthBefore case final before?) {
+      if (!await _toHealth(before, _healthOf(now))) return;
+      _healthBefore = null;
+    }
+    if (mounted) setState(() => _done = true);
+  }
+
+  /// The app's own profile holds these too.
+  void _toApp(Map<String, String> changed) {
+    final age = parseFaNum(changed['سن'] ?? ''), height = parseFaNum(changed['قد (سانتی‌متر)'] ?? '');
+    final weight = parseFaNum(changed['وزن (کیلو)'] ?? '');
+    final sex = switch (changed['جنسیت']) { 'زن' => 'female', 'مرد' => 'male', _ => null };
+    if (sex != null || age != null || height != null) {
+      fit.updateProfile(
+        sex: sex,
+        ageDelta: age == null ? null : age.round() - fit.profile.age,
+        heightDelta: height == null ? null : height - fit.profile.heightCm,
+      );
+    }
+    if (weight != null) fit.setBodyweightOn(todayDate(), weight.toDouble());
+  }
+
+  /// The health answers the health record knows, while newer ones still have to go there.
+  Map<String, String>? _healthBefore;
+
+  /// Injuries, medication and allergies are also in the health record. Returns whether it has them now.
+  Future<bool> _toHealth(Map<String, String> from, Map<String, String> to) async {
+    if (from.keys.every((k) => from[k] == to[k])) return true;
+    if (!await loadHealthRecord()) return false;
+    final news = _healthNews(from, to);
+    return news.isEmpty || await coach.saveHealth(news);
+  }
+
+  /// Answers of older versions, under names the questionnaire no longer has.
+  List<String> get _others {
+    final known = {for (final s in _steps) for (final q in s.questions) q.key};
+    return [for (final key in _saved.keys) if (!known.contains(key)) key];
+  }
+
+  Widget _editView(GymColors gc) {
+    if (!_ready) {
+      return CoachWaiting(busy: coach.busy.contains('memory'), onRetry: _loadSaved);
+    }
+    final others = _others;
+    Widget part(int i, IconData icon, String title, List<Widget> Function() body) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: SoftCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Pressable(
+                onTap: () => setState(() => _open = _open == i ? null : i),
+                child: Row(children: [
+                  Icon(icon, color: gc.ember),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(title, style: AppTheme.f(15.5, weight: FontWeight.w800, color: gc.text))),
+                  Icon(_open == i ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown,
+                      size: 16, color: gc.textSecondary),
+                ]),
+              ),
+              if (_open == i) ...body(),
+            ]),
+          ),
+        );
+    List<Widget> fields(List<_Q> questions) =>
+        [for (final q in questions) Padding(padding: const EdgeInsets.only(top: 14), child: _question(gc, q))];
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+      CoachLinks([
+        ('حافظه‌ی مربی', () => openCoachPage('memory')),
+        ('جاهای تمرین', () => openCoachPage('gyms')),
+      ]),
+      for (final (i, s) in _steps.indexed) part(i, s.icon, s.title, () => fields(s.questions)),
+      if (others.isNotEmpty)
+        part(_steps.length, PhosphorIconsRegular.notebook, 'جواب‌های دیگر',
+            () => fields([for (final key in others) _Q(key, key, _Kind.long, optional: true)])),
+      if (_error != null) CoachBanner(text: _error!, danger: true),
+      if (_done) CoachBanner(text: 'ذخیره شد. برنامه‌ی بعدی با همین جواب‌ها ساخته می‌شود.', onClose: () => setState(() => _done = false)),
+      const SizedBox(height: 10),
+      CoachButton(label: 'ذخیره', busyKey: 'memory', onTap: _saveEdit),
+    ]);
   }
 
   static String _optionLabel(_Q q, String o) {
     if (q.key != 'تغییر وزن هفتگی (کیلو)') return o;
-    final v = double.parse(o);
+    final v = double.tryParse(o);
+    if (v == null) return o;
     if (v == 0) return 'حفظ وزن';
     final kg = faNum(v.abs());
     return v < 0 ? 'کاهش $kg کیلو در هفته' : 'افزایش $kg کیلو در هفته';
@@ -220,63 +451,84 @@ class _CoachIntakeState extends State<CoachIntake> {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    if (_building || coach.busy.contains('intake')) {
+    if (widget.edit) return _editView(gc);
+    if (coach.busy.contains('intake')) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             CircularProgressIndicator(color: gc.ember),
             const SizedBox(height: 18),
-            Text(_building ? 'مربی در حال ساختن اولین برنامه‌ی تمرین و منوی غذایی شماست…' : 'در حال ذخیره…',
-                textAlign: TextAlign.center, style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text, height: 1.7)),
+            Text('در حال ذخیره…', style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
           ]),
         ),
       );
     }
+    if (coach.onboarded) return _after(gc);
     final total = _steps.length + 1;
-    final title = _placesStep ? 'جاهای تمرین' : _steps[_step].title;
+    final title = _placesStep ? 'جاهای تمرین' : _steps[_d.step].title;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
       Text('بیا آشنا شویم 👋', style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
-      Text('مربی هوش مصنوعی قبل از هر برنامه‌ای شما را کامل می‌شناسد. هر چیزی را هر وقت خواستید از «بیشتر ← پرسشنامه» عوض کنید.',
+      Text('مربی قبل از هر برنامه‌ای شما را می‌شناسد. جواب‌ها را بعداً هر وقت خواستید می‌توانید عوض کنید.',
           style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
       const SizedBox(height: 12),
       ClipRRect(
         borderRadius: BorderRadius.circular(6),
-        child: LinearProgressIndicator(value: (_step + 1) / total, minHeight: 6, color: gc.ember, backgroundColor: gc.bgRaised2),
+        child: LinearProgressIndicator(value: (_d.step + 1) / total, minHeight: 6, color: gc.ember, backgroundColor: gc.bgRaised2),
       ),
       const SizedBox(height: 6),
-      Text('مرحله‌ی ${faNum(_step + 1)} از ${faNum(total)} · $title', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
+      Text('مرحله‌ی ${faNum(_d.step + 1)} از ${faNum(total)} · $title', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
       const SizedBox(height: 12),
       if (_error != null) CoachBanner(text: _error!, danger: true),
       SoftCard(
         padding: const EdgeInsets.all(16),
-        child: _placesStep ? _placesView(gc) : _stepView(gc, _steps[_step]),
+        child: _placesStep ? _placesView(gc) : _stepView(gc, _steps[_d.step]),
       ),
       const SizedBox(height: 16),
       Row(children: [
-        if (_step > 0)
+        if (_d.step > 0) ...[
           Expanded(
-            child: PrimaryButton(label: 'قبلی', bg: gc.bgRaised2, fg: gc.text, onTap: () => setState(() => _step--)),
+            child: PrimaryButton(
+                label: 'قبلی',
+                bg: gc.bgRaised2,
+                fg: gc.text,
+                onTap: () => setState(() {
+                      _error = null;
+                      _d.step--;
+                    })),
           ),
-        if (_step > 0) const SizedBox(width: 10),
+          const SizedBox(width: 10),
+        ],
         Expanded(
           flex: 2,
           child: PrimaryButton(
             label: _placesStep ? 'تمام؛ اولین برنامه را بساز' : 'بعدی',
-            onTap: () {
-              if (!_valid()) return setState(() => _error = 'لطفاً سؤال‌های ضروری این مرحله را جواب دهید.');
-              setState(() => _error = null);
-              if (_placesStep) {
-                _finish();
-              } else {
-                setState(() => _step++);
-              }
-            },
+            onTap: _next,
           ),
         ),
       ]),
     ]);
   }
+
+  /// The answers are saved: how far the first plan is, and where it can be seen.
+  Widget _after(GymColors gc) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+        Text('مربی حالا تو را می‌شناسد', style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
+        const SizedBox(height: 12),
+        if (FirstPlanCard.shown)
+          FirstPlanCard()
+        else ...[
+          Text('برنامه‌ات آماده است.', style: AppTheme.f(14, weight: FontWeight.w600, color: gc.textSecondary)),
+          const SizedBox(height: 12),
+          PrimaryButton(label: 'دیدن برنامه‌ی هفته', onTap: () => openCoachPage('week')),
+          const SizedBox(height: 10),
+          PrimaryButton(label: 'دیدن منوی غذا', bg: gc.bgRaised2, fg: gc.text, onTap: () => openCoachPage('menu')),
+        ],
+        const SizedBox(height: 10),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: LinkButton('تغییر جواب‌ها', onTap: () => openCoachPage('profile')),
+        ),
+      ]);
 
   Widget _stepView(GymColors gc, _Step s) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -298,13 +550,15 @@ class _CoachIntakeState extends State<CoachIntake> {
       case _Kind.one:
       case _Kind.many:
         final many = q.kind == _Kind.many;
-        final picked = many ? ((_a[q.key] as List<String>?) ?? const <String>[]) : [if (_a[q.key] != null) '${_a[q.key]}'];
+        final picked = many ? ((_d.picked[q.key] as List<String>?) ?? const <String>[]) : [if (_d.picked[q.key] != null) '${_d.picked[q.key]}'];
+        // An answer from an older version of the question stays visible.
+        final options = [for (final o in picked) if (!q.options.contains(o) && !_retired.contains(o)) o, ...q.options];
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           label,
           if (q.hint.isNotEmpty) Text(q.hint, style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final o in q.options)
+            for (final o in options)
               ChoiceChip(
                 label: Text(_optionLabel(q, o)),
                 selected: picked.contains(o),
@@ -312,9 +566,9 @@ class _CoachIntakeState extends State<CoachIntake> {
                   if (many) {
                     final list = List<String>.of(picked);
                     on ? list.add(o) : list.remove(o);
-                    _a[q.key] = list;
+                    _d.picked[q.key] = list;
                   } else {
-                    _a[q.key] = o;
+                    _d.picked[q.key] = o;
                   }
                 }),
               ),
@@ -344,8 +598,9 @@ class _CoachIntakeState extends State<CoachIntake> {
         ]),
         Text('باشگاه کامل فرض می‌شود جز آنچه ندارد؛ خانه و سفر فقط وسایلی را دارند که می‌نویسید.',
             style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
-        for (final p in _places)
+        for (final p in _d.places!)
           Padding(
+            key: ObjectKey(p),
             padding: const EdgeInsets.only(top: 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -368,10 +623,12 @@ class _CoachIntakeState extends State<CoachIntake> {
                 ),
                 IconButton(
                   icon: Icon(PhosphorIconsRegular.trash, size: 18, color: gc.textTertiary),
-                  onPressed: _places.length > 1 ? () => setState(() => _places.remove(p)) : null,
+                  onPressed: _d.places!.length > 1 ? () => setState(() => _d.places!.remove(p)) : null,
                 ),
               ]),
               TextFormField(
+                key: ValueKey(p['kind'] == 'gym'),
+                initialValue: ((p[p['kind'] == 'gym' ? 'missing' : 'extra'] as List?) ?? const []).join('، '),
                 decoration: InputDecoration(
                   labelText: p['kind'] == 'gym' ? 'چه چیزهایی ندارد؟ (با ، جدا کنید)' : 'چه وسایلی هست؟ (با ، جدا کنید)',
                   hintText: p['kind'] == 'gym' ? 'مثلاً: هاک، اسمیت' : 'مثلاً: دمبل تا ۲۰ کیلو، کش، بارفیکس',
@@ -390,22 +647,17 @@ class _CoachIntakeState extends State<CoachIntake> {
               bg: gc.bgRaised2,
               fg: gc.text,
               fontSize: 12,
-              onTap: () => setState(() => _places.add({
-                    'name': k.$1 == 'home' ? 'خانه' : k.$1 == 'travel' ? 'سفر' : 'باشگاه ${faNum(_places.length + 1)}',
-                    'kind': k.$1,
-                    'missing': <String>[],
-                    'extra': <String>[],
-                    'notes': '',
-                  })),
+              onTap: () => setState(() => _d.places!.add(_newPlace(
+                  k.$1 == 'home' ? 'خانه' : k.$1 == 'travel' ? 'سفر' : 'باشگاه ${faNum(_d.places!.length + 1)}', k.$1))),
             ),
         ]),
         const SizedBox(height: 12),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          value: _share,
-          onChanged: (v) => setState(() => _share = v),
+          value: _d.share,
+          onChanged: (v) => setState(() => _d.share = v),
           title: Text('در جدول دوستانه و هماهنگی با هم‌تمرینی‌ها باشم', style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
-          subtitle: Text('فقط آمار کلی و تقسیم‌بندی هفته دیده می‌شود، نه جزئیات سلامت.',
+          subtitle: Text('خاموش است تا خودتان روشن کنید. در جدول فقط پایبندی، تعداد جلسه و رکوردها دیده می‌شود.',
               style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textSecondary)),
         ),
       ]);
