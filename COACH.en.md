@@ -35,8 +35,8 @@ Photos are sent to the AI service only after you tap "send" each time. API keys 
 Requirements: a Linux server with Docker (2 GB RAM is enough because the image is built on GitHub), and a domain pointing to it.
 
 ```sh
-git clone https://github.com/diaoku/GymMane.git
-cd GymMane/deploy
+git clone https://github.com/diaoku/Morabitam.git
+cd Morabitam/deploy
 cp .env.example .env
 nano .env                  # domain, admin name and password, API key, backup password
 docker compose pull
