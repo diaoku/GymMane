@@ -1,7 +1,7 @@
-// Service worker for the AI coach's notifications (Web Push). It only shows notifications;
-// it does not cache the app.
+// The one service worker of the app: notifications here, opening without internet in app_cache.js.
+// Installing never waits for downloads, because switching notifications on waits for this worker.
+importScripts('app_cache.js');
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener('push', (event) => {
   let data = {};

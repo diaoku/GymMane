@@ -81,6 +81,44 @@
       });
     })();
   </script>
+  <script>
+    // Keeps the app on the phone so it opens without internet. Only on pages of a GymMane server.
+    (function () {
+      if (!('serviceWorker' in navigator) || !document.querySelector('meta[name="gymmane-server"]')) return;
+      var sw = navigator.serviceWorker, started = false, done = false, asked = 0, wait = 60000;
+      function used() {
+        return performance.getEntriesByType('resource').map(function (e) { return e.name; }).filter(function (n) {
+          return n.indexOf(document.baseURI) === 0 && /\/(main\.dart|canvaskit\/)/.test(n);
+        });
+      }
+      function ask() {
+        asked = Date.now();
+        done = false;
+        sw.ready.then(function (reg) {
+          if (reg.active) reg.active.postMessage({ gm: 'app', used: used() });
+        }).catch(function () {});
+      }
+      sw.addEventListener('message', function (e) {
+        if (!e.data || e.data.gm !== 'app') return;
+        done = e.data.done;
+        wait = done ? 60000 : Math.min(wait * 2, 30 * 60000);
+      });
+      function start() {
+        if (started) return;
+        started = true;
+        sw.register('push_sw.js').then(ask).catch(function () {});
+        // The browser may stop a long download; asking again goes on where it stopped.
+        setInterval(function () { if (!done && !document.hidden && Date.now() - asked >= wait) ask(); }, 30000);
+        window.addEventListener('online', ask);
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden && Date.now() - asked > 15 * 60000) ask();
+        });
+      }
+      window.addEventListener('flutter-first-frame', function () { setTimeout(start, 1500); });
+      // Also when the app does not come up, so that a repaired version still arrives.
+      setTimeout(start, 30000);
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

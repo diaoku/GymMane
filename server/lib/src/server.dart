@@ -18,6 +18,7 @@ import 'backup.dart';
 import 'challenges.dart';
 import 'people.dart';
 import 'state_store.dart';
+import 'web_files.dart';
 
 const serverVersion = '1.1.0';
 
@@ -106,6 +107,7 @@ class GymManeServer {
   WebPush? _push;
   late final PeopleStore people = PeopleStore(config.dataDir);
   late final Challenges challenges = Challenges(config.dataDir);
+  late final WebFiles webFiles = WebFiles(Directory(config.webDir).absolute.path);
   late final Backups backups = Backups(config.dataDir, config.backupPassword);
   String _owner = '';
   final Set<String> _taken = {'api', 'index.html', 'signup'};
@@ -154,6 +156,8 @@ class GymManeServer {
     http.idleTimeout = const Duration(seconds: 30);
     _http = http;
     http.listen((req) => unawaited(_handle(req)));
+    // Reading every file takes a moment; the first visitor should not wait for it.
+    unawaited(webFiles.of(null).then((_) {}, onError: (_) {}));
   }
 
   Future<void> stop() async {
@@ -162,6 +166,7 @@ class GymManeServer {
       s.sync?.stop();
     }
     await _http?.close(force: true);
+    await webFiles.settled;
   }
 
   Future<List<Space>> _layout() async {
@@ -731,6 +736,29 @@ class GymManeServer {
       res.statusCode = HttpStatus.methodNotAllowed;
       return;
     }
+    final person = space?.person;
+    if (path == '/${WebFiles.listName}') {
+      final build = shared && person == null ? null : await webFiles.of(person);
+      if (build == null) {
+        // This tells the worker that no app lives at this address; missing files are only a moment.
+        final none = shared && person == null;
+        if (none) res.headers.set('x-gymmane-app', 'none');
+        res.statusCode = none ? HttpStatus.notFound : HttpStatus.serviceUnavailable;
+        return;
+      }
+      final tag = '"${build.id}"';
+      res.headers
+        ..contentType = ContentType.json
+        ..set('cache-control', 'no-cache')
+        ..set(HttpHeaders.etagHeader, tag);
+      // A proxy that packs the answer may mark or change the tag.
+      if (req.headers.value(HttpHeaders.ifNoneMatchHeader)?.contains(build.id) ?? false) {
+        res.statusCode = HttpStatus.notModified;
+        return;
+      }
+      if (req.method == 'GET') res.write(build.list);
+      return;
+    }
     final root = Directory(config.webDir).absolute.path;
     var rel = Uri.decodeComponent(path);
     if (rel.isEmpty || rel.endsWith('/')) rel = '${rel}index.html';
@@ -759,22 +787,31 @@ class GymManeServer {
     final stat = await file.stat();
     final modified = stat.modified.toUtc();
     final since = req.headers.ifModifiedSince;
-    final entry = name == 'index.html' || name == 'flutter_bootstrap.js' || name == 'flutter_service_worker.js';
-    final person = space?.person;
-    final own = person != null &&
-        (name == 'index.html' || name == 'manifest.json') &&
+    // These carry the same name in every build, so a browser must not reuse them unasked.
+    final code = _codeTypes.contains(ext);
+    final own = (name == 'index.html' || (person != null && name == 'manifest.json')) &&
         file.path == '$root${Platform.pathSeparator}$name';
     res.headers
       ..set('content-type', _types[ext] ?? 'application/octet-stream')
-      ..set('cache-control', entry || own ? 'no-cache' : 'public, max-age=3600')
+      ..set('cache-control', code || own ? 'no-cache' : 'public, max-age=3600')
       ..set('cross-origin-opener-policy', 'same-origin')
       ..set('cross-origin-embedder-policy', 'require-corp')
       ..set('cross-origin-resource-policy', 'same-origin')
       ..set(HttpHeaders.varyHeader, 'accept-encoding');
     final accepts = req.headers[HttpHeaders.acceptEncodingHeader]?.join(',').contains('gzip') ?? false;
     if (own) {
-      final text = await file.readAsString();
-      var bytes = utf8.encode(name == 'index.html' ? personalPage(text, person) : personalManifest(text, person));
+      final build = name == 'index.html' ? await webFiles.of(person) : null;
+      final String page;
+      if (build != null) {
+        page = build.page;
+        res.headers.set('x-gymmane-build', build.id);
+      } else {
+        final text = await file.readAsString();
+        page = name == 'manifest.json'
+            ? personalManifest(text, person!)
+            : serverPage(person == null ? text : personalPage(text, person));
+      }
+      var bytes = utf8.encode(page);
       if (accepts) {
         bytes = Uint8List.fromList(gzip.encode(bytes));
         res.headers.set(HttpHeaders.contentEncodingHeader, 'gzip');
@@ -801,6 +838,7 @@ class GymManeServer {
     await res.addStream(file.openRead());
   }
 
+  static const _codeTypes = {'html', 'js', 'mjs', 'wasm', 'json', 'bin', 'ttf', 'otf', 'frag'};
   static const _packable = {'html', 'js', 'mjs', 'json', 'css', 'wasm', 'svg', 'txt', 'ttf', 'otf', 'frag', 'bin'};
   final Map<String, (DateTime, List<int>)> _gz = {};
 
