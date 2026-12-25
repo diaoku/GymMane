@@ -95,7 +95,7 @@ class WidgetShowcase extends StatelessWidget {
                   fontFamily: 'Nunito',
                   fontSize: VesselWidgetGeometry.valueSize,
                   height: 1.1,
-                  fontWeight: FontWeight.w800,
+                  fontWeight: FontWeight.w500,
                   color: gc.text)),
         ),
         Positioned(
@@ -156,7 +156,7 @@ class WidgetShowcase extends StatelessWidget {
           title: t.macroProtein,
           icon: PhosphorIconsFill.lightning,
           tone: gc.protein,
-          liquid: const Color(0xFFB98F72),
+          liquid: gc.protein,
           asset: 'assets/img/vessel-shake.webp',
           top: 0.407,
           bottom: 0.975,

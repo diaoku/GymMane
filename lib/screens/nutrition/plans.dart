@@ -532,14 +532,14 @@ class _PlanEditorState extends State<_PlanEditor> {
                     duration: const Duration(milliseconds: 180),
                     height: 40,
                     decoration: BoxDecoration(
-                      color: on ? gc.accent : gc.bgRaised2,
+                      color: on ? gc.buttonMain : gc.bgRaised2,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     alignment: Alignment.center,
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Text(t.weekdayInitial(d),
                           style: AppTheme.f(13,
-                              weight: FontWeight.w800, color: on ? gc.onEmber : gc.textSecondary)),
+                              weight: FontWeight.w800, color: on ? gc.onPrimary : gc.textSecondary)),
                       if (taken)
                         Container(
                           width: 4,
@@ -760,8 +760,8 @@ class _TodayPlanCard extends StatelessWidget {
               },
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                decoration: BoxDecoration(color: gc.accent, borderRadius: BorderRadius.circular(100)),
-                child: Text(t.planLogRest, style: AppTheme.f(12, weight: FontWeight.w800, color: gc.onEmber)),
+                decoration: BoxDecoration(color: gc.buttonMain, borderRadius: BorderRadius.circular(100)),
+                child: Text(t.planLogRest, style: AppTheme.f(12, weight: FontWeight.w800, color: gc.onPrimary)),
               ),
             )
           else
@@ -812,8 +812,8 @@ class _PlannedMeal extends StatelessWidget {
           },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(color: gc.accent, borderRadius: BorderRadius.circular(100)),
-            child: Text(t.logPlan, style: AppTheme.f(12.5, weight: FontWeight.w800, color: gc.onEmber)),
+            decoration: BoxDecoration(color: gc.buttonMain, borderRadius: BorderRadius.circular(100)),
+            child: Text(t.logPlan, style: AppTheme.f(12.5, weight: FontWeight.w800, color: gc.onPrimary)),
           ),
         ),
       ]),

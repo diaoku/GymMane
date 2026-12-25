@@ -9,7 +9,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app/desktop.dart';
-import '../app/page_bits.dart' show PageChatButton;
+import '../app/page_bits.dart' show PageTitle;
 import '../l10n/l10n.dart';
 import '../models/nutrition.dart';
 import '../services/food_library.dart';
@@ -19,6 +19,7 @@ import '../services/media_store.dart';
 import '../services/sticker_cutout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/entrance.dart';
 import '../widgets/charts.dart';
@@ -174,6 +175,28 @@ class _NutritionScreenState extends State<NutritionScreen> {
     return t.longDate(day);
   }
 
+  void _more(BuildContext context) => showAppSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        builder: (sheet) {
+          void then(VoidCallback go) {
+            Navigator.of(sheet).pop();
+            go();
+          }
+
+          return AppSheet(children: [
+            OptionGroup([
+              OptionItem(t.nutritionGoals,
+                  icon: PhosphorIconsRegular.target, onTap: () => then(() => showGoalsSheet(context))),
+              OptionItem(t.trackersTitle,
+                  icon: PhosphorIconsRegular.slidersHorizontal, onTap: () => then(() => showTrackersSheet(context))),
+              OptionItem(t.nutritionCopyDay,
+                  icon: PhosphorIconsRegular.copy, onTap: () => then(() => _copyDay(context))),
+            ]),
+          ]);
+        },
+      );
+
   Widget _pair(Widget? a, Widget? b) {
     if (a == null || b == null) return a ?? b ?? const SizedBox.shrink();
     return IntrinsicHeight(
@@ -227,16 +250,14 @@ class _NutritionScreenState extends State<NutritionScreen> {
     final coachNav = fit.coachNav;
     final header = coachNav
         ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  ScreenTitle(appLanguage == 'fa' ? 'غذا' : t.nutrition),
-                  Text(_dayLabel, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
-                ]),
+            PageTitle(appLanguage == 'fa' ? 'غذا' : t.nutrition, subtitle: _dayLabel, actions: [
+              // Three rare things behind one button: the header stays as on the other places.
+              RoundAction(
+                size: 46,
+                label: t.moreOptions,
+                onTap: () => _more(context),
+                child: Icon(PhosphorIconsBold.dotsThree, size: 24, color: gc.pillText),
               ),
-              ...actions,
-              const SizedBox(width: 8),
-              const PageChatButton(size: 40),
             ]),
             const CoachFoodRow(),
           ])
@@ -572,15 +593,14 @@ class _DayDot extends StatelessWidget {
             : gc.accent;
     final label = Text('${day.day}',
         style: AppTheme.f(13,
-            weight: FontWeight.w800, color: selected ? gc.onEmber : (future ? gc.textTertiary : gc.text)));
+            weight: FontWeight.w800, color: selected ? gc.onPrimary : (future ? gc.textTertiary : gc.text)));
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: selected ? gc.ember : Colors.transparent,
+        color: selected ? gc.buttonMain : Colors.transparent,
         shape: BoxShape.circle,
-        boxShadow: selected ? [BoxShadow(color: gc.emberShadow, blurRadius: 10, offset: const Offset(0, 3))] : null,
       ),
       child: selected || future
           ? Center(child: label)

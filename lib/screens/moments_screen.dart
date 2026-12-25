@@ -9,6 +9,8 @@ import '../l10n/l10n.dart';
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../widgets/glass.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/entrance.dart';
 import '../widgets/sheet_page.dart';
@@ -160,7 +162,7 @@ class _MomentsScreenState extends State<MomentsScreen> {
         );
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(24)),
+      decoration: gc.card(24),
       child: Row(children: [
         cell('${shots.length}', t.photosCard),
         cell('$month', t.momentsThisMonth),
@@ -371,8 +373,9 @@ class _PhotoView extends StatelessWidget {
               children: [
                 Positioned.fill(
                   child: BackdropFilter(
+                    enabled: glassBlur,
                     filter: ui.ImageFilter.blur(sigmaX: 20 * v, sigmaY: 20 * v),
-                    child: ColoredBox(color: gc.pageBg.withValues(alpha: 0.62 * v)),
+                    child: ColoredBox(color: gc.pageBg.withValues(alpha: (glassBlur ? 0.62 : 0.94) * v)),
                   ),
                 ),
                 Center(

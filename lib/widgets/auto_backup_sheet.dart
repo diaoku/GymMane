@@ -112,7 +112,7 @@ void showAutoBackupSheet(BuildContext context) {
                         child: SizedBox(
                           width: 22,
                           height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.4, color: gc.ember),
+                          child: CircularProgressIndicator(strokeWidth: 2.4, color: gc.accent),
                         ),
                       )
                     : GhostButton(

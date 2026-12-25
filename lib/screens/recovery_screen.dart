@@ -9,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../models/recovery.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/entrance.dart';
@@ -260,7 +261,7 @@ class _KindCard extends StatelessWidget {
         scale: 0.96,
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
-          decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+          decoration: gc.card(22),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(height: 58, child: RecoveryArt(kind)),
             const SizedBox(height: 14),
@@ -301,7 +302,7 @@ class _MobilityRow extends StatelessWidget {
         scale: 0.97,
         child: Container(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 14, 14),
-          decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+          decoration: gc.card(22),
           child: Row(children: [
             Container(
               width: 40,

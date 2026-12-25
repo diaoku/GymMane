@@ -9,6 +9,7 @@ import '../models/progress_shot.dart';
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/body_map.dart';
 import '../widgets/dialogs.dart';
@@ -162,17 +163,17 @@ class _TimelineScreenState extends State<TimelineScreen> {
                 duration: const Duration(milliseconds: 180),
                 height: 40,
                 decoration: BoxDecoration(
-                  color: on ? gc.ember : Colors.transparent,
+                  color: on ? gc.buttonMain : Colors.transparent,
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 15, color: on ? gc.onEmber : gc.textSecondary),
+                    Icon(icon, size: 15, color: on ? gc.onPrimary : gc.textSecondary),
                     const SizedBox(width: 7),
                     Text(label,
                         style: AppTheme.s(13,
-                            weight: FontWeight.w600, color: on ? gc.onEmber : gc.textSecondary)),
+                            weight: FontWeight.w600, color: on ? gc.onPrimary : gc.textSecondary)),
                   ],
                 ),
               ),
@@ -533,7 +534,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
           height: 36,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: on ? gc.ember : Colors.transparent,
+            color: on ? gc.buttonMain : Colors.transparent,
             borderRadius: BorderRadius.circular(100),
           ),
           child: FittedBox(
@@ -543,7 +544,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
               child: Text(label,
                   maxLines: 1,
                   style: AppTheme.f(13,
-                      weight: FontWeight.w600, color: on ? gc.onEmber : gc.textSecondary)),
+                      weight: FontWeight.w600, color: on ? gc.onPrimary : gc.textSecondary)),
             ),
           ),
         ),

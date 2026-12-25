@@ -5,6 +5,7 @@ import '../l10n/l10n.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/ui_kit.dart';
@@ -101,8 +102,8 @@ class StartSheet extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: gc.emberSoft,
-          border: Border.all(color: gc.ember.withValues(alpha: 0.4)),
+          color: gc.pillFill,
+          border: Border.all(color: gc.accent.withValues(alpha: 0.4)),
           borderRadius: BorderRadius.circular(22),
         ),
         child: Row(children: [
@@ -129,8 +130,8 @@ class StartSheet extends StatelessWidget {
           Container(
             width: 46,
             height: 46,
-            decoration: BoxDecoration(color: gc.ember, shape: BoxShape.circle),
-            child: Icon(PhosphorIconsFill.play, size: 18, color: gc.onEmber),
+            decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
+            child: Icon(PhosphorIconsFill.play, size: 18, color: gc.onPrimary),
           ),
         ]),
       ),

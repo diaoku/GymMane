@@ -650,7 +650,7 @@ class _OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final tone = o.danger ? gc.danger : (o.selected ? gc.ember : gc.text);
+    final tone = o.danger ? gc.danger : (o.selected ? gc.accent : gc.text);
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 50),
       child: Padding(
@@ -664,7 +664,7 @@ class _OptionRow extends StatelessWidget {
               Icon(
                 o.icon,
                 size: 19,
-                color: o.danger ? gc.danger : (o.selected ? gc.ember : gc.textSecondary),
+                color: o.danger ? gc.danger : gc.accent,
               ),
               const SizedBox(width: 14),
             ],
@@ -693,7 +693,7 @@ class _OptionRow extends StatelessWidget {
             ),
             if (o.selected) ...[
               const SizedBox(width: 10),
-              Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.ember, textDirection: TextDirection.ltr),
+              Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.accent, textDirection: TextDirection.ltr),
             ],
             if (o.trailing != null) ...[const SizedBox(width: 6), o.trailing!],
           ],
@@ -739,7 +739,7 @@ class RoundAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final fill = filled ? gc.ember : gc.buttonSecond;
+    final fill = filled ? gc.buttonMain : gc.buttonSecond;
     final button = Pressable.builder(
       onTap: onTap,
       scale: 0.9,
@@ -770,6 +770,25 @@ class RoundBtn extends StatelessWidget {
       );
 }
 
+/// The way back: a round grey button, its arrow against the reading direction.
+class BackBtn extends StatelessWidget {
+  const BackBtn({super.key, required this.onTap, this.size = 36});
+
+  final VoidCallback onTap;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return RoundAction(
+      onTap: onTap,
+      size: size,
+      label: MaterialLocalizations.of(context).backButtonTooltip,
+      child: SvgPathIcon(rtl ? Ic.chevronRightBold : Ic.chevronLeft, size: 17, color: context.gc.pillText),
+    );
+  }
+}
+
 class ScreenHeader extends StatelessWidget {
   const ScreenHeader({
     super.key,
@@ -793,15 +812,9 @@ class ScreenHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Row(
       children: [
-        RoundAction(
-          onTap: onBack,
-          size: 44,
-          label: MaterialLocalizations.of(context).backButtonTooltip,
-          child: SvgPathIcon(rtl ? Ic.chevronRightBold : Ic.chevronLeft, size: 18, color: gc.accent),
-        ),
+        BackBtn(onTap: onBack, size: 44),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1314,21 +1327,27 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(titleCase(label), style: AppTheme.f(fontSize, weight: FontWeight.w600, color: fg));
+    final gc = context.gc;
+    // Old pages say "chosen" with the light ember pair and "can be tapped" with plain text on grey.
+    final chosen = bg == gc.ember && fg == gc.onEmber;
+    final plain = bg == gc.bgRaised2 && fg == gc.text;
+    final fill = chosen ? gc.buttonMain : (plain ? gc.buttonSecond : bg);
+    final ink = chosen ? gc.onPrimary : (plain ? gc.pillText : fg);
+    final text = Text(titleCase(label), style: AppTheme.f(fontSize, weight: FontWeight.w400, color: ink));
     return Pressable(
       onTap: onTap,
       onLongPress: onLongPress,
       scale: 0.94,
       child: Container(
         padding: EdgeInsetsDirectional.fromSTEB(icon == null ? hPad : hPad - 3, vPad, hPad, vPad),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(100)),
+        decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(100)),
         child: Align(
           widthFactor: 1,
           heightFactor: 1,
           child: icon == null
               ? text
               : Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(icon, size: fontSize - 1, color: fg.withValues(alpha: 0.75)),
+                  Icon(icon, size: fontSize - 1, color: ink),
                   const SizedBox(width: 5),
                   text,
                 ]),

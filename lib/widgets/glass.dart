@@ -4,9 +4,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../app/desktop.dart';
+import '../services/server/server_link.dart';
 import '../theme/app_colors.dart';
 
 bool blurEffects = true;
+
+/// Blur is slow on phones and no part of the coach's look, so with a server there is none.
+bool get glassBlur => blurEffects && !ServerLink.instance.available;
 bool fineEffects = false;
 
 final sheetRecede = ValueNotifier<double>(0);
@@ -339,7 +343,7 @@ class _EdgeBlurState extends State<EdgeBlur> {
         height: widget.height,
         child: Stack(
           children: [
-            if (!blurEffects)
+            if (!glassBlur)
               const SizedBox.shrink()
             else if (program != null)
               for (final f in _layers(program, edgeBlurRaster.value ?? MediaQuery.devicePixelRatioOf(context)))
@@ -416,12 +420,12 @@ class GlassSurface extends StatelessWidget {
     return ClipRRect(
       borderRadius: shape,
       child: BackdropFilter.grouped(
-        enabled: blurEffects,
+        enabled: glassBlur,
         filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: shape,
-            color: blurEffects ? tint ?? gc.bgRaised.withValues(alpha: dark ? 0.66 : 0.74) : gc.bgRaised,
+            color: glassBlur ? tint ?? gc.bgRaised.withValues(alpha: dark ? 0.66 : 0.74) : gc.bgRaised,
           ),
           child: DecoratedBox(
             decoration: BoxDecoration(

@@ -16,14 +16,14 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/day_off_sheet.dart';
 import '../widgets/glass.dart';
-import '../widgets/set_kind.dart' show setKindLabel;
+import '../widgets/look.dart';
 import '../widgets/ui_kit.dart';
 import 'coach/coach_page.dart';
-import 'coach/coach_screen.dart' show CoachBanner, askCoachNote, faNum, weekdayFa;
+import 'coach/coach_screen.dart' show askCoachNote, faNum, weekdayFa;
 import 'coach/coach_today.dart' show ReadinessCard, showCheckinSheet;
 import 'home_screen.dart' show showWeeklyGoalSheet;
 import 'progress_screen.dart' show showDaySheet;
-import 'today_screen.dart' show StatColumns, showMoveSheet;
+import 'today_screen.dart' show lookStats, showMoveSheet;
 
 /// «تمرین»: the next seven days, the chosen session with every exercise, and the way to everything else
 /// about training. It reads the app's own plan, so it works without the coach and without internet.
@@ -77,7 +77,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
                   if (coach.busy.contains('today'))
                     const _Busy('مربی دارد تمرین امروز را آماده می‌کند…')
                   else if (coach.error != null && ServerLink.instance.online)
-                    CoachBanner(text: coach.error!, danger: true, onClose: coach.clearError),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: LookNotice(coach.error!,
+                          icon: PhosphorIconsRegular.warningCircle, onClose: coach.clearError, closeLabel: 'بستن'),
+                    ),
                   const SizedBox(height: 16),
                   _DayStrip(selected: _ahead, onPick: (i) => _show(ahead: i)),
                   if (sessions.length > 1) ...[
@@ -103,11 +107,10 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final planned = fit.nextPlannedAfter(shiftDays(todayDate(), -1)) != null || coach.week != null;
     return [
       SoftCard(
-        borderColor: Colors.transparent,
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         child: Row(children: [
-          Icon(planned ? PhosphorIconsRegular.bed : PhosphorIconsRegular.barbell,
-              size: 22, color: context.gc.textSecondary, textDirection: TextDirection.ltr),
+          IconTile(planned ? LookSubject.recovery : LookSubject.training,
+              icon: planned ? PhosphorIconsBold.bed : PhosphorIconsBold.barbell),
           const SizedBox(width: 12),
           Expanded(
             child: Text(planned ? 'این روز استراحت است.' : 'هنوز برنامه‌ای نداری. از «روتین‌ها» یکی بساز یا از مربی بخواه.',
@@ -122,7 +125,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
   // ---------- the chosen session ----------
 
   List<Widget> _session(BuildContext context, Routine r, DateTime day) {
-    final gc = context.gc;
     final today = _ahead == 0;
     final own = !isCoachRoutineId(r.id);
     final live = fit.sessionOpen;
@@ -133,81 +135,51 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final lines = planLines(r);
     return [
       SoftCard(
-        borderColor: Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: StatColumns(sessionStats(r)),
+        child: StatRow(lookStats(sessionStats(r))),
       ),
       if (live && (fit.session?.routineId == r.id || today)) ...[
         const SizedBox(height: 12),
-        PrimaryButton(label: 'ادامه‌ی تمرین', onTap: fit.stepBackIntoSession),
+        PrimaryButton(label: 'ادامه‌ی تمرین', glyph: PhosphorIconsFill.play, height: 56, onTap: fit.stepBackIntoSession),
       ] else if (left && off != null) ...[
         const SizedBox(height: 12),
         _Words('امروز: ${dayOffLabel(off)}', 'امروز تمرین نداری.'),
-        const SizedBox(height: 8),
-        PrimaryButton(
-            label: 'نظرم عوض شد', bg: gc.bgRaised2, fg: gc.accent, onTap: () => fit.setDayOff(todayDate(), null)),
+        const SizedBox(height: 12),
+        PrimaryButton.secondary(label: 'نظرم عوض شد', onTap: () => fit.setDayOff(todayDate(), null)),
       ] else if (left) ...[
         const SizedBox(height: 12),
-        PrimaryButton(label: 'شروع تمرین', onTap: () => fit.startRoutine(r)),
+        PrimaryButton(
+            label: 'شروع تمرین', glyph: PhosphorIconsFill.play, height: 56, onTap: () => fit.startRoutine(r)),
       ] else if (today) ...[
         const SizedBox(height: 12),
-        PrimaryButton(
+        PrimaryButton.secondary(
             // Marked without a log there is nothing to see, only the mark to take back.
             label: fit.sessionsOn(day).isEmpty ? 'انجام شد، تغییر' : 'انجام شد، دیدن تمرین',
-            bg: gc.bgRaised2,
-            fg: gc.accent,
             onTap: () => fit.sessionsOn(day).isEmpty ? showDayOffSheet(context, day) : showDaySheet(context, day)),
       ],
       if (left || !today) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         Row(children: [
           if (canMoveOn(day)) ...[
             Expanded(
-              child: PrimaryButton(
-                  label: 'جابه‌جایی روز',
-                  height: 46,
-                  bg: gc.bgRaised2,
-                  fg: gc.accent,
-                  onTap: () => showMoveSheet(context, r, day)),
+              child: PrimaryButton.secondary(
+                  label: 'جابه‌جایی روز', height: 46, onTap: () => showMoveSheet(context, r, day)),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 12),
           ],
           Expanded(
             child: own
-                ? PrimaryButton(
-                    label: 'ویرایش', height: 46, bg: gc.bgRaised2, fg: gc.accent, onTap: () => fit.openRoutine(r.id))
-                : PrimaryButton(
+                ? PrimaryButton.secondary(label: 'ویرایش', height: 46, onTap: () => fit.openRoutine(r.id))
+                : PrimaryButton.secondary(
                     label: 'از مربی بپرس',
                     height: 46,
-                    bg: gc.bgRaised2,
-                    fg: gc.accent,
                     onTap: () => coach.ask('درباره‌ی «${sessionTitle(r)}» روز ${weekdayFa[day.weekday]}: ')),
           ),
         ]),
       ],
-      if (today && coach.readiness['score'] is num)
-        Pressable(onTap: () => showCheckinSheet(context), scale: 0.99, child: ReadinessCard()),
       if (message.isNotEmpty) ...[const SizedBox(height: 12), _Words('مربی', message)],
-      _heading(gc, 'حرکت‌ها'),
-      SoftCard(
-        borderColor: Colors.transparent,
-        radius: 20,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        child: Column(children: [
-          for (final (i, line) in lines.indexed) ...[
-            if (i > 0) Divider(height: 1, thickness: 1, color: gc.border.withValues(alpha: 0.5)),
-            _PlanRow(
-              number: i + 1,
-              line: line,
-              open: _open.contains(i),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                _show(routine: r.id, open: _open.contains(i) ? ({..._open}..remove(i)) : {..._open, i});
-              },
-            ),
-          ],
-        ]),
-      ),
+      const LookSection('حرکت‌ها'),
+      ..._plan(r, lines),
       if ('${about?['cooldown_fa'] ?? ''}'.trim() case final text when text.isNotEmpty) ...[
         const SizedBox(height: 12),
         _Words('سرد کردن', text),
@@ -216,37 +188,75 @@ class _TrainingScreenState extends State<TrainingScreen> {
         const SizedBox(height: 12),
         _Words('نکته‌ی مربی', text),
       ],
+      if (today && coach.readiness['score'] is num)
+        Pressable(onTap: () => showCheckinSheet(context), scale: 0.99, child: ReadinessCard()),
+    ];
+  }
+
+  /// The exercises in cards: those of one superset are tied together, the ones between share a card.
+  List<Widget> _plan(Routine r, List<PlanLine> lines) {
+    Widget row(int i) => _PlanRow(
+          number: i + 1,
+          line: lines[i],
+          open: _open.contains(i),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            _show(routine: r.id, open: _open.contains(i) ? ({..._open}..remove(i)) : {..._open, i});
+          },
+        );
+    final cards = <Widget>[];
+    var i = 0;
+    while (i < lines.length) {
+      final from = i;
+      if (lines[i].superset) {
+        while (i < lines.length - 1 && lines[i].superset) {
+          i++;
+        }
+        i++;
+        cards.add(SupersetGroup(
+          label: 'سوپرست',
+          detail: 'پشت سر هم، بدون استراحت',
+          children: [for (var n = from; n < i; n++) LookGroup([row(n)])],
+        ));
+      } else {
+        while (i < lines.length && !lines[i].superset) {
+          i++;
+        }
+        cards.add(LookGroup([for (var n = from; n < i; n++) row(n)]));
+      }
+    }
+    return [
+      for (final (n, card) in cards.indexed) ...[if (n > 0) const SizedBox(height: 12), card],
     ];
   }
 
   // ---------- everything else ----------
 
   List<Widget> _more(BuildContext context) {
-    final gc = context.gc;
     final last = fit.sessions.fold<LoggedSession?>(null, (a, b) => a == null || b.date.isAfter(a.date) ? b : a);
     final single = _ahead == 0 && coach.loaded && coachAiReady && !coach.doubleToday && coach.week != null;
     // A rest day, or one the coach turned into rest.
     final first = fit.routinesOn(todayDate()).isEmpty;
     return [
-      _heading(gc, 'بیشتر'),
+      const LookSection('بیشتر'),
       LinkRows([
-        LinkRowData(PhosphorIconsRegular.calendarDots, 'برنامه‌ی کامل هفته و بلوک', () => fit.goCoachPage('week')),
+        LinkRowData(PhosphorIconsBold.calendarDots, 'برنامه‌ی کامل هفته و بلوک', () => fit.goCoachPage('week')),
         if (single)
-          LinkRowData(PhosphorIconsRegular.plusCircle, first ? 'یک تمرین برای امروز' : 'جلسه‌ی دوم برای امروز',
+          LinkRowData(PhosphorIconsBold.plusCircle, first ? 'یک تمرین برای امروز' : 'جلسه‌ی دوم برای امروز',
               () => first ? _first(context) : _second(context)),
-        LinkRowData(PhosphorIconsRegular.target, 'هدف هفته', () => showWeeklyGoalSheet(context),
+        LinkRowData(PhosphorIconsBold.target, 'هدف هفته', () => showWeeklyGoalSheet(context),
             value: '${faNum(fit.daysDoneThisWeek)} از ${faNum(fit.weeklyTarget)}'),
-        LinkRowData(PhosphorIconsRegular.calendarCheck, 'ثبت روزهای گذشته', () => _showPastDays(context)),
+        LinkRowData(PhosphorIconsBold.calendarCheck, 'ثبت روزهای گذشته', () => _showPastDays(context)),
         if (last != null)
-          LinkRowData(PhosphorIconsRegular.checkCircle, 'آخرین تمرین', () => showDaySheet(context, last.day),
+          LinkRowData(PhosphorIconsBold.checkCircle, 'آخرین تمرین', () => showDaySheet(context, last.day),
               value: t.shortDate(last.day)),
-        LinkRowData(PhosphorIconsRegular.clockCounterClockwise, 'تمرین‌های قبلی', fit.goHistory),
-        LinkRowData(PhosphorIconsRegular.books, 'کتابخانه‌ی حرکات', fit.goExercises),
-        LinkRowData(PhosphorIconsRegular.listChecks, 'روتین‌ها و برنامه‌ی خودم', fit.goRoutines),
-        LinkRowData(PhosphorIconsRegular.buildings, 'جاهای تمرین', () => fit.goCoachPage('gyms')),
-        if (fit.recoveryOn) LinkRowData(PhosphorIconsRegular.personSimpleTaiChi, 'ریکاوری', fit.goRecovery),
-        if (fit.routesOn) LinkRowData(PhosphorIconsRegular.mapTrifold, 'مسیرها', fit.goRoutes),
-        LinkRowData(PhosphorIconsRegular.calculator, 'ابزارها و ماشین‌حساب‌ها', fit.goTools),
+        LinkRowData(PhosphorIconsBold.clockCounterClockwise, 'تمرین‌های قبلی', fit.goHistory),
+        LinkRowData(PhosphorIconsBold.books, 'کتابخانه‌ی حرکات', fit.goExercises),
+        LinkRowData(PhosphorIconsBold.listChecks, 'روتین‌ها و برنامه‌ی خودم', fit.goRoutines),
+        LinkRowData(PhosphorIconsBold.buildings, 'جاهای تمرین', () => fit.goCoachPage('gyms')),
+        if (fit.recoveryOn) LinkRowData(PhosphorIconsBold.personSimpleTaiChi, 'ریکاوری', fit.goRecovery, subject: LookSubject.recovery),
+        if (fit.routesOn) LinkRowData(PhosphorIconsBold.mapTrifold, 'مسیرها', fit.goRoutes),
+        LinkRowData(PhosphorIconsBold.calculator, 'ابزارها و ماشین‌حساب‌ها', fit.goTools),
       ]),
     ];
   }
@@ -267,11 +277,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
     coach.pickSlot('pm');
     await coach.adjustToday(note: 'جلسه‌ی دوم امروز (عصر). $note', forceSlot: 'pm');
   }
-
-  Widget _heading(GymColors gc, String text) => Padding(
-        padding: const EdgeInsets.only(top: 24, bottom: 10, right: 2),
-        child: Text(text, style: AppTheme.f(15, weight: FontWeight.w400, color: gc.textSecondary)),
-      );
 }
 
 /// Today and the six days before it: open what was logged, or mark a day as trained, ill, travelling or rest.
@@ -305,62 +310,29 @@ Future<void> _showPastDays(BuildContext context) => showAppSheet<void>(
       ),
     );
 
-// ---------- private widgets, until the shared look is merged ----------
+// ---------- private widgets ----------
 
 class LinkRowData {
-  const LinkRowData(this.icon, this.label, this.go, {this.value = ''});
+  const LinkRowData(this.icon, this.label, this.go, {this.value = '', this.subject = LookSubject.training});
 
   final IconData icon;
   final String label;
   final VoidCallback go;
   final String value;
+  final LookSubject subject;
 }
 
-/// A list of pages to open. Also on «من». Look: LookRow with IconTile in a LookGroup.
+/// A list of pages to open. Also on «من».
 class LinkRows extends StatelessWidget {
   const LinkRows(this.rows, {super.key});
 
   final List<LinkRowData> rows;
 
   @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return SoftCard(
-      radius: 20,
-      borderColor: Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Column(children: [
-        for (final (i, r) in rows.indexed) ...[
-          if (i > 0) Divider(height: 1, thickness: 1, color: gc.border.withValues(alpha: 0.5)),
-          Semantics(
-            button: true,
-            child: Pressable(
-              onTap: r.go,
-              scale: 0.985,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 54),
-                child: Row(children: [
-                  Icon(r.icon, size: 21, color: gc.accent, textDirection: TextDirection.ltr),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(r.label,
-                        style: AppTheme.f(16, weight: FontWeight.w400, color: gc.text, height: 1.5)),
-                  ),
-                  if (r.value.isNotEmpty)
-                    Text(r.value, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
-                  const SizedBox(width: 8),
-                  Icon(PhosphorIconsRegular.caretLeft, size: 15, color: gc.textTertiary, textDirection: TextDirection.ltr),
-                ]),
-              ),
-            ),
-          ),
-        ],
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => LookGroup([for (final r in rows) LookLink(r.label, r.go, icon: r.icon, subject: r.subject, value: r.value)]);
 }
 
-/// Seven equal days from today. Look: nothing like it yet; LookGroup colours.
+/// Seven equal days from today, a dot for each session.
 class _DayStrip extends StatelessWidget {
   const _DayStrip({required this.selected, required this.onPick});
 
@@ -396,17 +368,19 @@ class _DayStrip extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 72),
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: on ? gc.ember : gc.bgRaised,
-            borderRadius: BorderRadius.circular(16),
+            color: on ? gc.buttonMain : null,
+            gradient: on ? null : gc.cardGradient,
+            borderRadius: BorderRadius.circular(14),
+            border: gc.cardBorder,
           ),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(i == 0 ? 'امروز' : _short[day.weekday]!,
-                  style: AppTheme.f(12, weight: FontWeight.w400, color: on ? gc.onEmber : gc.textSecondary)),
+                  style: AppTheme.f(12, weight: FontWeight.w400, color: on ? gc.onPrimary : gc.textSecondary)),
             ),
             Text(faDigits(Jalali.fromDate(day).day),
-                style: AppTheme.f(18, weight: FontWeight.w500, color: on ? gc.onEmber : gc.text, height: 1.4)),
+                style: AppTheme.f(18, weight: FontWeight.w500, color: on ? gc.onPrimary : gc.text, height: 1.4)),
             // One dot for each session of the day.
             SizedBox(
               height: 6,
@@ -416,7 +390,7 @@ class _DayStrip extends StatelessWidget {
                     width: 5,
                     height: 5,
                     margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                    decoration: BoxDecoration(color: on ? gc.onEmber : gc.accent, shape: BoxShape.circle),
+                    decoration: BoxDecoration(color: on ? gc.onPrimary : gc.accent, shape: BoxShape.circle),
                   ),
               ]),
             ),
@@ -427,7 +401,7 @@ class _DayStrip extends StatelessWidget {
   }
 }
 
-/// Look: a segmented control is not there yet.
+/// Morning or evening on a day with two sessions: equal halves, the chosen one blue.
 class _SessionPicker extends StatelessWidget {
   const _SessionPicker(this.sessions, this.selected, this.onPick);
 
@@ -438,20 +412,42 @@ class _SessionPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    return Wrap(spacing: 8, runSpacing: 8, children: [
-      for (final r in sessions)
-        Pill(
-          label: sessionPart(r).isEmpty ? sessionTitle(r) : 'جلسه‌ی ${sessionPart(r)}',
-          bg: r.id == selected ? gc.accentSoft : gc.bgRaised,
-          fg: r.id == selected ? gc.accent : gc.text,
-          onTap: () => onPick(r.id),
-        ),
-    ]);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(16), border: gc.cardBorder),
+      child: Row(children: [
+        for (final r in sessions)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: r.id == selected,
+              child: Pressable(
+                onTap: () => onPick(r.id),
+                scale: 0.97,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: r.id == selected ? gc.buttonMain : null,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(sessionPart(r).isEmpty ? sessionTitle(r) : 'جلسه‌ی ${sessionPart(r)}',
+                        style: AppTheme.f(15,
+                            weight: FontWeight.w400, color: r.id == selected ? gc.onPrimary : gc.textSecondary)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
   }
 }
 
-/// One exercise: number, name, then sets, reps and weight in columns that stand under each other.
-/// Look: PlanRow, with SetTable when it is open.
+/// One exercise with sets, reps and weight in fixed columns; opened it shows every set.
 class _PlanRow extends StatelessWidget {
   const _PlanRow({required this.number, required this.line, required this.open, required this.onTap});
 
@@ -461,95 +457,64 @@ class _PlanRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Semantics(
-          button: true,
-          expanded: open,
-          child: Pressable(
-            onTap: onTap,
-            scale: 0.985,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                width: 30,
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: gc.accentSoft, borderRadius: BorderRadius.circular(9)),
-                child: Text(faNum(number), style: AppTheme.f(16, weight: FontWeight.w500, color: gc.accent)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text(line.name, style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text, height: 1.6)),
-                  if (line.superset)
-                    Text('سوپرست با حرکت بعدی',
-                        style: AppTheme.f(12.5, weight: FontWeight.w400, color: gc.accent, height: 1.6)),
-                  const SizedBox(height: 4),
-                  _columns(gc, line.columns),
-                ]),
-              ),
-              Icon(open ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown, size: 15, color: gc.textTertiary),
-            ]),
-          ),
-        ),
-        if (open) _details(gc),
-      ]),
+  Widget build(BuildContext context) => PlanRow(
+        number: faNum(number),
+        title: line.name,
+        values: lookStats(line.columns),
+        open: open,
+        onTap: onTap,
+        below: open ? _details(context) : null,
+      );
+
+  /// The word of a column goes into its heading. When the sets do not share one it stays with each number.
+  static ({String head, List<String> cells}) _column(List<Amount> list, String Function(String word) head) {
+    final words = {for (final a in list) if (a.value.isNotEmpty) a.word};
+    return (
+      head: head(words.length == 1 ? words.first : ''),
+      cells: [
+        for (final a in list)
+          a.value.isEmpty ? a.word : (words.length == 1 ? a.value : '${a.value} ${a.word}'),
+      ],
     );
   }
 
-  /// Number and word are two texts: in one string a decimal weight can change places with its unit.
-  Widget _columns(GymColors gc, List<Amount> list) => Row(children: [
-        for (final a in list)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(end: 6),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (a.value.isNotEmpty) ...[
-                    Text(a.value, style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text, height: 1.4)),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(a.word, style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.5)),
-                ]),
-              ),
-            ),
-          ),
-      ]);
-
-  Widget _details(GymColors gc) {
+  Widget _details(BuildContext context) {
+    final gc = context.gc;
+    final effort = _column([for (final s in line.sets) s.columns.first],
+        (w) => w == 'تکرار' ? w : (w.isEmpty ? 'مقدار' : 'زمان ($w)'));
+    final load = _column([for (final s in line.sets) s.columns.last],
+        (w) => w.isEmpty ? 'وزنه' : '${w.startsWith('کیلومتر') || w == 'مایل' ? 'مسافت' : 'وزنه'} ($w)');
     var n = 0;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 42, top: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final s in line.sets)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: _columns(gc, [
-              // Only main sets are counted, so the last number is the number of sets in the row above.
-              if (s.kind == SetKind.normal)
-                (value: '', word: 'ست ${faNum(++n)}')
-              else
-                (value: '', word: setKindLabel(s.kind)),
-              ...s.columns,
-            ]),
-          ),
-        if (line.note.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(line.note,
-                style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
-          ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: LinkButton('آموزش و سابقه‌ی حرکت', onTap: () => fit.openExercise(line.exercise.id)),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (line.sets.isNotEmpty)
+        SetTable(
+          setHead: 'ست',
+          weightHead: load.head,
+          repsHead: effort.head,
+          doneLabel: 'انجام شد',
+          sets: [
+            for (final (i, s) in line.sets.indexed)
+              SetEntry(
+                // Warm-ups and drops show their tag; the others are counted.
+                number: s.kind == SetKind.warmup || s.kind == SetKind.drop ? '' : faNum(++n),
+                kind: s.kind,
+                weight: load.cells[i],
+                reps: effort.cells[i],
+                planned: true,
+              ),
+          ],
         ),
-      ]),
-    );
+      if (line.note.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child:
+              Text(line.note, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
+        ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: LinkButton('آموزش و سابقه‌ی حرکت', size: 14, onTap: () => fit.openExercise(line.exercise.id)),
+      ),
+    ]);
   }
 }
 
@@ -575,7 +540,7 @@ class _Busy extends StatelessWidget {
   }
 }
 
-/// A few words of the coach under their own heading. Look: LookRow in a LookGroup.
+/// A few words of the coach under their own heading.
 class _Words extends StatelessWidget {
   const _Words(this.title, this.text);
 
@@ -586,12 +551,11 @@ class _Words extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     return SoftCard(
-      borderColor: Colors.transparent,
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(title, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
+        Text(title, style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
         const SizedBox(height: 4),
-        Text(text, style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.text, height: 1.7)),
+        Text(text, style: AppTheme.f(15, weight: FontWeight.w400, color: gc.text, height: 1.7)),
       ]),
     );
   }

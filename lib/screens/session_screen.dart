@@ -4,6 +4,7 @@ import '../widgets/body_map.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../l10n/jalali.dart' show faDigits;
 import '../l10n/l10n.dart';
 import '../models/exercise.dart';
 import '../models/live_session.dart';
@@ -14,6 +15,7 @@ import '../services/voice_set.dart';
 import '../services/librepods_hrm.dart';
 import '../services/heart_rate.dart';
 import '../state/fit_state.dart';
+import '../state/today_plan.dart' show sessionExerciseName;
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/celebration.dart';
@@ -25,6 +27,7 @@ import '../widgets/exercise_media.dart';
 import '../widgets/exercise_preview.dart';
 import '../widgets/glass.dart';
 import '../widgets/liquid_notch.dart';
+import '../widgets/look.dart';
 import '../widgets/set_kind.dart';
 import '../widgets/share_cards.dart';
 import '../widgets/stopwatch_card.dart';
@@ -39,6 +42,8 @@ import 'tool_detail_screen.dart';
 import 'session_photos.dart';
 import 'share_sheet.dart';
 import 'sticker_screen.dart';
+
+part 'session_live.dart';
 
 final _clocks = ValueNotifier<Set<String>>(const {});
 int? _clocksOf;
@@ -65,6 +70,7 @@ class SessionScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     if (fit.listLayout && !fit.isSessionComplete && fit.session != null) return _listScreen(context, gc);
+    if (fit.coachNav && !fit.isSessionComplete && fit.session != null) return _live(context, gc);
     return SafeArea(
       bottom: false,
       child: SingleChildScrollView(
@@ -79,7 +85,7 @@ class SessionScreen extends StatelessWidget {
     final auto = fit.session?.lightened ?? false;
     return Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(16)),
+        decoration: gc.card(16),
         child: Row(children: [
           Icon(PhosphorIconsRegular.feather, size: 17, color: gc.sage),
           const SizedBox(width: 10),
@@ -241,7 +247,7 @@ class SessionScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Icon(PhosphorIconsRegular.notePencil, size: 17, color: gc.ember),
+                  child: Icon(PhosphorIconsRegular.notePencil, size: 17, color: gc.accent),
                 ),
               ),
             ),
@@ -365,7 +371,7 @@ class SessionScreen extends StatelessWidget {
     final style = AppTheme.f(17, weight: FontWeight.w800, color: gc.text);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(18)),
+      decoration: gc.card(18),
       child: Row(children: [
         stat(t.duration, _ticking(() => RollingText(fit.elapsedLabel, style: style))),
         stat(t.volume, FitText('${fit.weightValue(fit.sessionVolumeKg)} ${fit.units}', style: style)),
@@ -389,7 +395,7 @@ class SessionScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: gc.bgRaised,
         borderRadius: BorderRadius.circular(20),
-        border: linked ? Border(left: BorderSide(color: gc.brass, width: 3)) : null,
+        border: linked ? Border(left: BorderSide(color: gc.superset, width: 3)) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -420,10 +426,10 @@ class SessionScreen extends StatelessWidget {
                   const SizedBox(height: 3),
                   Row(children: [
                     if (linked) ...[
-                      Icon(PhosphorIconsRegular.link, size: 11, color: gc.brass),
+                      Icon(PhosphorIconsRegular.link, size: 11, color: gc.superset),
                       const SizedBox(width: 4),
                       Text(t.superset,
-                          style: AppTheme.f(11, weight: FontWeight.w700, color: gc.brass, letterSpacing: 0.3)),
+                          style: AppTheme.f(11, weight: FontWeight.w700, color: gc.superset, letterSpacing: 0.3)),
                       Text('  ·  ', style: AppTheme.f(11, weight: FontWeight.w500, color: gc.textTertiary)),
                     ],
                     Flexible(
@@ -515,7 +521,8 @@ class SessionScreen extends StatelessWidget {
     );
   }
 
-  void _listExerciseMenu(BuildContext context, int i) {
+  /// [session]: what concerns the whole workout, above the options of the exercise.
+  void _listExerciseMenu(BuildContext context, int i, {List<OptionItem> session = const []}) {
     final gc = context.gc;
     final s = fit.session;
     if (s == null || i >= s.exercises.length) return;
@@ -540,6 +547,16 @@ class SessionScreen extends StatelessWidget {
               const SizedBox(height: 16),
               SheetTitle(name, subtitle: muscleLabel(ex.primary)),
               const SizedBox(height: 14),
+              if (session.isNotEmpty) ...[
+                OptionGroup([
+                  for (final o in session)
+                    OptionItem(o.label, icon: o.icon, detail: o.detail, trailing: o.trailing, onTap: () {
+                      Navigator.pop(sheet);
+                      o.onTap();
+                    }),
+                ]),
+                const SizedBox(height: 12),
+              ],
               OptionGroup([
                 if (!fit.sessionPaused && !s.manual)
                   OptionItem(t.swapExercise, icon: PhosphorIconsRegular.arrowsLeftRight, onTap: () {
@@ -610,7 +627,7 @@ class SessionScreen extends StatelessWidget {
                     if (!s.exercises[i].linkedNext) return;
                     HapticFeedback.selectionClick();
                     showNotchToast(context, t.superset,
-                        subtitle: t.supersetHint, icon: PhosphorIconsFill.link, accent: gc.brass);
+                        subtitle: t.supersetHint, icon: PhosphorIconsFill.link, accent: gc.superset);
                   }),
                 if (i < s.exercises.length - 1 && ex.linkedNext)
                   OptionItem(t.jumpSet, icon: PhosphorIconsRegular.arrowsClockwise, selected: ex.jumpNext, onTap: () {
@@ -619,7 +636,7 @@ class SessionScreen extends StatelessWidget {
                     if (!s.exercises[i].jumpNext) return;
                     HapticFeedback.selectionClick();
                     showNotchToast(context, t.jumpSet,
-                        subtitle: t.jumpSetHint, icon: PhosphorIconsFill.arrowsLeftRight, accent: gc.brass);
+                        subtitle: t.jumpSetHint, icon: PhosphorIconsFill.arrowsLeftRight, accent: gc.superset);
                   }),
                 OptionItem(t.lightSession,
                     icon: PhosphorIconsRegular.feather,
@@ -745,9 +762,9 @@ class SessionScreen extends StatelessWidget {
             child: Container(
               width: 30,
               height: 30,
-              decoration: BoxDecoration(color: live ? gc.bgRaised2 : gc.ember, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: live ? gc.bgRaised2 : gc.buttonMain, shape: BoxShape.circle),
               child: Icon(live ? PhosphorIconsFill.stop : PhosphorIconsFill.play,
-                  size: 13, color: live ? gc.text : gc.onEmber),
+                  size: 13, color: live ? gc.text : gc.onPrimary),
             ),
           ),
         ),
@@ -794,14 +811,14 @@ class SessionScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: strong ? gc.ember : gc.bgRaised,
+              color: strong ? gc.buttonMain : gc.bgRaised,
               borderRadius: BorderRadius.circular(14),
             ),
             child: icon != null
-                ? Icon(icon, size: 16, color: strong ? gc.onEmber : gc.text)
+                ? Icon(icon, size: 16, color: strong ? gc.onPrimary : gc.text)
                 : Text(label,
                     maxLines: 1,
-                    style: AppTheme.f(13, weight: FontWeight.w800, color: strong ? gc.onEmber : gc.text)),
+                    style: AppTheme.f(14, weight: FontWeight.w500, color: strong ? gc.onPrimary : gc.pillText)),
           ),
         ),
       );
@@ -833,7 +850,7 @@ class SessionScreen extends StatelessWidget {
                       onTap: () => _editRest(context, s),
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         FitText((s.restSwitch ? t.switchSides : t.liveResting).toUpperCase(),
-                            style: AppTheme.f(9.5, weight: FontWeight.w800, color: gc.accent, letterSpacing: 1.2)),
+                            style: AppTheme.f(12, weight: FontWeight.w500, color: gc.accent, letterSpacing: 1.2)),
                         RollingText(clockLabel(left),
                             style: AppTheme.f(24, weight: FontWeight.w800, color: gc.text, height: 1.1)),
                       ]),
@@ -870,7 +887,7 @@ class SessionScreen extends StatelessWidget {
     return _dockFrame(
       gc,
       progress: 1 - left / total,
-      tint: gc.ember,
+      tint: gc.accent,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(children: [
@@ -882,7 +899,7 @@ class SessionScreen extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
               FitText(
                   [label.toUpperCase(), if (ex != null) t.catalogName(ex.id, ex.name)].join(' · '),
-                  style: AppTheme.f(9.5, weight: FontWeight.w800, color: gc.ember, letterSpacing: 1)),
+                  style: AppTheme.f(12, weight: FontWeight.w500, color: gc.accent, letterSpacing: 1)),
               RollingText(over ? '+${clockLabel(fit.holdExtra)}' : clockLabel(left),
                   style: AppTheme.f(24, weight: FontWeight.w800, color: gc.text, height: 1.1)),
             ]),
@@ -917,10 +934,10 @@ class SessionScreen extends StatelessWidget {
             decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(100)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(fit.inJumpSet ? PhosphorIconsRegular.arrowsLeftRight : PhosphorIconsRegular.link,
-                  size: 11, color: gc.brass),
+                  size: 11, color: gc.superset),
               const SizedBox(width: 5),
               Text(fit.inJumpSet ? t.jumpSet : t.superset,
-                  style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.brass, letterSpacing: 0.5)),
+                  style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.superset, letterSpacing: 0.5)),
             ]),
           ),
           const SizedBox(height: 8),
@@ -937,9 +954,9 @@ class SessionScreen extends StatelessWidget {
         Row(children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(color: gc.emberSoft, borderRadius: BorderRadius.circular(100)),
+            decoration: BoxDecoration(color: gc.pillFill, borderRadius: BorderRadius.circular(100)),
             child: Text(muscleLabel(ex?.primary ?? ''),
-                style: AppTheme.f(12, weight: FontWeight.w600, color: gc.ember)),
+                style: AppTheme.f(12, weight: FontWeight.w600, color: gc.accent)),
           ),
           if (ex != null && !fit.sessionPaused && fit.session?.manual != true) ...[
             const SizedBox(width: 8),
@@ -1145,8 +1162,8 @@ class SessionScreen extends StatelessWidget {
       dismissThresholds: const {DismissDirection.startToEnd: 0.5},
       background: Container(
         margin: const EdgeInsets.only(bottom: 2),
-        padding: const EdgeInsets.only(left: 18),
-        alignment: Alignment.centerLeft,
+        padding: const EdgeInsetsDirectional.only(start: 18),
+        alignment: AlignmentDirectional.centerStart,
         decoration: BoxDecoration(
           color: gc.sage.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(14),
@@ -1155,8 +1172,8 @@ class SessionScreen extends StatelessWidget {
       ),
       secondaryBackground: Container(
         margin: const EdgeInsets.only(bottom: 2),
-        padding: const EdgeInsets.only(right: 18),
-        alignment: Alignment.centerRight,
+        padding: const EdgeInsetsDirectional.only(end: 18),
+        alignment: AlignmentDirectional.centerEnd,
         decoration: BoxDecoration(
           color: gc.danger.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(14),
@@ -1226,7 +1243,7 @@ class SessionScreen extends StatelessWidget {
               final main = TextSpan(
                 text: fit.nextTargetLabel(id),
                 style: AppTheme.f(12,
-                    weight: FontWeight.w600, color: up ? gc.ember : gc.textSecondary),
+                    weight: FontWeight.w600, color: up ? gc.accent : gc.textSecondary),
               );
               final why = fit.nextWhy(id);
               if (why == null) return Text.rich(main);
@@ -1342,7 +1359,7 @@ class SessionScreen extends StatelessWidget {
                 width: 8,
                 height: 8,
                 decoration: BoxDecoration(
-                    color: fit.sessionPaused ? gc.textTertiary : gc.ember, shape: BoxShape.circle),
+                    color: fit.sessionPaused ? gc.textTertiary : gc.accent, shape: BoxShape.circle),
               ),
               const SizedBox(width: 8),
               Flexible(
@@ -1352,7 +1369,7 @@ class SessionScreen extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.f(12,
                       weight: FontWeight.w600,
-                      color: fit.sessionPaused ? gc.textTertiary : gc.ember,
+                      color: fit.sessionPaused ? gc.textTertiary : gc.accent,
                       letterSpacing: 0.4),
                 ),
               ),
@@ -1406,14 +1423,14 @@ class SessionScreen extends StatelessWidget {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: fit.sessionPaused ? gc.ember : gc.bgRaised2,
+                      color: fit.sessionPaused ? gc.buttonMain : gc.bgRaised2,
                       shape: BoxShape.circle,
-                      border: Border.all(color: fit.sessionPaused ? gc.ember : gc.border),
+                      border: Border.all(color: fit.sessionPaused ? gc.buttonMain : gc.border),
                     ),
                     child: Icon(
                       fit.sessionPaused ? PhosphorIconsFill.play : PhosphorIconsFill.pause,
                       size: 16,
-                      color: fit.sessionPaused ? gc.onEmber : gc.text,
+                      color: fit.sessionPaused ? gc.onPrimary : gc.text,
                     ),
                   ),
                 ),
@@ -1453,7 +1470,7 @@ class SessionScreen extends StatelessWidget {
         ),
       ]),
       const SizedBox(height: 12),
-      Row(children: [
+      Wrap(spacing: 8, runSpacing: 8, children: [
         _manualChip(
           gc,
           PhosphorIconsRegular.clock,
@@ -1472,7 +1489,6 @@ class SessionScreen extends StatelessWidget {
             if (v != null) fit.setManualStart(v.round());
           },
         ),
-        const SizedBox(width: 8),
         _manualChip(
           gc,
           PhosphorIconsRegular.timer,
@@ -1762,7 +1778,7 @@ class SessionScreen extends StatelessWidget {
                       border: Border.all(color: st.done || st.half ? gc.sage : gc.textTertiary, width: 2),
                     ),
                     child: st.done
-                        ? Center(child: SvgPathIcon(Ic.checkBold, size: 14, color: Colors.white))
+                        ? Center(child: SvgPathIcon(Ic.checkBold, size: 14, color: gc.onEmber))
                         : st.half
                             ? Padding(
                                 padding: const EdgeInsets.all(2),
@@ -1819,7 +1835,7 @@ class SessionScreen extends StatelessWidget {
                   color: rpe == null ? Colors.transparent : gc.bgRaised2,
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: waiting ? gc.ember : (rpe == null ? gc.border : Colors.transparent),
+                    color: waiting ? gc.accent : (rpe == null ? gc.border : Colors.transparent),
                     width: waiting ? 1.6 : 1,
                   ),
                 ),
@@ -2381,7 +2397,7 @@ class SessionScreen extends StatelessWidget {
             const SizedBox(height: 18),
             Rise(
               index: 1,
-              child: Row(children: [
+              child: fit.coachNav ? _sumRow(sets, vol) : Row(children: [
                 Expanded(child: _sumCard(gc, t.duration, fit.summaryDurationLabel)),
                 const SizedBox(width: 10),
                 Expanded(child: _countUp(sets.toDouble(), (v) => _sumCard(gc, t.setsCaps, '${v.round()}'))),
@@ -2464,8 +2480,8 @@ class SessionScreen extends StatelessWidget {
                     child: Container(
                       width: 56,
                       height: 56,
-                      decoration: BoxDecoration(color: gc.bgRaised, shape: BoxShape.circle),
-                      child: Icon(PhosphorIconsRegular.shareNetwork, size: 20, color: gc.text),
+                      decoration: BoxDecoration(color: gc.buttonSecond, shape: BoxShape.circle),
+                      child: Icon(PhosphorIconsRegular.shareNetwork, size: 20, color: gc.pillText),
                     ),
                   ),
                 ),
@@ -2651,10 +2667,10 @@ class SessionScreen extends StatelessWidget {
                       height: 22,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: on ? gc.accent : Colors.transparent,
+                        color: on ? gc.buttonMain : Colors.transparent,
                         border: Border.all(color: on ? gc.accent : gc.textTertiary, width: 1.5),
                       ),
-                      child: on ? Icon(PhosphorIconsBold.check, size: 12, color: gc.onEmber) : null,
+                      child: on ? Icon(PhosphorIconsBold.check, size: 12, color: gc.onPrimary) : null,
                     ),
                   ]),
                 ),
@@ -2705,6 +2721,20 @@ class SessionScreen extends StatelessWidget {
   Widget _finishHero(BuildContext context, GymColors gc,
       {required int prs, required int streak, required bool goalHit}) {
     final filed = fit.sessionRoutine == null ? fit.filedSession : null;
+    if (fit.coachNav) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        HeroCard(
+          above: [t.sessionComplete, if (prs > 0) t.prCount(prs)].join(' · '),
+          title: t.finishHeadline(prs: prs, streak: streak, goalHit: goalHit),
+          below: t.finishBody(prs: prs, streak: streak, goalHit: goalHit),
+        ),
+        if (filed != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Align(alignment: AlignmentDirectional.centerStart, child: _namePill(context, gc, filed)),
+          ),
+      ]);
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: Container(
@@ -3015,6 +3045,19 @@ class SessionScreen extends StatelessWidget {
       ]),
     );
   }
+
+  /// Exercises and sets come first everywhere with a server; the time and the volume close the row.
+  Widget _sumRow(int sets, double volume) => SoftCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        child: _countUp(
+          1,
+          (v) => StatRow([
+            LookStat(_n((sets * v).round()), t.setsCaps),
+            LookStat(_n(fit.summaryDurationLabel), t.duration),
+            LookStat(_n(fit.volumeLabel(volume * v)), t.volume),
+          ]),
+        ),
+      );
 
   Widget _sumCard(GymColors gc, String label, String value) {
     return SoftCard(
@@ -3334,7 +3377,7 @@ class _ExerciseStageState extends State<_ExerciseStage> {
     showNotchToast(context, t.catalogName(ex.id, ex.name),
         subtitle: where,
         icon: fit.inSuperset ? PhosphorIconsBold.link : PhosphorIconsBold.arrowRight,
-        accent: fit.inSuperset ? gc.brass : gc.ember,
+        accent: fit.inSuperset ? gc.superset : gc.accent,
         duration: const Duration(milliseconds: 1900));
   }
 
@@ -3478,7 +3521,7 @@ Widget _overviewRow(BuildContext sheet, GymColors gc, WorkoutSession s, int i) {
       color: current ? gc.bgRaised2 : Colors.transparent,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(
-          color: current ? gc.ember.withValues(alpha: 0.6) : gc.border.withValues(alpha: 0.6)),
+          color: current ? gc.accent : gc.border.withValues(alpha: 0.6)),
     ),
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -3494,14 +3537,14 @@ Widget _overviewRow(BuildContext sheet, GymColors gc, WorkoutSession s, int i) {
             height: 26,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: all ? gc.sage : (current ? gc.ember : gc.bgRaised2),
+              color: all ? gc.sage : (current ? gc.buttonMain : gc.bgRaised2),
               shape: BoxShape.circle,
             ),
             child: all
-                ? SvgPathIcon(Ic.checkBold, size: 12, color: Colors.white)
+                ? SvgPathIcon(Ic.checkBold, size: 12, color: gc.onPrimary)
                 : Text('${i + 1}',
                     style: AppTheme.f(11.5,
-                        weight: FontWeight.w700, color: current ? gc.onEmber : gc.textSecondary)),
+                        weight: FontWeight.w700, color: current ? gc.onPrimary : gc.textSecondary)),
           ),
           const SizedBox(width: 10),
           if (def != null) ...[
@@ -3536,11 +3579,11 @@ Widget _overviewRow(BuildContext sheet, GymColors gc, WorkoutSession s, int i) {
                   if (current) ...[
                     Text(' · ', style: AppTheme.f(11.5, color: gc.textTertiary)),
                     Text(t.nowLabel,
-                        style: AppTheme.f(11.5, weight: FontWeight.w700, color: gc.ember)),
+                        style: AppTheme.f(11.5, weight: FontWeight.w700, color: gc.accent)),
                   ],
                   if (linked) ...[
                     const SizedBox(width: 6),
-                    Icon(PhosphorIconsRegular.link, size: 12, color: gc.brass),
+                    Icon(PhosphorIconsRegular.link, size: 12, color: gc.superset),
                   ],
                 ]),
               ],
@@ -3561,7 +3604,7 @@ Widget _overviewRow(BuildContext sheet, GymColors gc, WorkoutSession s, int i) {
                   width: 38,
                   height: 44,
                   child: Icon(e.linkedNext ? PhosphorIconsFill.link : PhosphorIconsRegular.link,
-                      size: 17, color: e.linkedNext ? gc.ember : gc.textTertiary),
+                      size: 17, color: e.linkedNext ? gc.superset : gc.textTertiary),
                 ),
               ),
             ),
@@ -3698,7 +3741,7 @@ class _HoldToUnlockState extends State<_HoldToUnlock> with SingleTickerProviderS
               child: Container(
                 padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
                 decoration: BoxDecoration(
-                  color: gc.emberSoft,
+                  color: gc.pillFill,
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -3711,11 +3754,11 @@ class _HoldToUnlockState extends State<_HoldToUnlock> with SingleTickerProviderS
                           value: v,
                           strokeWidth: 2.4,
                           strokeCap: StrokeCap.round,
-                          color: gc.ember,
-                          backgroundColor: gc.ember.withValues(alpha: 0.15),
+                          color: gc.accent,
+                          backgroundColor: gc.accent.withValues(alpha: 0.15),
                         ),
                       ),
-                      Icon(PhosphorIconsFill.fingerprint, size: 14, color: gc.ember),
+                      Icon(PhosphorIconsFill.fingerprint, size: 14, color: gc.accent),
                     ]),
                   ),
                   const SizedBox(width: 8),
@@ -3724,7 +3767,7 @@ class _HoldToUnlockState extends State<_HoldToUnlock> with SingleTickerProviderS
                       t.holdToUnlock,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTheme.f(12, weight: FontWeight.w800, color: gc.ember),
+                      style: AppTheme.f(12, weight: FontWeight.w800, color: gc.accent),
                     ),
                   ),
                 ]),
@@ -4073,14 +4116,14 @@ class _VoiceSetButtonState extends State<_VoiceSetButton> {
         onTap: _listen,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
-          width: 52,
-          height: 52,
+          width: 56,
+          height: 56,
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _listening ? gc.danger : gc.bgRaised2,
+            borderRadius: BorderRadius.circular(buttonRadius),
+            color: _listening ? gc.buttonDanger : gc.buttonSecond,
           ),
           child: Icon(_listening ? PhosphorIconsFill.microphone : PhosphorIconsRegular.microphone,
-              color: _listening ? Colors.white : gc.text),
+              color: _listening ? gc.onPrimary : gc.pillText),
         ),
       ),
     );

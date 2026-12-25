@@ -6,6 +6,7 @@ import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/look.dart';
 import '../../widgets/ui_kit.dart';
 import 'coach_page.dart';
 import 'coach_screen.dart';
@@ -54,12 +55,12 @@ class _ThreadList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
-      Text('مشاوره‌ی شخصی', style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
+      Text('مشاوره‌ی شخصی', style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text)),
       const SizedBox(height: 4),
       Text(
           'برای هر موضوع یک گفتگوی جدا باز کنید (مثلاً کات برای عروسی، درد زانو، مکمل‌ها). مربی در همه‌ی گفتگوها حافظه، سوابق، برنامه‌ها و خلاصه‌ی گفتگوهای دیگر را می‌داند.',
-          style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+          style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
       const SizedBox(height: 12),
       CoachButton(
         label: '+ گفتگوی جدید',
@@ -73,23 +74,23 @@ class _ThreadList extends StatelessWidget {
       const SizedBox(height: 12),
       for (final t in coach.threads)
         Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.only(bottom: 12),
           child: Pressable(
             onTap: () => coach.openThread('${t['id']}'),
             child: SoftCard(
-              padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+              padding: const EdgeInsets.fromLTRB(6, 12, 14, 12),
               child: Row(children: [
-                Icon(PhosphorIconsRegular.chatsCircle, color: gc.ember),
-                const SizedBox(width: 10),
+                const IconTile(LookSubject.coach, icon: PhosphorIconsBold.chatsCircle),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${t['title']}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
+                        style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
                     if ('${t['last'] ?? ''}'.isNotEmpty)
                       Text('${t['last']}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
+                          style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
                     Text('${faNum((t['count'] as num?) ?? 0)} پیام · ${'${t['updated'] ?? ''}'.length >= 10 ? '${t['updated']}'.substring(0, 10) : ''}',
-                        style: AppTheme.f(11, weight: FontWeight.w500, color: gc.textTertiary)),
+                        style: AppTheme.f(12.5, weight: FontWeight.w400, color: gc.textTertiary)),
                   ]),
                 ),
                 PopupMenuButton<String>(
@@ -215,7 +216,7 @@ class _ConversationState extends State<_Conversation> {
               Row(children: [
                 Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.sage),
                 const SizedBox(width: 8),
-                Expanded(child: Text(text, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.text))),
+                Expanded(child: Text(text, style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text))),
                 LinkButton(label, onTap: go),
               ]),
         ]),
@@ -231,11 +232,11 @@ class _ConversationState extends State<_Conversation> {
     final msgs = coach.chat;
     return Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 8, 0),
+        padding: const EdgeInsets.fromLTRB(10, 0, 20, 0),
         child: Row(children: [
           Expanded(
             child: Text(coach.threadTitle.isEmpty ? 'گفتگوی تازه' : coach.threadTitle,
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.f(15, weight: FontWeight.w800, color: gc.text)),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
           ),
           LinkButton('گفتگوهای دیگر', onTap: widget.onList),
         ]),
@@ -248,13 +249,13 @@ class _ConversationState extends State<_Conversation> {
                   child: Text(
                     'هر چیزی بپرس. مربی همه‌چیز را از سوابقت می‌داند: تمرین‌ها، رکوردها، وزن، چک‌این‌ها، آسیب‌ها، آزمایش‌ها، تحلیل‌های بدن و گفتگوهای قبلی.',
                     textAlign: TextAlign.center,
-                    style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.8),
+                    style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.8),
                   ),
                 ),
               )
             : ListView.builder(
                 controller: _scroll,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                 itemCount: msgs.length + (coach.busy.contains('chat') ? 1 : 0) + (coach.threadSummary.isEmpty ? 0 : 1),
                 itemBuilder: (context, i) {
                   if (coach.threadSummary.isNotEmpty) {
@@ -267,7 +268,7 @@ class _ConversationState extends State<_Conversation> {
                   final m = msgs[i];
                   final me = m['role'] == 'me';
                   final red = '${m['redFlag'] ?? ''}';
-                  return Column(crossAxisAlignment: me ? CrossAxisAlignment.start : CrossAxisAlignment.end, children: [
+                  return Column(crossAxisAlignment: me ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
                     _bubble(gc, '${m['text']}', me: me, photos: ((m['photos'] as List?) ?? const []).length),
                     if (red.isNotEmpty) CoachBanner(text: red, danger: true),
                     if (m['failed'] == true)
@@ -287,58 +288,58 @@ class _ConversationState extends State<_Conversation> {
             Icon(PhosphorIconsRegular.image, size: 16, color: gc.textSecondary),
             const SizedBox(width: 6),
             Text(_picking ? 'آماده‌سازی عکس با کیفیت اصلی…' : '${faNum(_photos.length)} عکس پیوست شد',
-                style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
             const Spacer(),
             if (!_picking)
               GestureDetector(
                 onTap: () => setState(_photos.clear),
-                child: Text('حذف', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.danger)),
+                child: Text('حذف', style: AppTheme.f(13, weight: FontWeight.w500, color: gc.danger)),
               ),
           ]),
         ),
       Padding(
-        padding: EdgeInsets.fromLTRB(12, 6, 12, 10 + MediaQuery.paddingOf(context).bottom),
-        child: Row(children: [
-          IconButton(onPressed: _picking ? null : _attach, icon: Icon(PhosphorIconsRegular.paperclip, color: gc.textSecondary)),
-          Expanded(
-            child: TextField(
-              controller: _text,
-              minLines: 1,
-              maxLines: 6,
-              textInputAction: TextInputAction.newline,
-              style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text),
-              decoration: InputDecoration(
-                hintText: 'سوالت رو بپرس…',
-                filled: true,
-                fillColor: gc.bgRaised2,
-                isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-              ),
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 10 + MediaQuery.paddingOf(context).bottom),
+        child: ComposerBar(
+          leading: IconButton(
+              tooltip: 'پیوست عکس',
+              onPressed: _picking ? null : _attach,
+              icon: Icon(PhosphorIconsRegular.paperclip, color: gc.textSecondary)),
+          button: BlueRoundButton(icon: PhosphorIconsFill.paperPlaneTilt, semanticLabel: 'بفرست', onTap: _send),
+          child: TextField(
+            controller: _text,
+            minLines: 1,
+            maxLines: 6,
+            textInputAction: TextInputAction.newline,
+            style: AppTheme.f(16, weight: FontWeight.w400, color: gc.text, height: 1.5),
+            decoration: InputDecoration(
+              hintText: 'سوالت رو بپرس…',
+              hintStyle: AppTheme.f(16, weight: FontWeight.w400, color: gc.textSecondary, height: 1.5),
+              isCollapsed: true,
+              border: InputBorder.none,
             ),
           ),
-          const SizedBox(width: 6),
-          IconButton.filled(
-            onPressed: _send,
-            style: IconButton.styleFrom(backgroundColor: gc.ember),
-            icon: Icon(PhosphorIconsFill.paperPlaneTilt, color: gc.onEmber),
-          ),
-        ]),
+        ),
       ),
     ]);
   }
 
-  Widget _bubble(GymColors gc, String text, {required bool me, int photos = 0}) => Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: const BoxConstraints(maxWidth: 560),
-        decoration: BoxDecoration(
-          color: me ? gc.ember.withValues(alpha: 0.16) : gc.bgRaised,
-          border: Border.all(color: me ? Colors.transparent : gc.border),
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          if (photos > 0) Text('📷 ${faNum(photos)}', style: AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary)),
-          SelectableText(text, style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text, height: 1.75)),
-        ]),
-      );
+  Widget _bubble(GymColors gc, String text, {required bool me, int photos = 0}) {
+    final words = SelectableText(text,
+        style: AppTheme.f(16, weight: FontWeight.w400, color: me ? gc.onPrimary : gc.text, height: 1.65));
+    final body = photos == 0
+        ? words
+        : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(PhosphorIconsRegular.image, size: 16, color: me ? gc.onPrimary : gc.textSecondary),
+              const SizedBox(width: 6),
+              Text('${faNum(photos)} عکس',
+                  style: AppTheme.f(13.5, weight: FontWeight.w400, color: me ? gc.onPrimary : gc.textSecondary)),
+            ]),
+            words,
+          ]);
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: me ? ChatBubble.person('', child: body) : ChatBubble.coach('', child: body),
+    );
+  }
 }

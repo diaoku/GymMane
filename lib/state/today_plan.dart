@@ -1,5 +1,7 @@
 import '../l10n/jalali.dart' show faDigits;
+import '../l10n/l10n.dart';
 import '../models/exercise.dart';
+import '../models/live_session.dart';
 import '../models/nutrition.dart';
 import '../models/workout.dart';
 import '../services/coach_menu.dart';
@@ -288,6 +290,15 @@ List<Amount> _amounts(String id,
 /// count, so a warm-up or a cue is never taken for one.
 String _name(Exercise ex, String note, Set<String> names) =>
     note.split('\n').map((l) => l.split(' · ').first.trim()).where(names.contains).firstOrNull ?? exerciseName(ex);
+
+/// What an exercise of the open workout is called: the coach's name for it, or the one of the catalogue.
+String sessionExerciseName(WorkoutSession s, SessionExercise e) {
+  final ex = fit.exerciseById(e.id);
+  final id = s.routineId;
+  if (ex == null || id == null || e.swappedFrom != null || !isCoachRoutineId(id)) return t.catalogName(e.id, e.name);
+  final note = (fit.routineExerciseNote(id, e.routineSlot) ?? '').trim();
+  return _name(ex, note, coach.sessionFacts(id).names.toSet());
+}
 
 String _fa(num v) => _shown(fmt(v));
 

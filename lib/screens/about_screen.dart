@@ -7,6 +7,7 @@ import '../catalog/exercise_catalog.dart';
 import '../l10n/l10n.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/entrance.dart';
 import '../widgets/ui_kit.dart';
@@ -133,7 +134,7 @@ class AboutScreen extends StatelessWidget {
             child: Container(
               width: 88,
               height: 88,
-              decoration: BoxDecoration(color: gc.emberSoft, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: gc.pillFill, shape: BoxShape.circle),
             ),
           ),
           Positioned(
@@ -174,7 +175,7 @@ class AboutScreen extends StatelessWidget {
   Widget _promise(GymColors gc, IconData icon, String title, String why) {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 14, 16, 14),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      decoration: gc.card(22),
       child: Row(
         children: [
           _circle(gc, icon),
@@ -197,7 +198,7 @@ class AboutScreen extends StatelessWidget {
   Widget _inside(GymColors gc, IconData icon, String title, String why) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      decoration: gc.card(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

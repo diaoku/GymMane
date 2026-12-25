@@ -13,6 +13,7 @@ import '../services/exercise_match.dart';
 import '../services/screen_awake.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/exercise_media.dart';
@@ -53,7 +54,7 @@ class CircuitSection extends StatelessWidget {
           onTap: () => showCircuitEditor(context),
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+            decoration: gc.card(20),
             child: Row(children: [
               Container(
                 width: 40,
@@ -100,7 +101,7 @@ class _CircuitCard extends StatelessWidget {
       onTap: () => showCircuitEditor(context, circuit: c),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+        decoration: gc.card(20),
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -132,8 +133,8 @@ class _CircuitCard extends StatelessWidget {
               child: Container(
                 width: 46,
                 height: 46,
-                decoration: BoxDecoration(color: gc.ember, shape: BoxShape.circle),
-                child: Icon(PhosphorIconsFill.play, size: 18, color: gc.onEmber),
+                decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
+                child: Icon(PhosphorIconsFill.play, size: 18, color: gc.onPrimary),
               ),
             ),
           ),
@@ -859,7 +860,7 @@ class _CircuitPlayerState extends State<_CircuitPlayer> {
             key: ValueKey('${phase.kind}-${phase.step}'),
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(28)),
+            decoration: gc.card(28),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               if (ex != null)
                 SizedBox(
@@ -908,8 +909,8 @@ class _CircuitPlayerState extends State<_CircuitPlayer> {
           child: Container(
             width: 80,
             height: 80,
-            decoration: BoxDecoration(color: gc.ember, shape: BoxShape.circle),
-            child: Icon(_paused ? PhosphorIconsFill.play : PhosphorIconsFill.pause, size: 30, color: gc.onEmber),
+            decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
+            child: Icon(_paused ? PhosphorIconsFill.play : PhosphorIconsFill.pause, size: 30, color: gc.onPrimary),
           ),
         ),
       ),

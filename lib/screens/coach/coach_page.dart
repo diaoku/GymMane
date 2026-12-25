@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
-import '../../app/page_bits.dart' show SyncSign;
+import '../../app/page_bits.dart' show PageChatButton, SyncSign;
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/look.dart';
 import '../../widgets/ui_kit.dart';
 import 'coach_more.dart';
 import 'coach_screen.dart';
@@ -59,25 +60,35 @@ class _CoachPageState extends State<CoachPage> {
             bottom: false,
             child: Column(children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 8, 8),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                 child: Row(children: [
                   IconButton(
                     tooltip: 'برگشت',
                     onPressed: closeCoachPage,
-                    icon: Icon(PhosphorIconsRegular.caretRight, color: gc.text, textDirection: TextDirection.ltr),
+                    style: IconButton.styleFrom(backgroundColor: gc.buttonSecond, fixedSize: const Size.square(44)),
+                    icon: Icon(PhosphorIconsBold.caretRight,
+                        size: 18, color: gc.pillText, textDirection: TextDirection.ltr),
                   ),
+                  const SizedBox(width: 12),
                   Expanded(
-                    child: Text(coachPageTitle(widget.id),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTheme.f(21, weight: FontWeight.w800, color: gc.text)),
+                    child: Semantics(
+                      header: true,
+                      child: Text(coachPageTitle(widget.id),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.f(26, weight: FontWeight.w600, color: gc.text, height: 1.35)),
+                    ),
                   ),
                   if (coach.loaded && coach.busy.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 12),
+                      padding: const EdgeInsetsDirectional.only(start: 12),
                       child: SizedBox(
-                          width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: gc.ember)),
+                          width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: gc.accent)),
                     ),
+                  if (!const {'chat', 'intake'}.contains(widget.id)) ...[
+                    const SizedBox(width: 12),
+                    const PageChatButton(),
+                  ],
                 ]),
               ),
               const SyncSign(padding: EdgeInsets.fromLTRB(20, 0, 20, 4)),
@@ -118,7 +129,7 @@ class CoachWaiting extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: busy
-              ? CircularProgressIndicator(color: context.gc.ember)
+              ? CircularProgressIndicator(color: context.gc.accent)
               : PrimaryButton(label: 'تلاش دوباره', onTap: onRetry),
         ),
       );
@@ -172,7 +183,7 @@ class FirstPlanCard extends StatelessWidget {
     Widget card(String text, Widget below) => SoftCard(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(text, style: AppTheme.f(14, weight: FontWeight.w600, color: gc.text, height: 1.7)),
+            Text(text, style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text, height: 1.7)),
             const SizedBox(height: 12),
             below,
           ]),
@@ -186,7 +197,7 @@ class FirstPlanCard extends StatelessWidget {
           'مربی دارد اولین برنامه‌ی تمرین و منوی غذا را می‌سازد. چند دقیقه طول می‌کشد؛ می‌توانی به کارهای دیگر برسی.',
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(minHeight: 6, color: gc.ember, backgroundColor: gc.bgRaised2),
+            child: LinearProgressIndicator(minHeight: 6, color: gc.accent, backgroundColor: gc.bgRaised2),
           ));
     }
     if (coach.aiBlocked case final why?) return CoachBanner(text: why);

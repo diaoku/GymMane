@@ -12,6 +12,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass.dart';
 import '../../widgets/photo_source_sheet.dart';
+import '../../widgets/look.dart';
 import '../../widgets/ui_kit.dart';
 import 'coach_page.dart';
 import 'coach_screen.dart';
@@ -27,7 +28,7 @@ class CoachToday extends StatelessWidget {
     final day = (today?['day'] as Map<String, dynamic>?) ?? coach.plannedToday;
     final red = '${today?['red_flag'] ?? ''}';
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
       children: [
         if (FirstPlanCard.shown) ...[FirstPlanCard(), const SizedBox(height: 12)] else if (!coach.hasKey && coach.loaded) ...[
           NoKeyNote(),
@@ -43,11 +44,11 @@ class CoachToday extends StatelessWidget {
             child: SoftCard(
               padding: const EdgeInsets.all(16),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(PhosphorIconsFill.chatTeardropText, color: gc.ember, size: 20),
+                Icon(PhosphorIconsFill.chatTeardropText, color: gc.accent, size: 20),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('${today['message_fa']}',
-                      style: AppTheme.f(14, weight: FontWeight.w600, color: gc.text, height: 1.6)),
+                      style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text, height: 1.6)),
                 ),
               ]),
             ),
@@ -99,7 +100,7 @@ class CoachToday extends StatelessWidget {
                 coach.week == null
                     ? 'هنوز برنامه‌ی هفته نداری؛ می‌توانی همین‌جا فقط برنامه‌ی امروز را بگیری.'
                     : 'برای امروز چیزی در برنامه نیست.',
-                style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+                style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
           )
         else
           DayView(day: day),
@@ -107,7 +108,7 @@ class CoachToday extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Text('وقت کم دارم:', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
+            Text('وقت کم دارم:', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
             for (final m in const [20, 30, 45])
               Pill(
                 label: '${faNum(m)} دقیقه',
@@ -392,11 +393,11 @@ class _CheckinCardState extends State<CheckinCard> {
           padding: const EdgeInsets.all(16),
           child: Row(children: [
             Icon(done ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.clipboardText,
-                color: done ? gc.sage : gc.ember),
+                color: done ? gc.sage : gc.accent),
             const SizedBox(width: 10),
             Expanded(
               child: Text(done ? ['چک‌این امروز ثبت شد', ..._summary()].join(' · ') : 'چک‌این امروز',
-                  style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
+                  style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
             ),
             Icon(PhosphorIconsRegular.pencilSimple, size: 16, color: gc.textSecondary),
           ]),
@@ -406,12 +407,12 @@ class _CheckinCardState extends State<CheckinCard> {
     return SoftCard(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('چک‌این امروز', style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+        Text('چک‌این امروز', style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text)),
         if (_short) ..._shortForm(gc) else ..._fullForm(gc),
         if (_problem != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text(_problem!, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
+            child: Text(_problem!, style: AppTheme.f(14, weight: FontWeight.w500, color: gc.danger)),
           ),
         const SizedBox(height: 14),
         CoachButton(label: _short ? 'ثبت' : 'ثبت و تنظیم برنامه‌ی امروز', busyKey: 'checkin', onTap: _save),
@@ -437,7 +438,7 @@ class _CheckinCardState extends State<CheckinCard> {
         _energySlider(gc),
         const SizedBox(height: 10),
         Row(children: [
-          Expanded(child: Text('جایی درد داری؟', style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text))),
+          Expanded(child: Text('جایی درد داری؟', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text))),
           for (final (label, yes) in const [('نه', false), ('بله', true)])
             Padding(
               padding: const EdgeInsetsDirectional.only(start: 8),
@@ -463,7 +464,7 @@ class _CheckinCardState extends State<CheckinCard> {
           Expanded(child: _gymPicker(gc)),
         ]),
         const SizedBox(height: 12),
-        Text('عکس فرم بدن (اختیاری)', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
+        Text('عکس فرم بدن (اختیاری)', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final pose in kPoses)
@@ -481,7 +482,7 @@ class _CheckinCardState extends State<CheckinCard> {
         _slider(gc, 'stress', 'استرس', _stress.toDouble(), 1, 10, (v) => _stress = v.round()),
         _slider(gc, 'soreness', 'کوفتگی عضلات', _soreness.toDouble(), 1, 10, (v) => _soreness = v.round()),
         const SizedBox(height: 10),
-        Text('از ساعت یا گوشی (اختیاری)', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
+        Text('از ساعت یا گوشی (اختیاری)', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
         const SizedBox(height: 6),
         Row(children: [
           Expanded(child: _field(gc, 'rhr', _rhr, 'ضربان استراحت', number: true)),
@@ -491,7 +492,7 @@ class _CheckinCardState extends State<CheckinCard> {
           Expanded(child: _field(gc, 'steps', _steps, 'قدم دیروز', number: true)),
         ]),
         const SizedBox(height: 8),
-        Text('درد یا آسیب', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
+        Text('درد یا آسیب', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
         const SizedBox(height: 6),
         ..._painForm(gc),
         const SizedBox(height: 10),
@@ -524,7 +525,7 @@ class _CheckinCardState extends State<CheckinCard> {
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text('هر بار لمس = شدت بیشتر (۳، ۶، ۹)، بار چهارم حذف',
-              style: AppTheme.f(11, weight: FontWeight.w500, color: gc.textTertiary)),
+              style: AppTheme.f(12.5, weight: FontWeight.w400, color: gc.textTertiary)),
         ),
       ];
 
@@ -553,11 +554,7 @@ class _CheckinCardState extends State<CheckinCard> {
     return DropdownButtonFormField<String>(
       initialValue: gyms.any((g) => g['id'] == _gymId) ? _gymId : null,
       isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'باشگاه امروز',
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-        isDense: true,
-      ),
+      decoration: coachInput(gc, label: 'باشگاه امروز'),
       items: [for (final g in gyms) DropdownMenuItem(value: g['id'] as String, child: Text('${g['name']}'))],
       onChanged: (v) => _set('gymId', () => _gymId = v),
     );
@@ -570,12 +567,8 @@ class _CheckinCardState extends State<CheckinCard> {
         minLines: lines,
         maxLines: lines,
         keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.multiline,
-        style: AppTheme.f(14, weight: FontWeight.w600, color: gc.text),
-        decoration: InputDecoration(
-          labelText: label,
-          isDense: true,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-        ),
+        style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text),
+        decoration: coachInput(gc, label: label),
       );
 
   /// Whether the value counts: the short form does not save its starting values.
@@ -586,18 +579,17 @@ class _CheckinCardState extends State<CheckinCard> {
       Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Row(children: [
-          SizedBox(width: 92, child: Text(label, style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary))),
+          SizedBox(width: 92, child: Text(label, style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary))),
           Expanded(
             child: Slider(
               value: value.clamp(min, max),
               min: min,
               max: max,
               divisions: ((max - min) / step).round(),
-              activeColor: gc.ember,
               onChanged: (v) => _set(key, () => onChanged(v)),
             ),
           ),
-          SizedBox(width: 34, child: Text(_given(key) ? faNum(value) : '—', style: AppTheme.f(13, weight: FontWeight.w800, color: gc.text))),
+          SizedBox(width: 34, child: Text(_given(key) ? faNum(value) : '—', style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text))),
         ]),
       );
 }
@@ -611,21 +603,13 @@ class ReadinessCard extends StatelessWidget {
     final gc = context.gc;
     final r = coach.readiness;
     final score = (r['score'] as num).round();
-    final color = score >= 75 ? gc.sage : score >= 50 ? gc.brass : gc.danger;
     final why = [for (final w in (r['why'] as List?) ?? const []) '$w'];
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: SoftCard(
         padding: const EdgeInsets.all(14),
         child: Row(children: [
-          SizedBox(
-            width: 64,
-            height: 64,
-            child: Stack(alignment: Alignment.center, children: [
-              CircularProgressIndicator(value: score / 100, strokeWidth: 6, color: color, backgroundColor: gc.bgRaised2),
-              Text(faNum(score), style: AppTheme.f(18, weight: FontWeight.w800, color: gc.text)),
-            ]),
-          ),
+          ProgressRing(score / 100, text: faNum(score)),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -635,9 +619,9 @@ class ReadinessCard extends StatelessWidget {
                       : score >= 50
                           ? 'آمادگی معمولی؛ طبق برنامه'
                           : 'آمادگی پایین؛ امروز سبک‌تر',
-                  style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
+                  style: AppTheme.f(16, weight: FontWeight.w400, color: gc.text, height: 1.5)),
               if (why.isNotEmpty)
-                Text(why.join('، '), style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+                Text(why.join('، '), style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
             ]),
           ),
         ]),

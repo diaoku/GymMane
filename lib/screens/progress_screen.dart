@@ -15,6 +15,7 @@ import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../widgets/detailed_muscle_breakdown.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/snow.dart';
 import '../widgets/body_map.dart';
@@ -69,12 +70,7 @@ class ProgressScreen extends StatelessWidget {
     final back = !fit.coachNav
         ? const <Widget>[]
         : [
-            RoundAction(
-              label: MaterialLocalizations.of(context).backButtonTooltip,
-              onTap: fit.handleBack,
-              child: Icon(isRtlLanguage ? PhosphorIconsRegular.caretRight : PhosphorIconsRegular.caretLeft,
-                  size: 17, color: gc.text, textDirection: TextDirection.ltr),
-            ),
+            BackBtn(onTap: fit.handleBack),
             const SizedBox(width: 12),
           ];
     final cards = <Widget>[
@@ -115,10 +111,14 @@ class ProgressScreen extends StatelessWidget {
               children: [
                 ...back,
                 Expanded(
-                  child: Text(t.progressTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTheme.f(30, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.8, height: 1.1)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(t.progressTitle,
+                        maxLines: 1,
+                        style:
+                            AppTheme.f(30, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.8, height: 1.35)),
+                  ),
                 ),
                 const SizedBox(width: 12),
                 _headerActions(context, gc),
@@ -214,7 +214,7 @@ class ProgressScreen extends StatelessWidget {
       onTap: onTap,
       child: Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      decoration: gc.card(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -324,7 +324,7 @@ class ProgressScreen extends StatelessWidget {
   Widget _consistency(BuildContext context, GymColors gc) {
     final card = Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      decoration: gc.card(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -443,7 +443,7 @@ class ProgressScreen extends StatelessWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      decoration: gc.card(22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -857,7 +857,7 @@ class ProgressScreen extends StatelessWidget {
                       right: -28 * v,
                       bottom: -28 * v,
                       child: ImageFiltered(
-                        enabled: v > 0.01,
+                        enabled: glassBlur && v > 0.01,
                         imageFilter: ui.ImageFilter.blur(sigmaX: 14 * v, sigmaY: 14 * v, tileMode: TileMode.mirror),
                         child: Transform.scale(
                           scale: 1 + 0.8 * v,
@@ -1646,7 +1646,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
                         Expanded(
                           child: Text(t.muscle(id),
                               style: AppTheme.f(14,
-                                  weight: _focus == id ? FontWeight.w800 : FontWeight.w600, color: gc.text)),
+                                  weight: FontWeight.w500, color: _focus == id ? gc.accent : gc.text)),
                         ),
                         SizedBox(
                           width: 56,

@@ -7,6 +7,7 @@ import '../models/exercise.dart';
 import '../models/note.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/note_folder.dart';
 import '../widgets/note_kit.dart';
@@ -159,7 +160,7 @@ class NotesScreen extends StatelessWidget {
         onTap: onTap,
         size: 38,
         filled: filled,
-        child: Icon(icon, size: 16, color: filled ? gc.onEmber : gc.text),
+        child: Icon(icon, size: 16, color: filled ? gc.onPrimary : gc.text),
       );
 
   Widget _calendar(BuildContext context, GymColors gc, bool showExercise) {

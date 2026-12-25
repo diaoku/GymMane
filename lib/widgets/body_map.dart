@@ -59,14 +59,15 @@ void clipMuscles(Canvas canvas, BodyArt art) {
 Color idleMuscle(GymColors gc) => Color.lerp(gc.bgRaised2, gc.textSecondary, 0.32)!;
 
 const Map<String, List<Color>> kHeatRampsDark = {
-  'ember': [Color(0xFF7A4028), Color(0xFFB4632C), Color(0xFFE38B3A), Color(0xFFFFC168)],
+  // The name is only a key in saved settings; the default tone has the blue of the app.
+  'ember': [Color(0xFF12356B), Color(0xFF1552B0), Color(0xFF2B86F5), Color(0xFF7CC8FF)],
   'green': [Color(0xFF1B4B2C), Color(0xFF2C7A44), Color(0xFF3FA95C), Color(0xFF63D67F)],
   'blue': [Color(0xFF1E3A5C), Color(0xFF2C5E96), Color(0xFF3D86C9), Color(0xFF6EB4F0)],
   'mono': [Color(0xFF3A3A3A), Color(0xFF5E5E5E), Color(0xFF8C8C8C), Color(0xFFD8D8D8)],
 };
 
 const Map<String, List<Color>> kHeatRampsLight = {
-  'ember': [Color(0xFFD9B48A), Color(0xFFC07A3C), Color(0xFF9E4A24), Color(0xFF6E2A16)],
+  'ember': [Color(0xFFBBD6FF), Color(0xFF6FA8FA), Color(0xFF1F6FEA), Color(0xFF0A3E9C)],
   'green': [Color(0xFFBBD9BE), Color(0xFF7FB88A), Color(0xFF488C58), Color(0xFF255E32)],
   'blue': [Color(0xFFBACFE8), Color(0xFF7EA5D2), Color(0xFF3F74AE), Color(0xFF1F4876)],
   'mono': [Color(0xFFCFC8BC), Color(0xFF9C958A), Color(0xFF6B655C), Color(0xFF3A352F)],

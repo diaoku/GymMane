@@ -9,6 +9,7 @@ import '../../state/fit_state.dart';
 import '../../widgets/photo_source_sheet.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/look.dart' show ActionPill;
 import '../../widgets/ui_kit.dart';
 import 'coach_page.dart';
 import 'coach_screen.dart';
@@ -43,7 +44,7 @@ class _CoachMealsState extends State<CoachMeals> {
     final day = days.where((d) => d['weekday'] == _day).firstOrNull;
     final t = week?['targets'] as Map<String, dynamic>?;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
       children: [
         Row(children: [
           Expanded(child: CoachButton(label: 'ثبت با عکس', busyKey: 'food', secondary: true, onTap: () => coachFoodPhoto(context))),
@@ -58,7 +59,7 @@ class _CoachMealsState extends State<CoachMeals> {
           SoftCard(
             child: Text(
                 'منوی ۷ روزه با غذاهای ایرانی، گرم و ماکروی هر وعده، دستور پخت و لیست خرید. بر اساس برنامه‌ی تمرین هر روز، هدف‌ها، آزمایش خون و غذاهایی که دوست ندارید.',
-                style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+                style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
           )
         else ...[
           if (week['review'] is Map) ReviewNote(review: week['review'] as Map),
@@ -99,14 +100,14 @@ class _CoachMealsState extends State<CoachMeals> {
             const SizedBox(height: 8),
             Text(
                 'جمع روز: ${faNum((day['kcal'] as num?) ?? 0)} کالری · پروتئین ${faNum((day['protein'] as num?) ?? 0)}g · کربو ${faNum((day['carbs'] as num?) ?? 0)}g · چربی ${faNum((day['fat'] as num?) ?? 0)}g',
-                style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
+                style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
             for (final m in (day['meals'] as List?) ?? const [])
               if (m is Map<String, dynamic>) _meal(gc, m),
           ],
           if ('${week['notes_fa'] ?? ''}'.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Text('${week['notes_fa']}', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+              child: Text('${week['notes_fa']}', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
             ),
         ],
         const SizedBox(height: 14),
@@ -129,10 +130,10 @@ class _CoachMealsState extends State<CoachMeals> {
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(children: [
-                    Expanded(child: Text('${s['item_fa']}', style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text))),
+                    Expanded(child: Text('${s['item_fa']}', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text))),
                     const SizedBox(width: 8),
                     Flexible(
-                      child: Text('${s['amount_fa']}', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
+                      child: Text('${s['amount_fa']}', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
                     ),
                   ]),
                 ),
@@ -145,36 +146,36 @@ class _CoachMealsState extends State<CoachMeals> {
     final kcal = items.fold<num>(0, (a, i) => a + ((i['kcal'] as num?) ?? 0));
     final protein = items.fold<num>(0, (a, i) => a + ((i['protein'] as num?) ?? 0));
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 12),
       child: SoftCard(
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Text(_slots[m['slot']] ?? '${m['slot']}', style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
+            Text(_slots[m['slot']] ?? '${m['slot']}', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
             const SizedBox(width: 8),
-            Text('${m['time'] ?? ''}', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textTertiary)),
+            Text('${m['time'] ?? ''}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textTertiary)),
             const SizedBox(width: 8),
             Expanded(
               child: Text('${faNum(kcal)} کالری · ${faNum(protein)}g پروتئین',
                   textAlign: TextAlign.end,
                   maxLines: 2,
-                  style: AppTheme.f(12, weight: FontWeight.w700, color: gc.ember)),
+                  style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
             ),
           ]),
           if ('${m['title_fa'] ?? ''}'.isNotEmpty)
-            Text('${m['title_fa']}', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
+            Text('${m['title_fa']}', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
           const SizedBox(height: 6),
           for (final i in items)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(children: [
-                Expanded(child: Text('• ${i['name_fa']}', style: AppTheme.f(13, weight: FontWeight.w500, color: gc.text))),
-                Text('${faNum((i['grams'] as num?) ?? 0)} گرم', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                Expanded(child: Text('• ${i['name_fa']}', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.text))),
+                Text('${faNum((i['grams'] as num?) ?? 0)} گرم', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
               ]),
             ),
           if ('${m['recipe_fa'] ?? ''}'.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text('${m['recipe_fa']}', style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+            Text('${m['recipe_fa']}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
           ],
           if (_day == todayDate().weekday) _ateRow(gc, m),
         ]),
@@ -194,12 +195,14 @@ class _CoachMealsState extends State<CoachMeals> {
     final eaten = plan.items.every((e) => today.contains(e.name));
     return Align(
       alignment: AlignmentDirectional.centerEnd,
-      child: LinkButton(
-        eaten ? '✓ ثبت شد' : 'خوردم',
-        color: eaten ? gc.sage : null,
-        onTap: eaten
-            ? () {}
-            : () {
+      child: eaten
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 12),
+              child: Text('✓ ثبت شد', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.sage)),
+            )
+          : ActionPill(
+              'خوردم',
+              onTap: () {
                 if (fit.slotOf(meal) == null) fit.ensureMealSlot(meal, _slots[m['slot']] ?? '${m['slot']}');
                 final List<FoodEntry> added = fit.logEntriesOn(todayDate(), plan.items, meal);
                 coachSnack(context, 'به غذای امروز اضافه شد.', undo: () {
@@ -226,10 +229,10 @@ Future<void> askNewMenu(BuildContext context) async {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           backgroundColor: gc.bgRaised,
-          title: Text('برنامه‌ی غذایی خودت چه شود؟', style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+          title: Text('برنامه‌ی غذایی خودت چه شود؟', style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text)),
           content: Text(
               'برای بعضی روزها خودت برنامه‌ی غذایی گذاشته‌ای. برنامه‌ات پاک نمی‌شود؛ فقط بگو آن روزها کدام نشان داده شود.',
-              style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+              style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
           actions: [
             TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('لغو')),
             TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('برنامه‌ی خودم')),
@@ -278,34 +281,34 @@ Future<void> _confirmFood(BuildContext context, Map<String, dynamic> r) async {
       textDirection: TextDirection.rtl,
       child: AlertDialog(
         backgroundColor: gc.bgRaised,
-        title: Text('${r['title_fa'] ?? 'وعده'}', style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+        title: Text('${r['title_fa'] ?? 'وعده'}', style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text)),
         content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final i in items)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(children: [
-                  Expanded(child: Text('${i['name']} · ${faNum((i['grams'] as num?) ?? 0)} گرم', style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text))),
-                  Text('${faNum(((i['kcal'] as num?) ?? 0).round())} کالری', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textSecondary)),
+                  Expanded(child: Text('${i['name']} · ${faNum((i['grams'] as num?) ?? 0)} گرم', style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text))),
+                  Text('${faNum(((i['kcal'] as num?) ?? 0).round())} کالری', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
                 ]),
               ),
             const Divider(),
             Text('جمع: ${faNum(sum('kcal').round())} کالری · پروتئین ${faNum(sum('protein').round())}g · کربو ${faNum(sum('carbs').round())}g · چربی ${faNum(sum('fat').round())}g',
-                style: AppTheme.f(12.5, weight: FontWeight.w800, color: gc.text)),
+                style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.text)),
             if ('${r['note_fa'] ?? ''}'.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('${r['note_fa']}', style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+                child: Text('${r['note_fa']}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
               ),
             Text('اطمینان: ${switch (r['confidence']) { 'high' => 'زیاد', 'medium' => 'متوسط', _ => 'کم' }}',
-                style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary)),
+                style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textTertiary)),
           ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('بستن')),
           TextButton(
             onPressed: () => Navigator.of(d).pop(true),
-            child: Text('افزودن به ثبت غذای امروز', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.ember)),
+            child: Text('افزودن به ثبت غذای امروز', style: AppTheme.f(15, weight: FontWeight.w400, color: gc.accent)),
           ),
         ],
       ),

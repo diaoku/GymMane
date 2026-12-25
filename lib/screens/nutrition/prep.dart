@@ -63,7 +63,7 @@ class _BatchCard extends StatelessWidget {
       child: Container(
         width: width,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(24)),
+        decoration: gc.card(24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             FoodPlate(items: _plateOf(b.items), size: 46),

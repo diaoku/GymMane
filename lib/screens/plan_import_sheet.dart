@@ -11,6 +11,7 @@ import '../models/workout.dart';
 import '../services/plan_share.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/liquid_notch.dart';
@@ -294,8 +295,8 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
         Container(
           width: 38,
           height: 38,
-          decoration: BoxDecoration(color: gc.emberSoft, borderRadius: BorderRadius.circular(11)),
-          child: Icon(PhosphorIconsRegular.listChecks, size: 19, color: gc.ember),
+          decoration: BoxDecoration(color: gc.pillFill, borderRadius: BorderRadius.circular(11)),
+          child: Icon(PhosphorIconsRegular.listChecks, size: 19, color: gc.accent),
         ),
         const SizedBox(width: 12),
         Expanded(

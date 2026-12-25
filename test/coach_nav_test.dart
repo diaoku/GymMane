@@ -31,6 +31,7 @@ import 'package:gymmane/services/server/sync_engine.dart';
 import 'package:gymmane/state/coach_state.dart';
 import 'package:gymmane/state/fit_state.dart';
 import 'package:gymmane/state/today_plan.dart';
+import 'package:gymmane/widgets/look.dart' show StatRow;
 import 'package:gymmane/widgets/ui_kit.dart' show Pressable, titleCase;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -445,7 +446,7 @@ void main() {
       await open(tester);
       expect(find.text('پا و شکم'), findsOneWidget);
       for (final (value, word) in const [('۲', 'حرکت'), ('۷', 'ست'), ('۶۰', 'دقیقه')]) {
-        expect(find.descendant(of: find.widgetWithText(StatColumns, word), matching: find.text(value)), findsOneWidget);
+        expect(find.descendant(of: find.widgetWithText(StatRow, word), matching: find.text(value)), findsOneWidget);
       }
       expect(find.text('شروع تمرین'), findsOneWidget);
       expect(find.byKey(const ValueKey('today-main')), findsOneWidget);
@@ -704,7 +705,8 @@ void main() {
       await tester.tap(find.text('اسکات'));
       await settle(tester);
       expect(find.text(t.setTypeWarmup), findsOneWidget);
-      expect(find.text('ست ۴'), findsOneWidget);
+      // The number stands in a table now, its word in the heading; read out they are still one.
+      expect(find.bySemanticsLabel(RegExp('^ست ۴,')), findsOneWidget);
       expect(find.textContaining('گرم‌کردن: ده دقیقه دوچرخه'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await close(tester);

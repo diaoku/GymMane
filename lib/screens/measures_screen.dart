@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../models/measure.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'pressure_screen.dart';
 import '../widgets/charts.dart';
@@ -96,7 +97,7 @@ class _MeasureReminder extends StatelessWidget {
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: on ? gc.ember : Colors.transparent,
+                  color: on ? gc.buttonMain : Colors.transparent,
                   borderRadius: BorderRadius.circular(100),
                 ),
                 child: FittedBox(
@@ -105,7 +106,7 @@ class _MeasureReminder extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     child: Text(label,
                         maxLines: 1,
-                        style: AppTheme.f(13, weight: FontWeight.w600, color: on ? gc.onEmber : gc.textSecondary)),
+                        style: AppTheme.f(13, weight: FontWeight.w600, color: on ? gc.onPrimary : gc.textSecondary)),
                   ),
                 ),
               ),

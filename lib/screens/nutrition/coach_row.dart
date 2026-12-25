@@ -5,7 +5,7 @@ import '../../app/page_bits.dart';
 import '../../services/server/server_link.dart';
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
-import '../../theme/app_colors.dart';
+import '../../widgets/look.dart';
 import '../../widgets/ui_kit.dart';
 import '../coach/coach_meals.dart' show coachFoodPhoto, coachFoodText;
 import '../coach/coach_week.dart' show GoalProposalCard;
@@ -20,35 +20,35 @@ class CoachFoodRow extends StatelessWidget {
         child: ListenableBuilder(
           listenable: Listenable.merge([coach, ServerLink.instance]),
           builder: (context, _) {
-            final gc = context.gc;
             final busy = coach.busy.contains('food');
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const SyncSign(),
               GoalProposalCard(),
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                if (busy)
-                  Pill(label: 'مربی دارد غذا را می‌خواند…', bg: gc.bgRaised2, fg: gc.textSecondary, onTap: () {})
-                else if (coachAiReady) ...[
-                  Pill(
-                      label: 'عکس غذا',
-                      icon: PhosphorIconsRegular.camera,
-                      bg: gc.bgRaised2,
-                      fg: gc.text,
-                      onTap: () => coachFoodPhoto(context)),
-                  Pill(
-                      label: 'بنویس چه خوردی',
-                      icon: PhosphorIconsRegular.pencilSimple,
-                      bg: gc.bgRaised2,
-                      fg: gc.text,
-                      onTap: () => coachFoodText(context)),
-                ],
-                Pill(
-                    label: 'منوی هفته و لیست خرید',
-                    icon: PhosphorIconsRegular.listChecks,
-                    bg: gc.bgRaised2,
-                    fg: gc.text,
-                    onTap: () => fit.goCoachPage('menu')),
+              const SizedBox(height: 16),
+              if (busy)
+                LookNotice('مربی دارد غذا را می‌خواند…', icon: PhosphorIconsRegular.forkKnife)
+              else if (coachAiReady)
+                Row(children: [
+                  Expanded(
+                    child: PrimaryButton.secondary(
+                        label: 'عکس غذا',
+                        glyph: PhosphorIconsBold.camera,
+                        height: 46,
+                        onTap: () => coachFoodPhoto(context)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: PrimaryButton.secondary(
+                        label: 'بنویس چه خوردی',
+                        glyph: PhosphorIconsBold.pencilSimple,
+                        height: 46,
+                        onTap: () => coachFoodText(context)),
+                  ),
+                ]),
+              if (busy || coachAiReady) const SizedBox(height: 12),
+              LookGroup([
+                LookLink('منوی هفته و لیست خرید', () => fit.goCoachPage('menu'),
+                    icon: PhosphorIconsBold.listChecks, subject: LookSubject.food),
               ]),
             ]);
           },

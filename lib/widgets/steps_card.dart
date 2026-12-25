@@ -98,7 +98,7 @@ class StepsCard extends StatelessWidget {
                       FractionallySizedBox(
                         widthFactor: pct,
                         heightFactor: 1,
-                        child: ColoredBox(color: gc.ember),
+                        child: ColoredBox(color: gc.accent),
                       ),
                     ],
                   ),
@@ -131,7 +131,7 @@ class StepsCard extends StatelessWidget {
           width: 7,
           height: h,
           decoration: BoxDecoration(
-            color: reached ? gc.ember : (today ? gc.accent : gc.mutedFill),
+            color: reached ? gc.accent : (today ? gc.accent : gc.mutedFill),
             borderRadius: BorderRadius.circular(100),
           ),
         ),

@@ -1,15 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../services/local_store.dart';
 import '../services/server/server_link.dart';
 import '../state/coach_state.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/look.dart';
 import '../widgets/ui_kit.dart';
 
 /// Whether something that needs the AI can be asked for now.
 bool get coachAiReady => coach.loaded && coach.hasKey && coach.aiBlocked == null && ServerLink.instance.online;
+
+/// The pattern behind the pages. Dots are the original default and saved with every copy of the settings; with a
+/// server they are only drawn for somebody who picked them, because the coach's look has a texture of its own.
+String get shownPattern =>
+    fit.coachNav && fit.bgPattern == 'dots' && Store.instance.note(_dotsPicked) != '1' ? 'none' : fit.bgPattern;
+
+void pickPattern(String pattern) {
+  Store.instance.setNote(_dotsPicked, pattern == 'dots' ? '1' : '');
+  fit.setBgPattern(pattern);
+}
+
+const _dotsPicked = 'dots_picked';
 
 /// Opens the chat, in the header of each of the four places.
 class PageChatButton extends StatelessWidget {
@@ -21,12 +35,7 @@ class PageChatButton extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         // Else a screen reader joins it with the title beside it.
         container: true,
-        child: RoundAction(
-          size: size,
-          label: 'گفتگو با مربی',
-          onTap: () => fit.goCoachPage('chat'),
-          child: Icon(PhosphorIconsRegular.chatTeardropText, size: size * 0.46, color: context.gc.accent),
-        ),
+        child: ChatButton(size: size, semanticLabel: 'گفتگو با مربی', onTap: () => fit.goCoachPage('chat')),
       );
 }
 
@@ -39,27 +48,14 @@ class PageTitle extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return Row(children: [
-      Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Semantics(
-            header: true,
-            child: Text(title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.f(32, weight: FontWeight.w600, color: gc.text, height: 1.3)),
-          ),
-          if (subtitle != null)
-            Text(subtitle!, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
+  Widget build(BuildContext context) => LookTitle(
+        title,
+        subtitle: subtitle,
+        ring: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final a in actions) ...[a, const SizedBox(width: 8)],
+          const PageChatButton(),
         ]),
-      ),
-      for (final a in actions) ...[const SizedBox(width: 8), a],
-      const SizedBox(width: 12),
-      const PageChatButton(),
-    ]);
-  }
+      );
 }
 
 /// What a person should know about where their data is now.

@@ -13,6 +13,7 @@ import '../models/workout.dart';
 import '../services/exercise_match.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/detailed_targets.dart';
@@ -82,7 +83,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          RoundBtn(icon: Ic.chevronLeft, onTap: fit.closeExerciseDetail),
+          BackBtn(onTap: fit.closeExerciseDetail),
           Row(children: [
             if (custom) ...[
               RoundAction(
@@ -901,8 +902,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
               Container(
                 width: 32,
                 height: 32,
-                decoration: BoxDecoration(color: gc.accent, shape: BoxShape.circle),
-                child: Icon(open ? PhosphorIconsBold.plus : PhosphorIconsFill.play, size: 14, color: gc.onEmber),
+                decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
+                child: Icon(open ? PhosphorIconsBold.plus : PhosphorIconsFill.play, size: 14, color: gc.onPrimary),
               ),
             ],
           ),
@@ -942,8 +943,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
               Container(
                 width: 32,
                 height: 32,
-                decoration: BoxDecoration(color: gc.text, shape: BoxShape.circle),
-                child: Icon(PhosphorIconsBold.plus, size: 14, color: gc.bg),
+                decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
+                child: Icon(PhosphorIconsBold.plus, size: 14, color: gc.onPrimary),
               ),
             ],
           ),
@@ -1248,7 +1249,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
 
   Widget _group(GymColors gc, List<Widget> rows) {
     return Container(
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+      decoration: gc.card(20),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
@@ -1273,9 +1274,9 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         Container(
           width: 24,
           height: 24,
-          decoration: BoxDecoration(color: gc.emberSoft, shape: BoxShape.circle),
+          decoration: BoxDecoration(color: gc.pillFill, shape: BoxShape.circle),
           alignment: Alignment.center,
-          child: Text('$n', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.ember)),
+          child: Text('$n', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.accent)),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1553,7 +1554,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           color: gc.bgRaised,
-          border: Border.all(color: done ? gc.ember : Colors.transparent),
+          border: Border.all(color: done ? gc.accent : Colors.transparent),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(
@@ -1574,7 +1575,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   ),
                 ),
                 Text(done ? t.goalReached : t.goalToGo(fit.goalLabel(id, goal.target - best)),
-                    style: AppTheme.f(12.5, weight: FontWeight.w600, color: done ? gc.ember : gc.textSecondary)),
+                    style: AppTheme.f(12.5, weight: FontWeight.w600, color: done ? gc.accent : gc.textSecondary)),
               ],
             ),
             const SizedBox(height: 14),
@@ -1584,14 +1585,14 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                 value: share,
                 minHeight: 6,
                 backgroundColor: gc.bgRaised2,
-                valueColor: AlwaysStoppedAnimation(done ? gc.ember : gc.accent),
+                valueColor: AlwaysStoppedAnimation(done ? gc.accent : gc.accent),
               ),
             ),
             if (when != null) ...[
               const SizedBox(height: 10),
               Text(when,
                   style: AppTheme.f(11.5,
-                      weight: FontWeight.w500, color: days! < 0 ? gc.ember : gc.textTertiary)),
+                      weight: FontWeight.w500, color: days! < 0 ? gc.accent : gc.textTertiary)),
             ],
           ],
         ),
@@ -1713,12 +1714,12 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: gc.bgRaised,
-        border: Border.all(color: up ? gc.ember : gc.border),
+        border: Border.all(color: up ? gc.accent : gc.border),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          SvgPathIcon(Ic.trendUp, size: 18, color: up ? gc.ember : gc.textSecondary),
+          SvgPathIcon(Ic.trendUp, size: 18, color: up ? gc.accent : gc.textSecondary),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -1735,7 +1736,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           ),
           const SizedBox(width: 10),
           Text(fit.nextTargetLabel(id)!,
-              style: AppTheme.f(20, weight: FontWeight.w800, color: up ? gc.ember : gc.text)),
+              style: AppTheme.f(20, weight: FontWeight.w800, color: up ? gc.accent : gc.text)),
         ],
       ),
     );

@@ -59,6 +59,7 @@ import '../state/fit_state.dart';
 import '../state/today_plan.dart' show startNow;
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/look.dart';
 import '../widgets/nfc_sheet.dart';
 import '../widgets/app_background.dart';
 import '../widgets/award_celebration.dart';
@@ -395,7 +396,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
 
   void _syncBlurSnap() {
     final p = sheetRecede.value;
-    if (p <= 0.001 || !blurEffects) {
+    if (p <= 0.001 || !glassBlur) {
       if (_blurred != null) {
         final old = _blurred;
         _blurred = null;
@@ -412,7 +413,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _blurQueued = false;
       final box = _appKey.currentContext?.findRenderObject();
-      if (!mounted || sheetRecede.value <= 0.001 || !blurEffects || box is! RenderRepaintBoundary || !box.hasSize) {
+      if (!mounted || sheetRecede.value <= 0.001 || !glassBlur || box is! RenderRepaintBoundary || !box.hasSize) {
         edgeBlurRaster.value = null;
         return;
       }
@@ -580,7 +581,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                       Positioned.fill(child: ColoredBox(color: context.gc.bg)),
                       Positioned.fill(
                         child: AppBackground(
-                          pattern: fit.bgPattern,
+                          pattern: shownPattern,
                           photo: fit.bgPhotoPath,
                           dim: fit.bgDim,
                         ),
@@ -698,7 +699,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                   clipBehavior: p > 0.001 ? Clip.antiAlias : Clip.none,
                   child: Stack(children: [
                     app!,
-                    if (_blurred != null && blurEffects && p > 0.01)
+                    if (_blurred != null && glassBlur && p > 0.01)
                       Positioned.fill(
                         child: IgnorePointer(child: CustomPaint(painter: _SoftCopy(_blurred!, p))),
                       ),
@@ -971,7 +972,7 @@ class _CollapsedBar extends StatelessWidget {
       builder: (context, _) {
         final p = _ease.transform(progress.value.clamp(0.0, 1.0));
         if (p <= 0.001) return const SizedBox.shrink();
-        final soft = math.sin(p * math.pi) * 7;
+        final soft = glassBlur ? math.sin(p * math.pi) * 7 : 0.0;
         return IgnorePointer(
           child: Stack(
             children: [
@@ -1074,8 +1075,8 @@ class _ParkedPill extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: gc.ember, shape: BoxShape.circle),
-                child: Icon(PhosphorIconsFill.play, size: 16, color: gc.onEmber, textDirection: TextDirection.ltr),
+                decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
+                child: Icon(PhosphorIconsFill.play, size: 16, color: gc.onPrimary, textDirection: TextDirection.ltr),
               ),
               ]),
             ),
@@ -1309,17 +1310,10 @@ class _NavBarState extends State<_NavBar> {
         width: _fabW,
         height: _fabW,
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [gc.accent, gc.brass],
-          ),
+          color: gc.buttonMain,
           shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(color: gc.accent.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 6)),
-          ],
         ),
-        child: Icon(PhosphorIconsFill.play, size: 21, color: gc.bg),
+        child: Icon(PhosphorIconsFill.play, size: 21, color: gc.onPrimary, textDirection: TextDirection.ltr),
       ),
     );
   }
@@ -1564,8 +1558,9 @@ class _Sidebar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
       decoration: BoxDecoration(
-        color: gc.bgRaised.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(28),
+        gradient: gc.cardGradient,
+        borderRadius: BorderRadius.circular(20),
+        border: gc.cardBorder,
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Padding(
@@ -1663,14 +1658,14 @@ class _StartButton extends StatelessWidget {
         button: true,
         child: Container(
           height: 48,
-          decoration: BoxDecoration(color: gc.ember, borderRadius: BorderRadius.circular(100)),
+          decoration: BoxDecoration(color: gc.buttonMain, borderRadius: BorderRadius.circular(buttonRadius)),
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(PhosphorIconsFill.play, size: 15, color: gc.onEmber, textDirection: TextDirection.ltr),
+            Icon(PhosphorIconsFill.play, size: 15, color: gc.onPrimary, textDirection: TextDirection.ltr),
             const SizedBox(width: 9),
             Flexible(
               child: FitText(live ? t.keepTraining : sentenceCase(t.startWorkout),
-                  style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.onEmber)),
+                  style: AppTheme.f(15.5, weight: FontWeight.w500, color: gc.onPrimary)),
             ),
           ]),
         ),
@@ -1725,19 +1720,21 @@ class _SideItemState extends State<_SideItem> {
             height: h,
             padding: const EdgeInsetsDirectional.only(start: 14, end: 10),
             decoration: BoxDecoration(
-              color: on ? gc.bgRaised2 : (_hover ? gc.bgRaised2.withValues(alpha: 0.5) : Colors.transparent),
-              borderRadius: BorderRadius.circular(16),
+              color: on ? gc.pillFill : (_hover ? gc.bgRaised2.withValues(alpha: 0.5) : Colors.transparent),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Row(children: [
               Icon(on ? widget.iconFill : widget.icon,
-                  size: widget.small ? 17 : 19, color: on ? gc.text : gc.textSecondary),
+                  size: widget.small ? 17 : 19,
+                  color: on ? gc.pillText : gc.textSecondary,
+                  textDirection: TextDirection.ltr),
               const SizedBox(width: 13),
               Expanded(
                 child: Text(widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.f(widget.small ? 13.5 : 14.5,
-                        weight: on ? FontWeight.w800 : FontWeight.w600, color: on ? gc.text : gc.textSecondary)),
+                        weight: on ? FontWeight.w500 : FontWeight.w400, color: on ? gc.pillText : gc.textSecondary)),
               ),
             ]),
           ),

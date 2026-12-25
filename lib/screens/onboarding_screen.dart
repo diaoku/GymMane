@@ -14,6 +14,7 @@ import '../l10n/l10n.dart';
 import '../services/device_kind.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/body_rulers.dart';
@@ -176,11 +177,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     width: badge,
                     height: badge,
                     decoration: BoxDecoration(
-                      color: gc.accent,
+                      color: gc.buttonMain,
                       shape: BoxShape.circle,
                       border: Border.all(color: gc.bg, width: 3),
                     ),
-                    child: Icon(PhosphorIconsBold.camera, size: badge * 0.44, color: gc.onEmber),
+                    child: Icon(PhosphorIconsBold.camera, size: badge * 0.44, color: gc.onPrimary),
                   ),
                 ),
               ]),
@@ -230,8 +231,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          Positioned.fill(child: RepaintBoundary(child: _Glow(gc))),
-          const Positioned.fill(child: RepaintBoundary(child: AppBackground(pattern: 'dots'))),
+          const Positioned.fill(child: RepaintBoundary(child: AppBackground(pattern: 'none'))),
           SafeArea(
             child: _wide
                 ? LayoutBuilder(
@@ -471,7 +471,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget _group(GymColors gc, List<Widget> rows) {
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+      decoration: gc.card(20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -645,7 +645,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: name.isEmpty ? gc.bgRaised : gc.ember,
+                color: name.isEmpty ? gc.bgRaised : gc.buttonMain,
               ),
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
@@ -654,7 +654,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ? Icon(PhosphorIconsRegular.user, key: const ValueKey(''), size: avatar * 0.42, color: gc.textTertiary)
                     : Text(name.characters.first.toUpperCase(),
                         key: ValueKey(name.characters.first.toUpperCase()),
-                        style: AppTheme.f(avatar * 0.44, weight: FontWeight.w800, color: gc.onEmber)),
+                        style: AppTheme.f(avatar * 0.44, weight: FontWeight.w800, color: gc.onPrimary)),
               ),
             ),
             SizedBox(height: h * 0.08),
@@ -815,7 +815,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           duration: const Duration(milliseconds: 420),
           curve: Curves.easeOutCubic,
           builder: (context, lit, _) => CustomPaint(
-            painter: _WeekRing(lit: lit, on: gc.ember, off: gc.bgRaised2),
+            painter: _WeekRing(lit: lit, on: gc.accent, off: gc.bgRaised2),
             child: Center(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 MediaQuery.withNoTextScaling(
@@ -860,12 +860,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         height: 36,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: n <= goal ? gc.ember : gc.bgRaised2,
+                          color: n <= goal ? gc.buttonMain : gc.bgRaised2,
                           shape: BoxShape.circle,
                         ),
                         child: Text('$n',
                             style: AppTheme.f(13.5,
-                                weight: FontWeight.w800, color: n <= goal ? gc.onEmber : gc.textTertiary)),
+                                weight: FontWeight.w800, color: n <= goal ? gc.onPrimary : gc.textTertiary)),
                       ),
                     ),
                   ),
@@ -900,7 +900,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 duration: const Duration(milliseconds: 240),
                 child: Text(fit.units,
                     key: ValueKey(fit.units),
-                    style: AppTheme.f(h * 0.15, weight: FontWeight.w800, color: gc.ember)),
+                    style: AppTheme.f(h * 0.15, weight: FontWeight.w800, color: gc.accent)),
               ),
             ],
           )),
@@ -935,7 +935,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           decoration: BoxDecoration(
             color: gc.bgRaised,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: on ? gc.ember : Colors.transparent, width: 1.6),
+            border: Border.all(color: on ? gc.accent : Colors.transparent, width: 1.6),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -946,12 +946,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   AnimatedOpacity(
                     duration: const Duration(milliseconds: 200),
                     opacity: on ? 1 : 0,
-                    child: Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.ember),
+                    child: Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.accent),
                   ),
                 ],
               ),
               const Spacer(),
-              Text(u, style: AppTheme.f(30, weight: FontWeight.w800, color: on ? gc.ember : gc.text, height: 1)),
+              Text(u, style: AppTheme.f(30, weight: FontWeight.w800, color: on ? gc.accent : gc.text, height: 1)),
               const SizedBox(height: 6),
               Text(sample, style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary)),
             ],
@@ -1001,11 +1001,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 width: h * 0.22,
                 height: h * 0.22,
                 decoration: BoxDecoration(
-                  color: _places.containsKey(preset) ? gc.ember : gc.bgRaised,
+                  color: _places.containsKey(preset) ? gc.buttonMain : gc.bgRaised,
                   borderRadius: BorderRadius.circular(h * 0.07),
                 ),
                 child: Icon(_placeIcons[preset],
-                    size: h * 0.1, color: _places.containsKey(preset) ? gc.onEmber : gc.textTertiary),
+                    size: h * 0.1, color: _places.containsKey(preset) ? gc.onPrimary : gc.textTertiary),
               ),
           ]),
           SizedBox(height: h * 0.06),
@@ -1090,14 +1090,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              _rowIcon(gc, _placeIcons[preset]!, color: on ? gc.ember : null),
+              _rowIcon(gc, _placeIcons[preset]!, color: on ? gc.accent : null),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(t.placePresetName(preset),
                         style: AppTheme.f(14.5,
-                            weight: on ? FontWeight.w800 : FontWeight.w600, color: on ? gc.ember : gc.text)),
+                            weight: on ? FontWeight.w800 : FontWeight.w600, color: on ? gc.accent : gc.text)),
                     const SizedBox(height: 2),
                     Text(t.exerciseCount(n),
                         style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
@@ -1107,7 +1107,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               AnimatedOpacity(
                 duration: const Duration(milliseconds: 200),
                 opacity: on ? 1 : 0,
-                child: Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.ember),
+                child: Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.accent),
               ),
             ],
           ),
@@ -1148,33 +1148,4 @@ class _WeekRing extends CustomPainter {
 
   @override
   bool shouldRepaint(_WeekRing old) => old.lit != lit || old.on != on || old.off != off;
-}
-
-class _Glow extends StatelessWidget {
-  const _Glow(this.gc);
-
-  final GymColors gc;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: RadialGradient(
-              center: const Alignment(0.9, -0.85),
-              radius: 1.1,
-              colors: [gc.ember.withValues(alpha: 0.12), gc.bg.withValues(alpha: 0)],
-            ),
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-0.9, 0.9),
-                radius: 1.0,
-                colors: [gc.brass.withValues(alpha: 0.07), gc.bg.withValues(alpha: 0)],
-              ),
-            ),
-            child: const SizedBox.expand(),
-          ),
-        ),
-      );
 }

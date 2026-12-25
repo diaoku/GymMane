@@ -15,6 +15,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/photo_source_sheet.dart';
 import '../../widgets/report_sheet.dart';
+import '../../widgets/look.dart';
 import '../../widgets/ui_kit.dart';
 import '../pressure_screen.dart' show openPressureScreen;
 import '../progress_screen.dart' show showBodyweightSheet;
@@ -95,7 +96,7 @@ class CoachMore extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
       children: [
         for (final (id, icon, about) in [
           if (coach.admin) ('admin', PhosphorIconsRegular.usersThree, 'تایید عضویت، غیرفعال کردن، پشتیبان'),
@@ -108,12 +109,12 @@ class CoachMore extends StatelessWidget {
               child: SoftCard(
                 padding: const EdgeInsets.all(16),
                 child: Row(children: [
-                  Icon(icon, color: gc.ember, size: 24),
+                  Icon(icon, color: gc.accent, size: 24),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(coachPageTitle(id), style: AppTheme.f(15, weight: FontWeight.w800, color: gc.text)),
-                      Text(about, style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
+                      Text(coachPageTitle(id), style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
+                      Text(about, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
                     ]),
                   ),
                   Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary, textDirection: TextDirection.ltr),
@@ -126,14 +127,22 @@ class CoachMore extends StatelessWidget {
   }
 }
 
-InputDecoration _input(String label, {String? hint}) => InputDecoration(
-      labelText: label,
-      hintText: hint,
-      isDense: true,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+InputDecoration _input(GymColors gc, String label, {String? hint}) => coachInput(gc, label: label, hint: hint);
+
+/// One line of a list: a small sign and what it is about.
+Widget _point(IconData icon, Color tone, String text, GymColors gc) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Icon(icon, size: 16, color: tone, textDirection: TextDirection.ltr),
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: AppTheme.f(15, weight: FontWeight.w400, color: gc.text, height: 1.6))),
+      ]),
     );
 
-Text _p(GymColors gc, String s) => Text(s, style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7));
+Text _p(GymColors gc, String s) => Text(s, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7));
 
 // ---------------- weekly report ----------------
 
@@ -155,7 +164,7 @@ class _ReportPageState extends State<_ReportPage> {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final list = [for (final r in (coach.reports['weekly'] as List?) ?? const []) if (r is Map) r].reversed.toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       CoachLinks([
         ('گزارش ماهانه و پرونده‌ی سلامت', () => openCoachPage('exports')),
         ('گزارش تمرین اپ', () => showReportSheet(context)),
@@ -168,21 +177,21 @@ class _ReportPageState extends State<_ReportPage> {
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('${r['title_fa'] ?? 'هفته‌ی ${r['week']}'}', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text))),
-                Text('پایبندی ${faNum((r['adherence'] as num?) ?? 0)}٪', style: AppTheme.f(12.5, weight: FontWeight.w800, color: gc.ember)),
+                Expanded(child: Text('${r['title_fa'] ?? 'هفته‌ی ${r['week']}'}', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text))),
+                Text('پایبندی ${faNum((r['adherence'] as num?) ?? 0)}٪', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
               ]),
               const SizedBox(height: 6),
-              Text('${r['summary_fa'] ?? ''}', style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.text, height: 1.7)),
+              Text('${r['summary_fa'] ?? ''}', style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.text, height: 1.7)),
               for (final w in (r['wins_fa'] as List?) ?? const [])
-                Text('✅ $w', style: AppTheme.f(13, weight: FontWeight.w500, color: gc.text, height: 1.7)),
+                _point(PhosphorIconsBold.check, gc.sage, '$w', gc),
               for (final w in (r['issues_fa'] as List?) ?? const [])
-                Text('⚠️ $w', style: AppTheme.f(13, weight: FontWeight.w500, color: gc.text, height: 1.7)),
+                _point(PhosphorIconsBold.warning, gc.warn, '$w', gc),
               if ('${r['body_fa'] ?? ''}'.isNotEmpty) ...[const SizedBox(height: 6), _p(gc, '${r['body_fa']}')],
               if (((r['next_focus_fa'] as List?) ?? const []).isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Text('هفته‌ی بعد:', style: AppTheme.f(13, weight: FontWeight.w800, color: gc.text)),
+                Text('هفته‌ی بعد:', style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text)),
                 for (final f in r['next_focus_fa'] as List)
-                  Text('• $f', style: AppTheme.f(13, weight: FontWeight.w500, color: gc.text, height: 1.7)),
+                  Text('• $f', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.text, height: 1.7)),
               ],
             ]),
           ),
@@ -260,7 +269,7 @@ class _BodyPageState extends State<_BodyPage> {
     final history = ((coach.reports['body'] as List?) ?? const []).whereType<Map<String, dynamic>>().toList();
     final r = _result ?? history.lastOrNull;
     final count = _photos.length + _extra.length;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       CoachLinks([
         ('عکس‌ها', fit.goTimeline),
         ('اندازه‌ها', fit.goMeasures),
@@ -289,7 +298,7 @@ class _BodyPageState extends State<_BodyPage> {
       ]),
       if (_picking) Padding(padding: const EdgeInsets.only(top: 8), child: _p(gc, 'در حال آماده‌سازی عکس با کیفیت اصلی…')),
       const SizedBox(height: 10),
-      TextField(controller: _note, minLines: 2, maxLines: 4, decoration: _input('توضیح (اختیاری)', hint: 'مثلاً: حس می‌کنم سرشانه‌ی چپم کوچیک‌تره، شکمم پایین نمیره')),
+      TextField(controller: _note, minLines: 2, maxLines: 4, decoration: _input(gc, 'توضیح (اختیاری)', hint: 'مثلاً: حس می‌کنم سرشانه‌ی چپم کوچیک‌تره، شکمم پایین نمیره')),
       const SizedBox(height: 12),
       CoachButton(
         label: count == 0 ? 'تحلیل بدن' : 'تحلیل بدن (${faNum(count)} عکس)',
@@ -317,7 +326,7 @@ class _BodyPageState extends State<_BodyPage> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(children: [
-                  Text('${h['at']}'.substring(0, 10), style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                  Text('${h['at']}'.substring(0, 10), style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: ClipRRect(
@@ -325,14 +334,16 @@ class _BodyPageState extends State<_BodyPage> {
                       child: LinearProgressIndicator(
                         value: (((h['progress_pct'] as num?) ?? 0) / 100).clamp(0, 1).toDouble(),
                         minHeight: 8,
-                        color: gc.ember,
+                        color: gc.accent,
                         backgroundColor: gc.bgRaised2,
                       ),
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text('${faNum((h['progress_pct'] as num?) ?? 0)}٪ · چربی ${faNum((h['body_fat_pct'] as num?) ?? 0)}٪',
-                      style: AppTheme.f(12, weight: FontWeight.w700, color: gc.text)),
+                  Flexible(
+                    flex: 2,
+                    child: Text('${faNum((h['progress_pct'] as num?) ?? 0)}٪ · چربی ${faNum((h['body_fat_pct'] as num?) ?? 0)}٪',
+                      style: AppTheme.f(13, weight: FontWeight.w500, color: gc.text))),
                 ]),
               ),
           ]),
@@ -356,7 +367,7 @@ class _BodyPageState extends State<_BodyPage> {
             for (final c in (r['changes_fa'] as List?) ?? const []) _p(gc, '• $c'),
             if ('${r['summary_fa'] ?? ''}'.isNotEmpty) ...[const SizedBox(height: 6), _p(gc, '${r['summary_fa']}')],
             if ('${r['photo_limits_fa'] ?? ''}'.isNotEmpty)
-              Text('${r['photo_limits_fa']}', style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary, height: 1.6)),
+              Text('${r['photo_limits_fa']}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textTertiary, height: 1.6)),
           ]),
         ),
         const CoachSection('عضلات و تقارن'),
@@ -388,7 +399,7 @@ class _BodyPageState extends State<_BodyPage> {
                 child: SoftCard(
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${f['area_fa']}: ${f['issue_fa']}', style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
+                    Text('${f['area_fa']}: ${f['issue_fa']}', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
                     _p(gc, '${switch (f['confidence']) { 'high' => 'اطمینان زیاد', 'medium' => 'اطمینان متوسط', _ => 'اطمینان کم' }} · ${f['evidence_fa'] ?? ''}'),
                   ]),
                 ),
@@ -407,8 +418,8 @@ class _BodyPageState extends State<_BodyPage> {
 
   Widget _stat(GymColors gc, String label, String value) => Expanded(
         child: Column(children: [
-          Text(value, style: AppTheme.f(22, weight: FontWeight.w800, color: gc.ember)),
-          Text(label, style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textSecondary)),
+          Text(value, style: AppTheme.f(25, weight: FontWeight.w500, color: gc.text, height: 1.4)),
+          Text(label, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
         ]),
       );
 }
@@ -479,18 +490,18 @@ class _HealthPageState extends State<_HealthPage> {
     final gc = context.gc;
     if (!_ready) return CoachWaiting(busy: coach.busy.contains('health'), onRetry: _load);
     final tests = [for (final t in (coach.health['blood'] as List?) ?? const []) if (t is Map) t].reversed.toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       CoachLinks([
         ('پرونده برای پزشک', () => openCoachPage('exports')),
         ('فشار خون', () => openPressureScreen(context)),
         ('مکمل‌ها', fit.goFood),
         if (fit.healthShown.isNotEmpty) ('داده‌های گوشی و ساعت', () => fit.pushRoute('health')),
       ]),
-      TextField(controller: _history, minLines: 2, maxLines: 6, decoration: _input('سابقه‌ی آسیب و بیماری', hint: 'مثلاً: جراحی مینیسک زانوی چپ ۱۴۰۱، فتق دیسک L5')),
+      TextField(controller: _history, minLines: 2, maxLines: 6, decoration: _input(gc, 'سابقه‌ی آسیب و بیماری', hint: 'مثلاً: جراحی مینیسک زانوی چپ ۱۴۰۱، فتق دیسک L5')),
       const SizedBox(height: 10),
-      TextField(controller: _meds, minLines: 1, maxLines: 4, decoration: _input('داروها')),
+      TextField(controller: _meds, minLines: 1, maxLines: 4, decoration: _input(gc, 'داروها')),
       const SizedBox(height: 10),
-      TextField(controller: _allergies, minLines: 1, maxLines: 3, decoration: _input('حساسیت‌ها')),
+      TextField(controller: _allergies, minLines: 1, maxLines: 3, decoration: _input(gc, 'حساسیت‌ها')),
       const SizedBox(height: 12),
       CoachButton(
         label: 'ذخیره',
@@ -498,7 +509,7 @@ class _HealthPageState extends State<_HealthPage> {
         onTap: () => coach.saveHealth({'history': _history.text, 'medication': _meds.text, 'allergies': _allergies.text}),
       ),
       const CoachSection('آزمایش خون'),
-      TextField(controller: _blood, minLines: 3, maxLines: 8, decoration: _input('مقادیر را بنویسید', hint: 'مثلاً: ویتامین D 18، فریتین 25، کلسترول 210، قند ناشتا 92')),
+      TextField(controller: _blood, minLines: 3, maxLines: 8, decoration: _input(gc, 'مقادیر را بنویسید', hint: 'مثلاً: ویتامین D 18، فریتین 25، کلسترول 210، قند ناشتا 92')),
       const SizedBox(height: 8),
       Row(children: [
         Pill(
@@ -537,16 +548,22 @@ class _HealthPageState extends State<_HealthPage> {
           child: SoftCard(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('آزمایش ${t['date'] ?? ''}', style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
+              Text('آزمایش ${t['date'] ?? ''}', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
               if ('${t['red_flag'] ?? ''}'.isNotEmpty) CoachBanner(text: '${t['red_flag']}', danger: true),
               for (final v in (t['values'] as List?) ?? const [])
                 if (v is Map)
                   Row(children: [
-                    Expanded(child: Ltr(child: Text('${v['name']}', style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.text)))),
+                    Expanded(
+                      child: Text('${v['name']}',
+                          textDirection: TextDirection.ltr,
+                          textAlign: TextAlign.right,
+                          style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.text)),
+                    ),
+                    const SizedBox(width: 12),
                     Ltr(
                       child: Text('${v['value']} ${v['unit'] ?? ''}',
-                          style: AppTheme.f(12.5,
-                              weight: FontWeight.w800,
+                          style: AppTheme.f(14.5,
+                              weight: FontWeight.w500,
                               color: v['flag'] == 'high' || v['flag'] == 'low' ? gc.danger : gc.text)),
                     ),
                   ]),
@@ -612,7 +629,7 @@ class _GymsPageState extends State<_GymsPage> {
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           backgroundColor: gc.bgRaised,
-          title: Text(title, style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+          title: Text(title, style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text)),
           content: TextField(controller: c, autofocus: true),
           actions: [
             TextButton(onPressed: () => Navigator.of(d).pop(), child: const Text('لغو')),
@@ -626,7 +643,7 @@ class _GymsPageState extends State<_GymsPage> {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       _p(gc,
           'باشگاه کامل فرض می‌شود؛ فقط چیزهایی که ندارد یا خراب است را اضافه کنید. «خانه» و «سفر» فقط وزن بدن و وسایلی را دارند که لیست می‌کنید. در چک‌این هر روز جایی را که تمرین می‌کنید انتخاب کنید.'),
       for (final g in _gyms)
@@ -636,7 +653,7 @@ class _GymsPageState extends State<_GymsPage> {
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('${g['name']}', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text))),
+                Expanded(child: Text('${g['name']}', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text))),
                 IconButton(
                   icon: Icon(PhosphorIconsRegular.trash, size: 18, color: gc.danger),
                   onPressed: () => setState(() => _gyms.remove(g)),
@@ -654,7 +671,7 @@ class _GymsPageState extends State<_GymsPage> {
               ]),
               const SizedBox(height: 8),
               Text(g['kind'] == 'gym' ? 'ندارد / خراب:' : 'وسایل موجود (به‌جز وزن بدن):',
-                  style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
+                  style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final m in (g['kind'] == 'gym' ? g['missing'] : g['extra']) as List<String>)
                   Pill(
@@ -676,13 +693,13 @@ class _GymsPageState extends State<_GymsPage> {
                 ),
               ]),
               const SizedBox(height: 8),
-              Text('یادداشت: ${g['notes'] ?? ''}', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+              Text('یادداشت: ${g['notes'] ?? ''}', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
               GestureDetector(
                 onTap: () async {
                   final v = await _ask('یادداشت باشگاه', initial: '${g['notes'] ?? ''}');
                   if (v != null) setState(() => g['notes'] = v);
                 },
-                child: Text('ویرایش یادداشت', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.ember)),
+                child: Text('ویرایش یادداشت', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.accent)),
               ),
             ]),
           ),
@@ -745,7 +762,7 @@ class _MemoryPageState extends State<_MemoryPage> {
     final gc = context.gc;
     final facts = [for (final f in (coach.memory['facts'] as List?) ?? const []) if (f is Map) f];
     final weeks = [for (final w in (coach.memory['weeks'] as List?) ?? const []) if (w is Map) w];
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       _p(gc, 'این‌ها چیزهایی است که مربی همیشه به خاطر دارد. سنجاق = هیچ‌وقت خودکار پاک نشود.'),
       Align(
         alignment: AlignmentDirectional.centerStart,
@@ -772,11 +789,11 @@ class _MemoryPageState extends State<_MemoryPage> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: SoftCard(
-                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
                 child: Row(children: [
-                  Expanded(child: Text('${f['text']}', style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text, height: 1.6))),
+                  Expanded(child: Text('${f['text']}', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text, height: 1.6))),
                   IconButton(
-                    icon: Icon(f['pin'] == true ? PhosphorIconsFill.pushPin : PhosphorIconsRegular.pushPin, size: 18, color: gc.ember),
+                    icon: Icon(f['pin'] == true ? PhosphorIconsFill.pushPin : PhosphorIconsRegular.pushPin, size: 18, color: gc.accent),
                     onPressed: () => coach.editMemory({
                       f['pin'] == true ? 'unpin' : 'pin': [f['id']],
                     }),
@@ -870,7 +887,7 @@ class _SettingsPageState extends State<_SettingsPage> {
         ? '${faNum(((usage['toman'] as num?) ?? 0).round())} تومان'
         : '\$${((usage['usd'] as num?) ?? 0).toStringAsFixed(3)}';
     final cap = (usage[_toman ? 'budgetToman' : 'budgetUsd'] as num?) ?? 0;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       CoachLinks([
         if (coach.admin) ('مدیریت افراد', () => openCoachPage('admin')),
         ('لحن مربی و پرسشنامه', () => openCoachPage('profile')),
@@ -885,7 +902,7 @@ class _SettingsPageState extends State<_SettingsPage> {
         contentPadding: EdgeInsets.zero,
         value: _share,
         onChanged: (v) => setState(() => _share = v),
-        title: Text('هماهنگی با هم‌تمرینی و جدول دوستان', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
+        title: Text('هماهنگی با هم‌تمرینی و جدول دوستان', style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
         subtitle: _p(gc, 'فقط وقتی هر دو نفر روشن کنند. مربی روزهای تمرین را هماهنگ می‌کند و در جدول پایبندی، تعداد جلسه و رکوردها دیده می‌شود.'),
       ),
       if (_msg != null) CoachBanner(text: _msg!, danger: true, onClose: () => setState(() => _msg = null)),
@@ -943,7 +960,7 @@ class _SettingsPageState extends State<_SettingsPage> {
         TextField(
           controller: _key,
           obscureText: true,
-          decoration: _input(info['hasKey'] == true ? 'کلید API (ذخیره شده؛ برای تغییر وارد کنید)' : 'کلید API'),
+          decoration: _input(gc, info['hasKey'] == true ? 'کلید API (ذخیره شده؛ برای تغییر وارد کنید)' : 'کلید API'),
         ),
         const SizedBox(height: 4),
         _p(gc, 'کلید فقط روی سرور خودتان ذخیره می‌شود و دوباره نمایش داده نمی‌شود.'),
@@ -955,7 +972,7 @@ class _SettingsPageState extends State<_SettingsPage> {
           child: DropdownButtonFormField<String>(
             initialValue: options.contains(_models[task.key]) ? _models[task.key] : (options.isEmpty ? null : options.first),
             isExpanded: true,
-            decoration: _input(task.value),
+            decoration: _input(gc, task.value),
             items: [for (final m in options) DropdownMenuItem(value: m, child: Ltr(child: Text(_label(m))))],
             onChanged: (v) => setState(() => _models[task.key] = v ?? ''),
           ),
@@ -963,21 +980,21 @@ class _SettingsPageState extends State<_SettingsPage> {
       SwitchListTile(
         value: _review,
         onChanged: (v) => setState(() => _review = v),
-        title: Text('بازبینی برنامه‌ها با مدل دوم', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
+        title: Text('بازبینی برنامه‌ها با مدل دوم', style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
         subtitle: _p(gc, 'برنامه‌ی هفته و منوی غذایی قبل از ذخیره، با مدل «بازبینی» بررسی می‌شود. اگر ایرادی پیدا کند، مدل اصلی آن را اصلاح می‌کند. دقیق‌تر است ولی هزینه حدوداً دو برابر می‌شود.'),
       ),
       const CoachSection('هزینه'),
       TextField(
         controller: _budget,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: _input(_toman ? 'سقف هزینه‌ی ماهانه (تومان، خالی = بدون سقف)' : 'سقف هزینه‌ی ماهانه (دلار، خالی = بدون سقف)'),
+        decoration: _input(gc, _toman ? 'سقف هزینه‌ی ماهانه (تومان، خالی = بدون سقف)' : 'سقف هزینه‌ی ماهانه (دلار، خالی = بدون سقف)'),
       ),
       if (_toman) ...[
         const SizedBox(height: 10),
         TextField(
           controller: _rate,
           keyboardType: TextInputType.number,
-          decoration: _input('نرخ پلن جارویس (تومان برای هر ۱ میلیون توکن)'),
+          decoration: _input(gc, 'نرخ پلن جارویس (تومان برای هر ۱ میلیون توکن)'),
         ),
       ],
       ];
@@ -1104,7 +1121,7 @@ class _NotifyPageState extends State<_NotifyPage> {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final devices = (_status['devices'] as num?) ?? 0;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       if (_msg != null) CoachBanner(text: _msg!, onClose: () => setState(() => _msg = null)),
       const SizedBox(height: 8),
       _p(gc, 'دستگاه‌های فعال: ${faNum(devices)}. روی هر گوشی یا کامپیوتری که می‌خواهید نوتیف بگیرد یک بار «فعال‌سازی» را بزنید.'),
@@ -1120,18 +1137,21 @@ class _NotifyPageState extends State<_NotifyPage> {
         }),
       ),
       if (_r.isNotEmpty) ...[
-        SwitchListTile(
+        const SizedBox(height: 12),
+        LookGroup([SwitchListTile(
+          contentPadding: EdgeInsets.zero,
           value: _r['on'] == true,
           onChanged: (v) => setState(() => _r['on'] = v),
-          title: Text('یادآورها روشن باشند', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
-        ),
+          title: Text('یادآورها روشن باشند', style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
+        )]),
         const CoachSection('زمان‌ها'),
+        LookGroup([
         for (final t in _times)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(t.$2, style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text)),
+            title: Text(t.$2, style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              Ltr(child: Text('${_r[t.$1] ?? ''}'.isEmpty ? 'خاموش' : '${_r[t.$1]}', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.ember))),
+              Ltr(child: Text('${_r[t.$1] ?? ''}'.isEmpty ? 'خاموش' : '${_r[t.$1]}', style: AppTheme.f(15, weight: FontWeight.w400, color: gc.accent))),
               IconButton(
                 icon: Icon(PhosphorIconsRegular.x, size: 16, color: gc.textTertiary),
                 onPressed: () => setState(() => _r[t.$1] = ''),
@@ -1146,10 +1166,10 @@ class _NotifyPageState extends State<_NotifyPage> {
           contentPadding: EdgeInsets.zero,
           value: _r['meals'] == true,
           onChanged: (v) => setState(() => _r['meals'] = v),
-          title: Text('وعده‌های غذایی (طبق ساعت‌های منو)', style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text)),
+          title: Text('وعده‌های غذایی (طبق ساعت‌های منو)', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
         ),
         Row(children: [
-          Expanded(child: Text('یادآور آزمایش خون', style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text))),
+          Expanded(child: Text('یادآور آزمایش خون', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text))),
           DropdownButton<int>(
             value: ((_r['bloodMonths'] as num?) ?? 3).toInt().clamp(0, 12),
             items: [for (final m in const [0, 2, 3, 4, 6, 12]) DropdownMenuItem(value: m, child: Text(m == 0 ? 'خاموش' : 'هر ${faNum(m)} ماه'))],
@@ -1157,19 +1177,20 @@ class _NotifyPageState extends State<_NotifyPage> {
           ),
         ]),
         Row(children: [
-          Expanded(child: Text('آب: هر چند ساعت', style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text))),
+          Expanded(child: Text('آب: هر چند ساعت', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text))),
           DropdownButton<int>(
             value: ((_r['waterEvery'] as num?) ?? 0).toInt().clamp(0, 4),
             items: [for (final h in const [0, 1, 2, 3, 4]) DropdownMenuItem(value: h, child: Text(h == 0 ? 'خاموش' : '${faNum(h)} ساعت'))],
             onChanged: (v) => setState(() => _r['waterEvery'] = v ?? 0),
           ),
         ]),
+        ]),
         const SizedBox(height: 8),
         if (_oldSupplements.isNotEmpty)
           SoftCard(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('مکمل‌هایی که قبلاً اینجا نوشته‌ای', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
+              Text('مکمل‌هایی که قبلاً اینجا نوشته‌ای', style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
               const SizedBox(height: 4),
               _p(gc, _oldSupplements),
               Wrap(children: [
@@ -1252,7 +1273,7 @@ class _BoardPageState extends State<_BoardPage> {
       ('جلسه در ۷ روز', (m) => v(m['sessions7'])),
       ('رکورد جدید (۳۰ روز)', (m) => v(m['prs30'])),
     ];
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       CoachLinks([('چالش‌ها', () => openCoachPage('challenges'))]),
       _p(gc, 'رقابت دوستانه و اختیاری، فقط درباره‌ی تمرین: پایبندی، تعداد جلسه و رکورد. وزن و چربی بدن اینجا نیست.'),
       const SizedBox(height: 12),
@@ -1272,18 +1293,18 @@ class _BoardPageState extends State<_BoardPage> {
             TableRow(children: [
               const SizedBox(),
               for (final r in rows)
-                Text('${r['name']}', textAlign: TextAlign.center, style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.ember)),
+                Text('${r['name']}', textAlign: TextAlign.center, style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary)),
             ]),
             for (final m in metrics)
               TableRow(children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(m.$1, style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textSecondary)),
+                  child: Text(m.$1, style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
                 ),
                 for (final r in rows)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(m.$2(r), textAlign: TextAlign.center, style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
+                    child: Text(m.$2(r), textAlign: TextAlign.center, style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
                   ),
               ]),
           ],
@@ -1325,12 +1346,12 @@ class _BloodTrends extends StatelessWidget {
             child: Row(children: [
               Expanded(
                 flex: 3,
-                child: Ltr(child: Text(e.key, style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.text))),
+                child: Ltr(child: Text(e.key, style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.text))),
               ),
               SizedBox(
                 width: 90,
                 height: 28,
-                child: CustomPaint(painter: _Spark([for (final p in e.value) p.$2], gc.ember)),
+                child: CustomPaint(painter: _Spark([for (final p in e.value) p.$2], gc.accent)),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1460,7 +1481,7 @@ class _ChallengesPageState extends State<_ChallengesPage> {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final list = [for (final c in (_data['list'] as List?) ?? const []) if (c is Map) c];
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       _p(gc, 'چالش دوستانه بین اعضا؛ هر کس با داده‌ی خودش سنجیده می‌شود. فقط رقابت، بدون خرید یا هزینه‌ی گروهی.'),
       const SizedBox(height: 10),
       CoachButtonPlain(label: _busy ? '…' : '+ چالش جدید', onTap: _busy ? null : _create),
@@ -1471,9 +1492,9 @@ class _ChallengesPageState extends State<_ChallengesPage> {
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('${c['title']}', style: AppTheme.f(15, weight: FontWeight.w800, color: gc.text))),
+                Expanded(child: Text('${c['title']}', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text))),
                 Text('روز ${faNum((c['elapsed'] as num?) ?? 0)} از ${faNum((c['days'] as num?) ?? 0)}',
-                    style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textSecondary)),
+                    style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
               ]),
               const SizedBox(height: 6),
               for (final (i, s) in ((c['standings'] as List?) ?? const []).whereType<Map>().indexed)
@@ -1483,17 +1504,17 @@ class _ChallengesPageState extends State<_ChallengesPage> {
                     SizedBox(width: 24, child: Text(i == 0 ? '🥇' : i == 1 ? '🥈' : i == 2 ? '🥉' : faNum(i + 1))),
                     Expanded(
                       child: Text('${s['label']}${s['me'] == true ? ' (شما)' : ''}',
-                          style: AppTheme.f(13.5, weight: s['me'] == true ? FontWeight.w800 : FontWeight.w600, color: gc.text)),
+                          style: AppTheme.f(13.5, weight: FontWeight.w400, color: s['me'] == true ? gc.accent : gc.text)),
                     ),
                     Text('${faNum((s['done'] as num?) ?? 0)} روز · رشته ${faNum((s['streak'] as num?) ?? 0)}',
-                        style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.ember)),
+                        style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
                   ]),
                 ),
               const SizedBox(height: 6),
               GestureDetector(
                 onTap: () => _load(() => CoachApi.instance.joinChallenge('${c['id']}', leave: c['joined'] == true)),
                 child: Text(c['joined'] == true ? 'خروج از چالش' : 'شرکت در چالش',
-                    style: AppTheme.f(13, weight: FontWeight.w700, color: c['joined'] == true ? gc.textTertiary : gc.ember)),
+                    style: AppTheme.f(13, weight: FontWeight.w700, color: c['joined'] == true ? gc.textTertiary : gc.accent)),
               ),
             ]),
           ),
@@ -1537,7 +1558,7 @@ class _TestsPageState extends State<_TestsPage> {
     final gc = context.gc;
     final kinds = [for (final k in (_data['kinds'] as List?) ?? const []) if (k is Map) k];
     final list = [for (final t in (_data['list'] as List?) ?? const []) if (t is Map) t].reversed.toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       _p(gc,
           'هر ۶ هفته (و در هفته‌ی تست بلوک) این‌ها را بسنجید؛ هر کدام را که انجام ندادید خالی بگذارید. ۱RM را می‌توانید از یک ست ۳ تا ۵ تکراری سنگین تخمین بزنید: وزن × (۱ + تکرار ÷ ۳۰). مربی نتیجه‌ها را می‌بیند و برنامه را با آن‌ها تنظیم می‌کند.'),
       if (_msg != null) CoachBanner(text: _msg!, onClose: () => setState(() => _msg = null)),
@@ -1548,7 +1569,7 @@ class _TestsPageState extends State<_TestsPage> {
           child: TextField(
             controller: _c['${k['key']}'] ??= TextEditingController(),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: _input('${k['name']} (${k['unit']})'),
+            decoration: _input(gc, '${k['name']} (${k['unit']})'),
           ),
         ),
       const SizedBox(height: 14),
@@ -1588,7 +1609,7 @@ class _TestsPageState extends State<_TestsPage> {
           child: SoftCard(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${t['date']}', style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
+              Text('${t['date']}', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
               for (final i in (t['items'] as List?) ?? const [])
                 if (i is Map) _p(gc, '${i['name']}: ${faNum((i['value'] as num?) ?? 0)} ${i['unit']}'),
             ]),
@@ -1614,7 +1635,7 @@ class _ExportsPageState extends State<_ExportsPage> {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       _p(gc, 'صفحه‌ها در یک زبانه‌ی جدید باز می‌شوند؛ با دکمه‌ی «ذخیره‌ی PDF / چاپ» یا Share ← Print آن را PDF کنید.'),
       if (_msg != null) CoachBanner(text: _msg!, danger: true, onClose: () => setState(() => _msg = null)),
       const SizedBox(height: 12),
@@ -1688,12 +1709,12 @@ class _AdminPageState extends State<_AdminPage> {
     Widget row(Map p, List<(String, String, Color)> actions) => Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: SoftCard(
-            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            padding: const EdgeInsets.fromLTRB(8, 10, 16, 10),
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('${p['label']}', style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
-                  Ltr(child: Text('/${p['name']}/', style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary))),
+                  Text('${p['label']}', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
+                  Ltr(child: Text('/${p['name']}/', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textTertiary))),
                 ]),
               ),
               for (final a in actions)
@@ -1701,7 +1722,7 @@ class _AdminPageState extends State<_AdminPage> {
             ]),
           ),
         );
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       _p(gc,
           'هر کسی می‌تواند از صفحه‌ی اول سایت «درخواست عضویت» بدهد؛ تا شما تایید نکنید وارد نمی‌شود. تعداد افراد محدودیتی ندارد. هر نفر داده، رمز و مربی جدا دارد.'),
       if (_msg != null) CoachBanner(text: _msg!, onClose: () => setState(() => _msg = null)),
@@ -1711,7 +1732,7 @@ class _AdminPageState extends State<_AdminPage> {
       CoachSection('فعال (${faNum(active.length)})'),
       for (final p in active) row(p, p['fixed'] == true ? const [] : [('disable', 'غیرفعال', gc.textTertiary)]),
       if (off.isNotEmpty) CoachSection('غیرفعال (${faNum(off.length)})'),
-      for (final p in off) row(p, [('enable', 'فعال کردن', gc.ember)]),
+      for (final p in off) row(p, [('enable', 'فعال کردن', gc.accent)]),
       const CoachSection('پشتیبان'),
       _p(gc, 'سرور هر روز یک نسخه‌ی رمزدار از همه‌ی داده‌ها نگه می‌دارد (۱۴ روز اخیر). برای دانلود آخرین نسخه بزنید.'),
       const SizedBox(height: 8),

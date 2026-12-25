@@ -79,6 +79,30 @@ class AppTheme {
       splashColor: Colors.transparent,
       highlightColor: Colors.transparent,
       dividerColor: gc.border,
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateColor.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? gc.onPrimary : gc.textSecondary),
+        trackColor: WidgetStateColor.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? gc.buttonMain : gc.bgRaised2),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: gc.accent,
+        inactiveTrackColor: gc.progressTrack,
+        thumbColor: gc.accent,
+        activeTickMarkColor: Colors.transparent,
+        inactiveTickMarkColor: Colors.transparent,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: gc.buttonSecond,
+        selectedColor: gc.buttonMain,
+        showCheckmark: false,
+        side: BorderSide.none,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        labelStyle: f(14.5, weight: FontWeight.w400, color: gc.pillText),
+        secondaryLabelStyle: f(14.5, weight: FontWeight.w400, color: gc.onPrimary),
+      ),
       timePickerTheme: TimePickerThemeData(
         backgroundColor: gc.bgRaised,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),

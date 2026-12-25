@@ -9,6 +9,7 @@ import '../models/exercise.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/exercise_media.dart';
@@ -210,7 +211,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(children: [
-          RoundBtn(icon: Ic.chevronLeft, onTap: fit.closeRoutineEdit),
+          BackBtn(onTap: fit.closeRoutineEdit),
           const SizedBox(width: 12),
           Expanded(
             child: TextField(
@@ -436,13 +437,13 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: on ? gc.ember : gc.bgRaised2,
+          color: on ? gc.buttonMain : gc.bgRaised2,
           shape: BoxShape.circle,
         ),
         alignment: Alignment.center,
         child: AnimatedDefaultTextStyle(
           duration: const Duration(milliseconds: 220),
-          style: AppTheme.f(14, weight: FontWeight.w700, color: on ? gc.onEmber : gc.textSecondary),
+          style: AppTheme.f(14, weight: FontWeight.w700, color: on ? gc.onPrimary : gc.textSecondary),
           child: Text(t.weekdayInitial(weekday)),
         ),
       ),
@@ -454,7 +455,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
           width: 4,
           margin: EdgeInsets.only(top: top ? 10 : 0, bottom: bottom ? 10 : 0),
           decoration: BoxDecoration(
-            color: gc.brass,
+            color: gc.superset,
             borderRadius: BorderRadius.vertical(
               top: Radius.circular(top ? 4 : 0),
               bottom: Radius.circular(bottom ? 4 : 0),
@@ -574,7 +575,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                 decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(16)),
                 child: Row(children: [
-                  Icon(PhosphorIconsFill.listChecks, size: 20, color: gc.ember),
+                  Icon(PhosphorIconsFill.listChecks, size: 20, color: gc.accent),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(fit.routineTitle(routine),
@@ -698,14 +699,14 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                     ),
                     const SizedBox(width: 5),
                     Icon(PhosphorIconsRegular.slidersHorizontal,
-                        size: 13, color: plan.isEmpty ? gc.textTertiary : gc.ember),
+                        size: 13, color: plan.isEmpty ? gc.textTertiary : gc.accent),
                   ]),
                 ),
               ),
               if (inChain) ...[
                 const SizedBox(height: 2),
                 Text((inJump ? t.jumpSet : t.superset).toUpperCase(),
-                    style: AppTheme.f(9.5, weight: FontWeight.w700, color: gc.brass, letterSpacing: 1)),
+                    style: AppTheme.f(9.5, weight: FontWeight.w700, color: gc.superset, letterSpacing: 1)),
               ],
               if (repeat.of > 1) ...[
                 const SizedBox(height: 2),
@@ -757,12 +758,12 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                 if (chained) {
                   fit.toggleJump(_id, slot);
                   showNotchToast(context, t.jumpSet,
-                      subtitle: t.jumpSetHint, icon: PhosphorIconsFill.arrowsClockwise, accent: gc.brass);
+                      subtitle: t.jumpSetHint, icon: PhosphorIconsFill.arrowsClockwise, accent: gc.superset);
                   return;
                 }
                 fit.toggleChain(_id, slot);
                 showNotchToast(context, t.superset,
-                    subtitle: t.supersetHint, icon: PhosphorIconsFill.link, accent: gc.brass);
+                    subtitle: t.supersetHint, icon: PhosphorIconsFill.link, accent: gc.superset);
               },
               child: SizedBox(
                 width: 38,
@@ -782,7 +783,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                               : PhosphorIconsRegular.link,
                       key: ValueKey(jumps ? 2 : chained ? 1 : 0),
                       size: 17,
-                      color: jumps ? gc.brass : chained ? gc.ember : gc.textTertiary,
+                      color: jumps || chained ? gc.superset : gc.textTertiary,
                     ),
                   ),
                 ),
@@ -826,7 +827,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: gc.bgRaised,
-          border: Border.all(color: inRoutine ? gc.ember.withValues(alpha: 0.75) : Colors.transparent),
+          border: Border.all(color: inRoutine ? gc.accent.withValues(alpha: 0.75) : Colors.transparent),
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(children: [
@@ -851,9 +852,9 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: inRoutine ? gc.ember : Colors.transparent,
+              color: inRoutine ? gc.buttonMain : Colors.transparent,
               shape: BoxShape.circle,
-              border: Border.all(color: inRoutine ? gc.ember : gc.border, width: 2),
+              border: Border.all(color: inRoutine ? gc.accent : gc.border, width: 2),
             ),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 260),
@@ -866,10 +867,10 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                 child: times > 1
                     ? Center(
                         child: Text('$times',
-                            style: AppTheme.f(13, weight: FontWeight.w900, color: gc.onEmber, height: 1)),
+                            style: AppTheme.f(13, weight: FontWeight.w900, color: gc.onPrimary, height: 1)),
                       )
                     : inRoutine
-                        ? SvgPathIcon(Ic.checkBold, size: 14, color: gc.onEmber)
+                        ? SvgPathIcon(Ic.checkBold, size: 14, color: gc.onPrimary)
                         : Icon(PhosphorIconsRegular.plus, size: 15, color: gc.textSecondary),
               ),
             ),
@@ -1801,11 +1802,11 @@ class _ShareArt extends StatelessWidget {
             width: 80,
             height: 80,
             decoration: BoxDecoration(
-              color: gc.emberSoft,
+              color: gc.pillFill,
               borderRadius: BorderRadius.circular(26),
               border: Border.all(color: gc.bgRaised, width: 3),
             ),
-            child: Icon(PhosphorIconsFill.paperPlaneTilt, size: 34, color: gc.ember),
+            child: Icon(PhosphorIconsFill.paperPlaneTilt, size: 34, color: gc.accent),
           ),
         ],
       ),

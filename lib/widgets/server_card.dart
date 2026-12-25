@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/l10n.dart';
 import '../services/server/server_link.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'liquid_notch.dart';
 import 'ui_kit.dart';
@@ -105,7 +106,7 @@ class _ServerCardState extends State<ServerCard> {
       listenable: link,
       builder: (context, _) => Container(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(24)),
+        decoration: gc.card(24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Container(

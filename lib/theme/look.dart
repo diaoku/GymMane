@@ -60,6 +60,13 @@ extension GymLook on GymColors {
   /// Lit from the top: one line in the dark, a full hairline on light.
   BoxBorder get cardBorder => isDark ? Border(top: BorderSide(color: cardEdge)) : Border.all(color: cardEdge);
 
+  /// What an old page draws by hand, looking like a SoftCard. Without its shadow: many of them stand close.
+  BoxDecoration card(double radius) => BoxDecoration(
+        gradient: cardGradient,
+        borderRadius: BorderRadius.circular(radius > 20 ? 20 : radius),
+        border: cardBorder,
+      );
+
   // Page background.
   Color get glow => isAmoled ? const Color(0xFF082B5C) : (isDark ? const Color(0xFF0A3168) : const Color(0xFFD3E4FF));
   Color get glowMid => isAmoled ? const Color(0xFF04101F) : (isDark ? const Color(0xFF07182F) : const Color(0xFFE6EFFD));

@@ -14,6 +14,7 @@ import '../models/exercise.dart';
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/snow.dart';
 import '../widgets/liquid_notch.dart';
@@ -134,7 +135,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                           label: t.backToTop,
                           onTap: () => _scroll.animateTo(0,
                               duration: const Duration(milliseconds: 520), curve: Curves.easeOutCubic),
-                          child: Icon(PhosphorIconsBold.arrowUp, size: 18, color: gc.onEmber),
+                          child: Icon(PhosphorIconsBold.arrowUp, size: 18, color: gc.onPrimary),
                         ),
                       ),
                     ),
@@ -208,13 +209,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                 Positioned(
                   left: rtl ? w - 20 - _btn : 20,
                   top: pad + 12,
-                  child: RoundAction(
-                    size: _btn,
-                    label: MaterialLocalizations.of(context).backButtonTooltip,
-                    onTap: fit.handleBack,
-                    child: Icon(rtl ? PhosphorIconsRegular.caretRight : PhosphorIconsRegular.caretLeft,
-                        size: 17, color: gc.text, textDirection: TextDirection.ltr),
-                  ),
+                  child: BackBtn(size: _btn, onTap: fit.handleBack),
                 ),
               Positioned(
                 left: rtl ? 20 : 20 + way,
@@ -274,9 +269,9 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                               width: 17,
                               height: 17,
                               alignment: Alignment.center,
-                              decoration: BoxDecoration(color: gc.ember, shape: BoxShape.circle),
+                              decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
                               child: Text('$active',
-                                  style: AppTheme.f(10, weight: FontWeight.w800, color: gc.onEmber)),
+                                  style: AppTheme.f(10, weight: FontWeight.w800, color: gc.onPrimary)),
                             ),
                           ),
                       ]),
@@ -598,11 +593,11 @@ class _ActiveFilter extends StatelessWidget {
       scale: 0.94,
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
-        decoration: BoxDecoration(color: gc.ember, borderRadius: BorderRadius.circular(100)),
+        decoration: BoxDecoration(color: gc.buttonMain, borderRadius: BorderRadius.circular(100)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Text(titleCase(label), style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.onEmber)),
+          Text(titleCase(label), style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.onPrimary)),
           const SizedBox(width: 6),
-          Icon(PhosphorIconsBold.x, size: 11, color: gc.onEmber.withValues(alpha: 0.8)),
+          Icon(PhosphorIconsBold.x, size: 11, color: gc.onPrimary.withValues(alpha: 0.8)),
         ]),
       ),
     );
@@ -1469,11 +1464,11 @@ class _ZoneHeader extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: selected ? gc.ember : gc.bgRaised2,
+                color: selected ? gc.buttonMain : gc.bgRaised2,
                 borderRadius: BorderRadius.circular(100),
               ),
               child: Text('${t.allExercisesShort} · ${fit.zoneCount(zone)}',
-                  style: AppTheme.f(11.5, weight: FontWeight.w700, color: selected ? gc.onEmber : gc.textSecondary)),
+                  style: AppTheme.f(11.5, weight: FontWeight.w700, color: selected ? gc.onPrimary : gc.textSecondary)),
             ),
         ]),
       ),

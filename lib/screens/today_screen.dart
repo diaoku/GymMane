@@ -18,6 +18,7 @@ import '../theme/app_theme.dart';
 import '../widgets/day_off_sheet.dart';
 import '../widgets/glass.dart';
 import '../widgets/liquid_notch.dart';
+import '../widgets/look.dart';
 import '../widgets/ui_kit.dart';
 import 'coach/coach_habits.dart' show CigaretteRow;
 import 'coach/coach_page.dart';
@@ -56,7 +57,6 @@ class _TodayScreenState extends State<TodayScreen> {
           child: ListenableBuilder(
             listenable: Listenable.merge([fit, coach, ServerLink.instance]),
             builder: (context, _) {
-              final gc = context.gc;
               final next = _nextThings(context);
               final notice = _notice(context);
               return ListView(
@@ -66,22 +66,16 @@ class _TodayScreenState extends State<TodayScreen> {
                   PageTitle('امروز', subtitle: t.longDate(todayDate())),
                   const SyncSign(),
                   if (notice != null) ...[const SizedBox(height: 12), notice],
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                   _hero(context),
                   if (next.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 24, bottom: 10, right: 2),
-                      child: Text('بعدی‌ها',
-                          style: AppTheme.f(15, weight: FontWeight.w400, color: gc.textSecondary)),
-                    ),
-                    _Group(next),
+                    const LookSection('بعدی‌ها'),
+                    LookGroup(next),
                   ],
                   if (currentStep == NowStep.session) ...[
                     const SizedBox(height: 12),
-                    PrimaryButton(
+                    PrimaryButton.secondary(
                       label: 'امروز نمی‌تونم یا سختمه',
-                      bg: gc.bgRaised2,
-                      fg: gc.accent,
                       onTap: () => showHardDaySheet(context),
                     ),
                   ],
@@ -107,6 +101,7 @@ class _TodayScreenState extends State<TodayScreen> {
             title: r == null ? 'تمرین' : sessionTitle(r),
             stats: openStats,
             button: 'ادامه‌ی تمرین',
+            icon: PhosphorIconsFill.play,
             onButton: fit.stepBackIntoSession,
           ),
         );
@@ -148,6 +143,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   ? 'تمرین دیگر امروز: ${left.skip(1).map(_named).join('، ')}'
                   : null,
           button: 'شروع تمرین',
+          icon: PhosphorIconsFill.play,
           onButton: () => fit.startRoutine(r),
           onTap: fit.goTraining,
         );
@@ -263,7 +259,7 @@ class _TodayScreenState extends State<TodayScreen> {
     if (meal != null) {
       final kcal = meal.items.fold<double>(0, (n, e) => n + e.total.kcal).round();
       rows.add(_NextRow(
-        icon: PhosphorIconsRegular.forkKnife,
+        subject: LookSubject.food,
         title: meal.title,
         detail: [meal.items.map((e) => e.name).take(3).join('، '), if (kcal > 0) '${faNum(kcal)} کالری'].join('، '),
         action: meal.exact ? 'خوردم' : 'انتخاب',
@@ -274,7 +270,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final drunk = fit.waterOn(today);
     if (fit.trackerOn(Tracker.water) && drunk < goal.waterMl) {
       rows.add(_NextRow(
-        icon: PhosphorIconsRegular.drop,
+        subject: LookSubject.water,
         title: 'آب',
         detail: '${faNum(drunk ~/ glass)} از ${faNum((goal.waterMl / glass).ceil())} لیوان',
         action: '+ لیوان',
@@ -290,7 +286,8 @@ class _TodayScreenState extends State<TodayScreen> {
         !fit.isDayDone(fit.todayIndex) &&
         Store.instance.note(_skipped) != '$today') {
       rows.add(_NextRow(
-        icon: PhosphorIconsRegular.clipboardText,
+        subject: LookSubject.neutral,
+        icon: PhosphorIconsBold.clipboardText,
         title: 'چک‌این کوتاه',
         detail: 'خواب، انرژی و درد',
         action: 'شروع',
@@ -301,7 +298,7 @@ class _TodayScreenState extends State<TodayScreen> {
     if (supp != null) {
       final dose = fit.suppDoseLabel(supp);
       rows.add(_NextRow(
-        icon: PhosphorIconsRegular.pill,
+        subject: LookSubject.supplement,
         title: supp.name,
         detail: dose.isEmpty ? 'مکمل' : dose,
         action: 'خوردم',
@@ -315,7 +312,7 @@ class _TodayScreenState extends State<TodayScreen> {
     }
     if ((coach.habits['quit'] as Map?)?['active'] == true) {
       // Not const: it reads the coach's count when it is built.
-      rows.add(Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: CigaretteRow()));
+      rows.add(CigaretteRow());
     }
     return rows.take(3).toList();
   }
@@ -442,9 +439,9 @@ Future<void> showMoveSheet(BuildContext context, Routine r, DateTime from) => sh
       ),
     );
 
-// ---------- private widgets, until the shared look is merged ----------
+// ---------- private widgets ----------
 
-/// Look: HeroCard with StatRow and HeroButton.
+/// [HeroCard] for one step of the day.
 class _Hero extends StatelessWidget {
   const _Hero({
     required this.title,
@@ -452,6 +449,7 @@ class _Hero extends StatelessWidget {
     this.below,
     this.stats = const [],
     this.button,
+    this.icon,
     this.onButton,
     this.onTap,
     this.working = false,
@@ -462,180 +460,57 @@ class _Hero extends StatelessWidget {
   final String? below;
   final List<Amount> stats;
   final String? button;
+  final IconData? icon;
   final VoidCallback? onButton;
   final VoidCallback? onTap;
   final bool working;
 
   @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    final small = AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      decoration: BoxDecoration(
-        color: Color.alphaBlend(gc.accentSoft, gc.bgRaised),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Pressable(
-          onTap: onTap,
-          scale: 0.99,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (above != null) Text(above!, style: small),
-            Row(children: [
-              Expanded(
-                child: Text(title,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.f(28, weight: FontWeight.w600, color: gc.text, height: 1.4)),
-              ),
-              if (onTap != null) 
-                Icon(PhosphorIconsRegular.caretLeft,
-                    size: 18, color: gc.textSecondary, semanticLabel: 'حرکت‌ها', textDirection: TextDirection.ltr),
-            ]),
-            if (stats.isNotEmpty) ...[const SizedBox(height: 10), StatColumns(stats)],
-            if (below != null && below!.isNotEmpty) ...[const SizedBox(height: 8), Text(below!, style: small)],
-          ]),
-        ),
-        if (working) ...[
-          const SizedBox(height: 16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(minHeight: 6, color: gc.accent, backgroundColor: gc.bgRaised2),
-          ),
-        ],
-        if (button != null) ...[
-          const SizedBox(height: 16),
-          PrimaryButton(key: const ValueKey('today-main'), label: button!, onTap: onButton),
-        ],
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => HeroCard(
+        title: title,
+        above: above,
+        below: below == null || below!.isEmpty ? null : below,
+        stats: stats.isEmpty ? null : lookStats(stats),
+        onTap: onTap,
+        tapLabel: 'حرکت‌ها',
+        working: working,
+        button: button == null
+            ? null
+            : HeroButton(button!, key: const ValueKey('today-main'), icon: icon, onTap: onButton ?? () {}),
+      );
 }
 
-/// Numbers side by side in equal columns, each over its word. Look: StatRow.
-class StatColumns extends StatelessWidget {
-  const StatColumns(this.stats, {super.key});
+/// Numbers of a session as the shared widgets take them.
+List<LookStat> lookStats(List<Amount> stats) => [for (final s in stats) LookStat(s.value, s.word)];
 
-  final List<Amount> stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return Row(children: [
-      for (final (i, s) in stats.indexed)
-        Expanded(
-          child: MergeSemantics(
-            child: Container(
-              decoration:
-                  i == 0 ? null : BoxDecoration(border: BorderDirectional(start: BorderSide(color: gc.border))),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Column(children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(s.value, style: AppTheme.f(25, weight: FontWeight.w500, color: gc.text, height: 1.4)),
-                ),
-                Text(s.word, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary, height: 1.5)),
-              ]),
-            ),
-          ),
-        ),
-    ]);
-  }
-}
-
-/// Look: LookGroup.
-class _Group extends StatelessWidget {
-  const _Group(this.rows);
-
-  final List<Widget> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return SoftCard(
-      radius: 20,
-      borderColor: Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Column(children: [
-        for (final (i, row) in rows.indexed) ...[
-          if (i > 0) Divider(height: 1, thickness: 1, color: gc.border.withValues(alpha: 0.5)),
-          row,
-        ],
-      ]),
-    );
-  }
-}
-
-/// Look: LookRow with IconTile and ActionPill.
+/// One thing to log with one tap.
 class _NextRow extends StatelessWidget {
   const _NextRow({
-    required this.icon,
+    required this.subject,
     required this.title,
     required this.detail,
     required this.action,
     required this.onTap,
+    this.icon,
   });
 
-  final IconData icon;
+  final LookSubject subject;
+  final IconData? icon;
   final String title;
   final String detail;
   final String action;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(12)),
-          child: Icon(icon, size: 21, color: gc.text, textDirection: TextDirection.ltr),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text, height: 1.5)),
-            Text(detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.5)),
-          ]),
-        ),
-        const SizedBox(width: 10),
-        Semantics(
-          button: true,
-          label: '$title: $action',
-          excludeSemantics: true,
-          onTap: onTap,
-          child: Pressable(
-            onTap: onTap,
-            scale: 0.95,
-            child: Container(
-              width: 84,
-              height: 42,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(color: gc.accentSoft, borderRadius: BorderRadius.circular(21)),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(action, style: AppTheme.f(15, weight: FontWeight.w400, color: gc.accent)),
-              ),
-            ),
-          ),
-        ),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => LookRow(
+        tile: IconTile(subject, icon: icon),
+        title: title,
+        subtitle: detail,
+        action: ActionPill(action, onTap: onTap, semanticLabel: '$title: $action'),
+      );
 }
 
-/// Look: LookRow in a LookGroup, danger colours for a red flag.
+/// One line above the hero, red only for a warning about health.
 class _Notice extends StatelessWidget {
   const _Notice(this.text, {required this.icon, this.danger = false, this.action, this.onAction, this.onClose});
 
@@ -647,28 +522,6 @@ class _Notice extends StatelessWidget {
   final VoidCallback? onClose;
 
   @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    return Container(
-      padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 8, 10),
-      decoration: BoxDecoration(
-        color: danger ? gc.danger.withValues(alpha: 0.16) : gc.bgRaised,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(children: [
-        Icon(icon, size: 20, color: danger ? gc.danger : gc.textSecondary, textDirection: TextDirection.ltr),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(text, style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.text, height: 1.7)),
-        ),
-        if (action != null) LinkButton(action!, onTap: onAction ?? () {}),
-        if (onClose != null)
-          IconButton(
-            tooltip: 'بستن',
-            onPressed: onClose,
-            icon: Icon(PhosphorIconsRegular.x, size: 16, color: gc.textSecondary),
-          ),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => LookNotice(text,
+      icon: icon, danger: danger, action: action, onAction: onAction, onClose: onClose, closeLabel: 'بستن');
 }

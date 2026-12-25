@@ -428,9 +428,9 @@ class _CoachIntakeState extends State<CoachIntake> {
               Pressable(
                 onTap: () => setState(() => _open = _open == i ? null : i),
                 child: Row(children: [
-                  Icon(icon, color: gc.ember),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(title, style: AppTheme.f(15.5, weight: FontWeight.w800, color: gc.text))),
+                  Icon(icon, size: 22, color: gc.accent),
+                  const SizedBox(width: 12),
+                  Expanded(child: Text(title, style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text))),
                   Icon(_open == i ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown,
                       size: 16, color: gc.textSecondary),
                 ]),
@@ -441,7 +441,7 @@ class _CoachIntakeState extends State<CoachIntake> {
         );
     List<Widget> fields(List<_Q> questions) =>
         [for (final q in questions) Padding(padding: const EdgeInsets.only(top: 14), child: _question(gc, q))];
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
       CoachLinks([
         ('حافظه‌ی مربی', () => openCoachPage('memory')),
         ('جاهای تمرین', () => openCoachPage('gyms')),
@@ -475,9 +475,9 @@ class _CoachIntakeState extends State<CoachIntake> {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            CircularProgressIndicator(color: gc.ember),
+            CircularProgressIndicator(color: gc.accent),
             const SizedBox(height: 18),
-            Text('در حال ذخیره…', style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
+            Text('در حال ذخیره…', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
           ]),
         ),
       );
@@ -485,17 +485,17 @@ class _CoachIntakeState extends State<CoachIntake> {
     if (coach.onboarded) return _after(gc);
     final total = _steps.length + 1;
     final title = _placesStep ? 'جاهای تمرین' : _steps[_d.step].title;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
-      Text('بیا آشنا شویم 👋', style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
+      Text('بیا آشنا شویم 👋', style: AppTheme.f(20, weight: FontWeight.w500, color: gc.text)),
       Text('مربی قبل از هر برنامه‌ای شما را می‌شناسد. جواب‌ها را بعداً هر وقت خواستید می‌توانید عوض کنید.',
-          style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+          style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
       const SizedBox(height: 12),
       ClipRRect(
         borderRadius: BorderRadius.circular(6),
-        child: LinearProgressIndicator(value: (_d.step + 1) / total, minHeight: 6, color: gc.ember, backgroundColor: gc.bgRaised2),
+        child: LinearProgressIndicator(value: (_d.step + 1) / total, minHeight: 6, color: gc.accent, backgroundColor: gc.bgRaised2),
       ),
       const SizedBox(height: 6),
-      Text('مرحله‌ی ${faNum(_d.step + 1)} از ${faNum(total)} · $title', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
+      Text('مرحله‌ی ${faNum(_d.step + 1)} از ${faNum(total)} · $title', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
       const SizedBox(height: 12),
       if (_error != null) CoachBanner(text: _error!, danger: true),
       SoftCard(
@@ -529,13 +529,13 @@ class _CoachIntakeState extends State<CoachIntake> {
   }
 
   /// The answers are saved: how far the first plan is, and where it can be seen.
-  Widget _after(GymColors gc) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
-        Text('مربی حالا تو را می‌شناسد', style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
+  Widget _after(GymColors gc) => ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
+        Text('مربی حالا تو را می‌شناسد', style: AppTheme.f(20, weight: FontWeight.w500, color: gc.text)),
         const SizedBox(height: 12),
         if (FirstPlanCard.shown)
           FirstPlanCard()
         else ...[
-          Text('برنامه‌ات آماده است.', style: AppTheme.f(14, weight: FontWeight.w600, color: gc.textSecondary)),
+          Text('برنامه‌ات آماده است.', style: AppTheme.f(15, weight: FontWeight.w400, color: gc.textSecondary)),
           const SizedBox(height: 12),
           PrimaryButton(label: 'دیدن برنامه‌ی هفته', onTap: () => openCoachPage('week')),
           const SizedBox(height: 10),
@@ -550,20 +550,20 @@ class _CoachIntakeState extends State<CoachIntake> {
 
   Widget _stepView(GymColors gc, _Step s) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(s.icon, color: gc.ember),
+          Icon(s.icon, color: gc.accent),
           const SizedBox(width: 8),
-          Text(s.title, style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+          Text(s.title, style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text)),
         ]),
         if (s.note.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text(s.note, style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary, height: 1.6)),
+            child: Text(s.note, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textTertiary, height: 1.6)),
           ),
         for (final q in s.questions) Padding(padding: const EdgeInsets.only(top: 14), child: _question(gc, q)),
       ]);
 
   Widget _question(GymColors gc, _Q q) {
-    final label = Text('${q.label}${q.optional ? ' (اختیاری)' : ''}', style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text));
+    final label = Text('${q.label}${q.optional ? ' (اختیاری)' : ''}', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text));
     switch (q.kind) {
       case _Kind.one:
       case _Kind.many:
@@ -573,7 +573,7 @@ class _CoachIntakeState extends State<CoachIntake> {
         final options = [for (final o in picked) if (!q.options.contains(o) && !_retired.contains(o)) o, ...q.options];
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           label,
-          if (q.hint.isNotEmpty) Text(q.hint, style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary)),
+          if (q.hint.isNotEmpty) Text(q.hint, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textTertiary)),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final o in options)
@@ -598,24 +598,19 @@ class _CoachIntakeState extends State<CoachIntake> {
           keyboardType: q.kind == _Kind.number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.multiline,
           minLines: q.kind == _Kind.long ? 2 : 1,
           maxLines: q.kind == _Kind.long ? 5 : 1,
-          decoration: InputDecoration(
-            labelText: '${q.label}${q.optional ? ' (اختیاری)' : ''}',
-            hintText: q.hint.isEmpty ? null : q.hint,
-            isDense: true,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          ),
+          decoration: coachInput(gc, label: '${q.label}${q.optional ? ' (اختیاری)' : ''}', hint: q.hint.isEmpty ? null : q.hint),
         );
     }
   }
 
   Widget _placesView(GymColors gc) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(PhosphorIconsRegular.buildings, color: gc.ember),
+          Icon(PhosphorIconsRegular.buildings, color: gc.accent),
           const SizedBox(width: 8),
-          Text('جاهای تمرین', style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+          Text('جاهای تمرین', style: AppTheme.f(17, weight: FontWeight.w500, color: gc.text)),
         ]),
         Text('باشگاه کامل فرض می‌شود جز آنچه ندارد؛ خانه و سفر فقط وسایلی را دارند که می‌نویسید.',
-            style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+            style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
         for (final p in _d.places!)
           Padding(
             key: ObjectKey(p),
@@ -674,9 +669,9 @@ class _CoachIntakeState extends State<CoachIntake> {
           contentPadding: EdgeInsets.zero,
           value: _d.share,
           onChanged: (v) => setState(() => _d.share = v),
-          title: Text('در جدول دوستانه و هماهنگی با هم‌تمرینی‌ها باشم', style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
+          title: Text('در جدول دوستانه و هماهنگی با هم‌تمرینی‌ها باشم', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
           subtitle: Text('خاموش است تا خودتان روشن کنید. در جدول فقط پایبندی، تعداد جلسه و رکوردها دیده می‌شود.',
-              style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textSecondary)),
+              style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
         ),
       ]);
 }

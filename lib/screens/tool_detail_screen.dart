@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../l10n/l10n.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/activity_guide.dart';
 import '../widgets/dialogs.dart';
@@ -360,14 +361,14 @@ class ToolDetailScreen extends StatelessWidget {
     final bars = fit.barOptions;
     final own = !bars.contains(current);
     Widget opt(String label, bool active, VoidCallback onTap, {bool edit = false}) {
-      final style = AppTheme.f(13, weight: FontWeight.w600, color: active ? gc.onEmber : gc.textSecondary);
+      final style = AppTheme.f(13, weight: FontWeight.w600, color: active ? gc.onPrimary : gc.textSecondary);
       return Expanded(
         child: GestureDetector(
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(8),
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: active ? gc.ember : gc.bgRaised2, borderRadius: BorderRadius.circular(10)),
+            decoration: BoxDecoration(color: active ? gc.buttonMain : gc.bgRaised2, borderRadius: BorderRadius.circular(10)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
               if (edit) ...[
@@ -649,7 +650,7 @@ void showPlateSheet(BuildContext context, double displayTarget, {double? startBa
               const SizedBox(height: 4),
               Text('${fmt(displayTarget)} ${fit.units}',
                   textAlign: TextAlign.center,
-                  style: AppTheme.f(30, weight: FontWeight.w700, color: gc.ember)),
+                  style: AppTheme.f(30, weight: FontWeight.w700, color: gc.accent)),
               const SizedBox(height: 18),
               Text(t.barWeight,
                   style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.5)),
@@ -709,13 +710,13 @@ Widget _sheetBarChip(GymColors gc, String label, bool active, VoidCallback onTap
           padding: const EdgeInsets.all(10),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: active ? gc.ember : gc.bgRaised2,
+            color: active ? gc.buttonMain : gc.bgRaised2,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTheme.f(13, weight: FontWeight.w600, color: active ? gc.onEmber : gc.textSecondary)),
+              style: AppTheme.f(13, weight: FontWeight.w600, color: active ? gc.onPrimary : gc.textSecondary)),
         ),
       ),
     );

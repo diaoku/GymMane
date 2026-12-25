@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -12,7 +13,18 @@ import 'ui_kit.dart';
 
 /// The one big card of a page: small line, title, numbers or a small line, button. Never two on a page.
 class HeroCard extends StatelessWidget {
-  const HeroCard({super.key, required this.title, this.above, this.below, this.stats, this.button, this.titleSize = 30});
+  const HeroCard({
+    super.key,
+    required this.title,
+    this.above,
+    this.below,
+    this.stats,
+    this.button,
+    this.titleSize = 30,
+    this.onTap,
+    this.tapLabel,
+    this.working = false,
+  });
 
   /// Free of words at the end side, for the plate and its light.
   static const wordless = 84.0;
@@ -28,6 +40,13 @@ class HeroCard extends StatelessWidget {
   final Widget? button;
   final double titleSize;
 
+  /// Everything but the button, to see more. [tapLabel] says what comes.
+  final VoidCallback? onTap;
+  final String? tapLabel;
+
+  /// Something is being made: a moving bar instead of a button.
+  final bool working;
+
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
@@ -42,6 +61,7 @@ class HeroCard extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _tappable(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: wordless),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -58,6 +78,15 @@ class HeroCard extends StatelessWidget {
                 ]),
               ),
               if (stats != null) ...[const SizedBox(height: 12), StatRow(stats!, onHero: true)],
+              ])),
+              if (working) ...[
+                const SizedBox(height: 16),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                      minHeight: 6, color: gc.onHero, backgroundColor: gc.onHero.withValues(alpha: 0.24)),
+                ),
+              ],
               if (button != null) ...[const SizedBox(height: 16), button!],
             ]),
           ),
@@ -65,6 +94,10 @@ class HeroCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _tappable(Widget child) => onTap == null
+      ? child
+      : Semantics(onTapHint: tapLabel, child: Pressable(onTap: onTap, scale: 0.99, child: child));
 }
 
 /// White button for the inside of a [HeroCard].
@@ -233,6 +266,46 @@ class LookRow extends StatelessWidget {
   }
 }
 
+/// A row that opens another page: tile, name, sometimes a value, arrow.
+class LookLink extends StatelessWidget {
+  const LookLink(this.label, this.onTap,
+      {super.key, required this.icon, this.subject = LookSubject.training, this.value = ''});
+
+  final String label;
+  final VoidCallback onTap;
+  final IconData icon;
+  final LookSubject subject;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return Semantics(
+      button: true,
+      child: Pressable(
+        onTap: onTap,
+        scale: 0.985,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Row(children: [
+            IconTile(subject, icon: icon, size: 34),
+            const SizedBox(width: 12),
+            Expanded(child: Text(label, style: AppTheme.f(16, weight: FontWeight.w400, color: gc.text, height: 1.5))),
+            if (value.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Text(value, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
+            ],
+            const SizedBox(width: 8),
+            Icon(rtl ? PhosphorIconsRegular.caretLeft : PhosphorIconsRegular.caretRight,
+                size: 15, color: gc.textTertiary, textDirection: TextDirection.ltr),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 /// One card holding several [LookRow]s with hairlines between them.
 class LookGroup extends StatelessWidget {
   const LookGroup(this.children, {super.key, this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 5)});
@@ -317,4 +390,61 @@ class DoneCard extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// A line the page has to say: something happened, something waits. [danger] only for health and data.
+class LookNotice extends StatelessWidget {
+  const LookNotice(
+    this.text, {
+    super.key,
+    required this.icon,
+    this.danger = false,
+    this.action,
+    this.onAction,
+    this.onClose,
+    this.closeLabel,
+  });
+
+  final String text;
+  final IconData icon;
+  final bool danger;
+  final String? action;
+  final VoidCallback? onAction;
+  final VoidCallback? onClose;
+  final String? closeLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    return Container(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 6, 6),
+      constraints: const BoxConstraints(minHeight: 48),
+      decoration: BoxDecoration(
+        color: danger ? Color.alphaBlend(gc.danger.withValues(alpha: 0.14), gc.bgRaised) : gc.bgRaised,
+        borderRadius: BorderRadius.circular(16),
+        border: gc.cardBorder,
+      ),
+      child: Row(children: [
+        Icon(icon, size: 20, color: danger ? gc.danger : gc.accent, textDirection: TextDirection.ltr),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Text(text, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.text, height: 1.6)),
+            ),
+            if (action != null) LinkButton(action!, onTap: onAction ?? () {}, size: 14),
+          ]),
+        ),
+        if (onClose != null)
+          IconButton(
+            tooltip: closeLabel,
+            onPressed: onClose,
+            icon: Icon(PhosphorIconsRegular.x, size: 17, color: gc.textSecondary),
+          )
+        else
+          const SizedBox(width: 8),
+      ]),
+    );
+  }
 }

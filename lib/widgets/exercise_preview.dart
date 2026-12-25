@@ -9,6 +9,7 @@ import '../models/exercise.dart';
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'exercise_media.dart';
 import 'glass.dart';
@@ -200,7 +201,7 @@ class _ExercisePreviewState extends State<_ExercisePreview> {
         widget.onAdd!();
       },
       child: on
-          ? SvgPathIcon(Ic.checkBold, size: 14, color: gc.onEmber)
+          ? SvgPathIcon(Ic.checkBold, size: 14, color: gc.onPrimary)
           : Icon(PhosphorIconsBold.plus, size: 15, color: gc.text),
     );
   }
@@ -269,8 +270,8 @@ class _ExercisePreviewState extends State<_ExercisePreview> {
             width: 24,
             height: 24,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: gc.emberSoft, shape: BoxShape.circle),
-            child: Text('${i + 1}', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.ember)),
+            decoration: BoxDecoration(color: gc.pillFill, shape: BoxShape.circle),
+            child: Text('${i + 1}', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.accent)),
           ),
           const SizedBox(width: 12),
           Expanded(

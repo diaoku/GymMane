@@ -14,6 +14,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app/desktop.dart';
+import '../app/page_bits.dart' show pickPattern, shownPattern;
 import '../l10n/l10n.dart';
 import '../models/profile.dart';
 import '../services/route_import.dart';
@@ -37,6 +38,7 @@ import '../services/sqlite_reader.dart';
 import '../services/workout_import.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../services/app_icon.dart';
 import '../services/nfc_tags.dart';
@@ -64,7 +66,6 @@ import '../widgets/ruler_picker.dart';
 import '../widgets/settings_showcase.dart';
 import '../widgets/sheet_page.dart';
 import '../widgets/steps_card.dart';
-import '../widgets/svg_icon.dart';
 import '../widgets/timer_panel.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/voice_sheet.dart';
@@ -251,7 +252,7 @@ class SettingsScreen extends StatelessWidget {
                       PhosphorIconsRegular.image,
                       t.background,
                       Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text(_bgName(fit.bgPattern),
+                        Text(_bgName(shownPattern),
                             style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)),
                         const SizedBox(width: 6),
                         Icon(PhosphorIconsRegular.caretRight, size: 15, color: gc.textTertiary),
@@ -870,7 +871,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-              decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(26)),
+              decoration: gc.card(26),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 for (final (icon, title, body) in [
                   (PhosphorIconsRegular.barbell, t.nutritionAboutWhatTitle, t.nutritionAboutWhat),
@@ -932,7 +933,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           Container(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(26)),
+            decoration: gc.card(26),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (final (icon, title, body) in [
                 (PhosphorIconsRegular.flask, t.betaAboutWhyTitle, t.betaAboutWhy),
@@ -1062,7 +1063,7 @@ class SettingsScreen extends StatelessWidget {
 
   Widget _card(GymColors gc, List<Widget> rows) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(26)),
+        decoration: gc.card(26),
         child: Column(children: rows),
       );
 
@@ -2007,7 +2008,7 @@ class SettingsScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: _habitLabel(sheet) == null
                         ? AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)
-                        : AppTheme.f(22, weight: FontWeight.w700, color: gc.ember)),
+                        : AppTheme.f(22, weight: FontWeight.w700, color: gc.accent)),
                 const SizedBox(height: 12),
                 Text(t.reminderSmartHint,
                     textAlign: TextAlign.center,
@@ -2044,7 +2045,7 @@ class SettingsScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Text(_clockLabel(sheet, minutes),
                   textAlign: TextAlign.center,
-                  style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.ember)),
+                  style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.accent)),
               const SizedBox(height: 14),
               Text(t.trainReminderHint,
                   textAlign: TextAlign.center,
@@ -2138,8 +2139,8 @@ class SettingsScreen extends StatelessWidget {
                       OptionItem(
                         _bgName(pattern),
                         icon: icon,
-                        selected: fit.bgPattern == pattern,
-                        onTap: () => setSheet(() => fit.setBgPattern(pattern)),
+                        selected: shownPattern == pattern,
+                        onTap: () => setSheet(() => pickPattern(pattern)),
                       ),
                     if (photo != null)
                       OptionItem(
@@ -2367,7 +2368,7 @@ class _NotifSoundSheet extends StatelessWidget {
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 44),
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(16)),
+                      decoration: gc.card(16),
                       child: Row(children: [
                         Icon(PhosphorIconsRegular.musicNote, size: 16, color: gc.accent),
                         const SizedBox(width: 10),
@@ -2761,7 +2762,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
   Widget _group(GymColors gc, List<Widget> rows) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      decoration: gc.card(22),
       child: Column(children: [
         for (var i = 0; i < rows.length; i++) ...[
           if (i > 0) Container(height: 1, color: gc.text.withValues(alpha: 0.06)),
@@ -3145,6 +3146,7 @@ class _SettingsHomeState extends State<_SettingsHome> {
           animation: _scroll,
           builder: (context, _) {
             final p = _folded;
+            final rtl = Directionality.of(context) == TextDirection.rtl;
             final blur = math.sin(p * math.pi) * 5;
             final scale = 1 - (1 - _small) * p;
             final titleH = _titleSize * 1.05;
@@ -3156,19 +3158,21 @@ class _SettingsHomeState extends State<_SettingsHome> {
             return Stack(
               children: [
                 Positioned(
-                  left: 20,
+                  left: rtl ? null : 20,
+                  right: rtl ? 20 : null,
                   top: pad + 12,
-                  child: RoundBtn(icon: Ic.chevronLeft, onTap: fit.backFromPreferences),
+                  child: BackBtn(onTap: fit.backFromPreferences),
                 ),
                 Positioned(
-                  left: 20 + (_back + 12) * p,
+                  left: rtl ? null : 20 + (_back + 12) * p,
+                  right: rtl ? 20 + (_back + 12) * p : null,
                   top: titleTop + (small - titleTop) * p,
                   child: IgnorePointer(
                     child: Transform.scale(
                       scale: scale,
-                      alignment: Alignment.topLeft,
+                      alignment: rtl ? Alignment.topRight : Alignment.topLeft,
                       child: ImageFiltered(
-                        enabled: blur > 0.3,
+                        enabled: glassBlur && blur > 0.3,
                         imageFilter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
                         child: Text(titleCase(t.settings),
                             style: AppTheme.f(_titleSize,
@@ -3178,7 +3182,8 @@ class _SettingsHomeState extends State<_SettingsHome> {
                   ),
                 ),
                 Positioned(
-                  left: pillX,
+                  left: rtl ? null : pillX,
+                  right: rtl ? pillX : null,
                   top: pillY,
                   width: pillW,
                   height: pillH,
@@ -3280,7 +3285,7 @@ class _SettingsHomeState extends State<_SettingsHome> {
       child: Container(
         height: 64,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        decoration: gc.card(22),
         child: Row(
           children: [
             _circle(gc, PhosphorIconsRegular.snowflake),
@@ -3367,7 +3372,7 @@ class _SettingsHomeState extends State<_SettingsHome> {
       );
 
   Widget _helpGroup(GymColors gc, List<_Category> cats, List<HelpTopic> list) => Container(
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        decoration: gc.card(22),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3490,7 +3495,7 @@ class _SettingsHomeState extends State<_SettingsHome> {
             scale: 0.975,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+              decoration: gc.card(20),
               child: Row(
                 children: [
                   _circle(gc, hits[i].$3, size: 38),

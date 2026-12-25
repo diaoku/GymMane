@@ -254,7 +254,7 @@ class _ShelfItem extends StatelessWidget {
           Container(
             width: 80,
             height: 80,
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(24)),
+            decoration: gc.card(24),
             alignment: Alignment.center,
             child: FoodSticker(photo: food.photo, name: food.name, size: 62),
           ),
@@ -931,7 +931,7 @@ class _EntryRow extends StatelessWidget {
                       (t.carbsLetter, total.carbs, gc.carbs),
                       (t.fatLetter, total.fat, gc.fat),
                     ]) ...[
-                      TextSpan(text: '$letter ', style: TextStyle(color: color, fontWeight: FontWeight.w800)),
+                      TextSpan(text: '$letter ', style: TextStyle(color: color, fontWeight: FontWeight.w500)),
                       TextSpan(text: '${value.round()}  '),
                     ],
                   ]),

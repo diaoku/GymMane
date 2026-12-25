@@ -9,6 +9,7 @@ import '../models/route_track.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'color_pick_sheet.dart';
 import 'exercise_history_sheet.dart';
@@ -967,7 +968,7 @@ Future<void> showRouteLookSheet(BuildContext context, RouteTrack track) {
                         duration: const Duration(milliseconds: 160),
                         height: 118,
                         clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(16)),
+                        decoration: gc.card(16),
                         foregroundDecoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
                           border: Border.all(color: fit.routeStyle == i ? gc.text : gc.border, width: fit.routeStyle == i ? 2 : 1),

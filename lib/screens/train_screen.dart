@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../models/exercise.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/body_map.dart';
 import '../widgets/exercise_media.dart';
@@ -159,7 +160,7 @@ class _TrainScreenState extends State<TrainScreen> {
         onTap: () => fit.startKindWorkout(kind),
         child: Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+          decoration: gc.card(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
               width: 36,
@@ -178,13 +179,13 @@ class _TrainScreenState extends State<TrainScreen> {
   Widget _chip(GymColors gc, String id) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(color: gc.emberSoft, borderRadius: BorderRadius.circular(100)),
+      decoration: BoxDecoration(color: gc.pillFill, borderRadius: BorderRadius.circular(100)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(t.muscle(id), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.ember)),
+        Text(t.muscle(id), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.accent)),
         const SizedBox(width: 6),
         GestureDetector(
           onTap: () => fit.toggleMuscle(id),
-          child: SvgPathIcon(Ic.closeThin, size: 12, color: gc.ember),
+          child: SvgPathIcon(Ic.closeThin, size: 12, color: gc.accent),
         ),
       ]),
     );
@@ -365,16 +366,16 @@ class _TrainScreenState extends State<TrainScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: fit.sessionPicks.isNotEmpty ? gc.emberSoft : gc.bgRaised,
+              color: fit.sessionPicks.isNotEmpty ? gc.pillFill : gc.bgRaised,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: fit.sessionPicks.isNotEmpty ? gc.ember.withValues(alpha: 0.3) : gc.border,
+                color: fit.sessionPicks.isNotEmpty ? gc.accent.withValues(alpha: 0.3) : gc.border,
               ),
             ),
             child: Icon(
               PhosphorIconsRegular.arrowCounterClockwise,
               size: 20,
-              color: fit.sessionPicks.isNotEmpty ? gc.ember : gc.textTertiary,
+              color: fit.sessionPicks.isNotEmpty ? gc.accent : gc.textTertiary,
             ),
           ),
         ),
@@ -388,10 +389,10 @@ class _TrainScreenState extends State<TrainScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: gc.emberSoft,
+              color: gc.pillFill,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(PhosphorIconsRegular.plus, size: 20, color: gc.ember),
+            child: Icon(PhosphorIconsRegular.plus, size: 20, color: gc.accent),
           ),
         ),
       ],
@@ -448,7 +449,7 @@ class _TrainScreenState extends State<TrainScreen> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: gc.bgRaised,
-          border: Border.all(color: picked ? gc.ember : gc.border),
+          border: Border.all(color: picked ? gc.accent : gc.border),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(children: [
@@ -475,11 +476,11 @@ class _TrainScreenState extends State<TrainScreen> {
             width: 26,
             height: 26,
             decoration: BoxDecoration(
-              color: picked ? gc.ember : Colors.transparent,
+              color: picked ? gc.buttonMain : Colors.transparent,
               shape: BoxShape.circle,
-              border: Border.all(color: picked ? gc.ember : gc.textTertiary, width: 2),
+              border: Border.all(color: picked ? gc.accent : gc.textTertiary, width: 2),
             ),
-            child: picked ? Center(child: SvgPathIcon(Ic.checkBold, size: 13, color: gc.onEmber)) : null,
+            child: picked ? Center(child: SvgPathIcon(Ic.checkBold, size: 13, color: gc.onPrimary)) : null,
           ),
         ]),
       ),

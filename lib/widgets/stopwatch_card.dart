@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 
@@ -85,9 +86,9 @@ class _StopwatchCardState extends State<StopwatchCard> {
             child: Container(
               width: compact ? 38 : 44,
               height: compact ? 38 : 44,
-              decoration: BoxDecoration(color: running ? gc.bgRaised2 : gc.ember, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: running ? gc.bgRaised2 : gc.buttonMain, shape: BoxShape.circle),
               child: Icon(running ? PhosphorIconsFill.pause : PhosphorIconsFill.play,
-                  size: 20, color: running ? gc.text : gc.onEmber),
+                  size: 20, color: running ? gc.text : gc.onPrimary),
             ),
           ),
         ],

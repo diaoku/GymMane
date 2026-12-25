@@ -6,6 +6,7 @@ import '../catalog/awards.dart';
 import '../l10n/l10n.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/entrance.dart';
 import '../widgets/medal.dart';
@@ -51,7 +52,7 @@ class _AwardsScreenState extends State<AwardsScreen> {
                 setState(() => _picking = !_picking);
               },
               child: Icon(_picking ? PhosphorIconsBold.check : PhosphorIconsRegular.pushPin,
-                  size: 17, color: _picking ? gc.onEmber : gc.text),
+                  size: 17, color: _picking ? gc.onPrimary : gc.text),
             ),
         ],
         slivers: [
@@ -76,7 +77,7 @@ class _AwardsScreenState extends State<AwardsScreen> {
   Widget _summary(GymColors gc, int won, int total) {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 16, 18, 18),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(26)),
+      decoration: gc.card(26),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(
           children: [

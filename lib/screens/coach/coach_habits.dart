@@ -9,6 +9,7 @@ import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/look.dart';
 import '../../widgets/ui_kit.dart';
 import 'coach_page.dart';
 import 'coach_screen.dart';
@@ -35,7 +36,7 @@ class _CoachHabitsState extends State<CoachHabits> {
     return ListenableBuilder(
       listenable: fit,
       builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
         children: [
           _WaterCard(),
           SizedBox(height: 12),
@@ -77,35 +78,27 @@ class _WaterCard extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(PhosphorIconsFill.drop, color: gc.info),
-          const SizedBox(width: 8),
-          Expanded(child: Text('آب امروز', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text))),
-          Text('هدف ${_liters(goalMl)} لیتر', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
+          const IconTile(LookSubject.water),
+          const SizedBox(width: 12),
+          Expanded(child: Text('آب امروز', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text))),
+          Text('هدف ${_liters(goalMl)} لیتر', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
         ]),
         const SizedBox(height: 10),
         Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
           Text('${faNum(double.parse(glasses.toStringAsFixed(1)))} لیوان',
-              style: AppTheme.f(26, weight: FontWeight.w800, color: gc.text)),
+              style: AppTheme.f(26, weight: FontWeight.w500, color: gc.text)),
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text('(${_liters(drunk)} لیتر)', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.textSecondary)),
+            child: Text('(${_liters(drunk)} لیتر)', style: AppTheme.f(15, weight: FontWeight.w400, color: gc.textSecondary)),
           ),
         ]),
         const SizedBox(height: 8),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: LinearProgressIndicator(
-            value: goalMl <= 0 ? 0 : (drunk / goalMl).clamp(0, 1).toDouble(),
-            minHeight: 10,
-            color: gc.info,
-            backgroundColor: gc.bgRaised2,
-          ),
-        ),
+        LookBar(goalMl <= 0 ? 0 : (drunk / goalMl).clamp(0, 1).toDouble(), height: 8, subject: LookSubject.water),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          Pill(label: '+ ۱ لیوان (${faNum(glass)} ml)', icon: PhosphorIconsRegular.beerStein, bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => _drink(context, glass)),
-          Pill(label: '+ ۰٫۵ لیتر', bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => _drink(context, 500)),
-          Pill(label: '+ ۱ لیتر', bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => _drink(context, 1000)),
+          Pill(label: '+ ۱ لیوان (${faNum(glass)} ml)', icon: PhosphorIconsRegular.beerStein, bg: gc.pillFill, fg: gc.pillText, onTap: () => _drink(context, glass)),
+          Pill(label: '+ ۰٫۵ لیتر', bg: gc.pillFill, fg: gc.pillText, onTap: () => _drink(context, 500)),
+          Pill(label: '+ ۱ لیتر', bg: gc.pillFill, fg: gc.pillText, onTap: () => _drink(context, 1000)),
           Pill(
             label: 'اندازه‌ی لیوان',
             icon: PhosphorIconsRegular.gear,
@@ -220,17 +213,34 @@ class CigaretteRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final max = ((coach.habits['today'] as Map?)?['max'] as num?);
-    return Row(children: [
-      Icon(PhosphorIconsRegular.cigarette, size: 20, color: gc.textSecondary),
-      const SizedBox(width: 8),
-      Expanded(
-        child: Text('سیگار: ${faNum(cigarettesToday)}${max == null ? '' : ' از ${faNum(max)}'}',
-            style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
-      ),
-      Pill(label: 'هوس دارم', bg: gc.ember, fg: gc.onEmber, onTap: () => _craving(context)),
-      const SizedBox(width: 8),
-      Pill(label: 'کشیدم', bg: gc.bgRaised2, fg: gc.text, onTap: () => _smoked(context)),
+    final text = Text('سیگار: ${faNum(cigarettesToday)}${max == null ? '' : ' از ${faNum(max)}'}',
+        style: AppTheme.f(17, weight: FontWeight.w400, color: gc.text, height: 1.4));
+    final pills = Row(mainAxisSize: MainAxisSize.min, children: [
+      ActionPill('هوس دارم', minWidth: 72, onTap: () => _craving(context)),
+      const SizedBox(width: 6),
+      ActionPill('کشیدم', minWidth: 72, onTap: () => _smoked(context)),
     ]);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: LayoutBuilder(builder: (context, box) {
+        final under = lookRoomy(context) || box.maxWidth < 300;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const IconTile(LookSubject.smoking, icon: PhosphorIconsBold.cigarette),
+            const SizedBox(width: 12),
+            Expanded(
+              child: under ? text : FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: text),
+            ),
+            if (!under) ...[const SizedBox(width: 8), pills],
+          ]),
+          if (under)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FittedBox(fit: BoxFit.scaleDown, child: pills),
+            ),
+        ]);
+      }),
+    );
   }
 }
 
@@ -266,18 +276,18 @@ class _SmokingCardState extends State<_SmokingCard> {
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(PhosphorIconsFill.prohibit, color: gc.danger),
-          const SizedBox(width: 8),
-          Expanded(child: Text('سیگار و ترک سیگار', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text))),
-          if (active) Text(_methods[quit!['method']]?.$1 ?? '', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.ember)),
+          const IconTile(LookSubject.smoking),
+          const SizedBox(width: 12),
+          Expanded(child: Text('سیگار و ترک سیگار', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text))),
+          if (active) Text(_methods[quit!['method']]?.$1 ?? '', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
         ]),
         const SizedBox(height: 10),
         if (!active) ...[
           Text(
               'مربی هوش مصنوعی برای روشی که انتخاب می‌کنی برنامه‌ی روزبه‌روز می‌نویسد، هر روز سهم و فاصله‌ی مجاز را نشان می‌دهد، در لحظه‌ی هوس کمکت می‌کند و یک مشاوره‌ی جدا فقط برای ترک سیگار داری.',
-              style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+              style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
           const SizedBox(height: 10),
-          Text('سیگار امروز: ${faNum(todayCount)}', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
+          Text('سیگار امروز: ${faNum(todayCount)}', style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             Pill(label: '+ کشیدم', bg: gc.bgRaised2, fg: gc.text, onTap: () => _smoked(context)),
@@ -295,10 +305,10 @@ class _SmokingCardState extends State<_SmokingCard> {
             'روز ${faNum((today['day'] as num?) ?? 1)} برنامه · امروز ${faNum(todayCount)}'
             '${today['max'] == null ? '' : ' از حداکثر ${faNum(today['max'] as num)}'}'
             '${((today['interval'] as num?) ?? 0) > 0 ? ' · فاصله حداقل ${faNum(today['interval'] as num)} دقیقه' : ''}',
-            style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text),
+            style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text),
           ),
           if ('${(today['step'] as Map?)?['rule_fa'] ?? ''}'.isNotEmpty)
-            Text('${(today['step'] as Map)['rule_fa']}', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+            Text('${(today['step'] as Map)['rule_fa']}', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
           if (DateTime.tryParse('${today['nextAllowed'] ?? ''}')?.toLocal().isAfter(DateTime.now()) ?? false)
             _NextAllowed(at: DateTime.parse('${today['nextAllowed']}').toLocal()),
           const SizedBox(height: 10),
@@ -311,7 +321,7 @@ class _SmokingCardState extends State<_SmokingCard> {
           if (_plan && plan != null) ..._planView(gc, plan, (today['day'] as num?)?.toInt() ?? 1),
           if (_plan) ...[
             const SizedBox(height: 12),
-            Text('نقاط عطف سلامتی', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
+            Text('نقاط عطف سلامتی', style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
             for (final m in _milestones)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -319,19 +329,19 @@ class _SmokingCardState extends State<_SmokingCard> {
                   Icon(((stats['freeHours'] as num?) ?? 0) >= m.$1 ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.circle,
                       size: 16, color: ((stats['freeHours'] as num?) ?? 0) >= m.$1 ? gc.sage : gc.textTertiary),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(m.$2, style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6))),
+                  Expanded(child: Text(m.$2, style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6))),
                 ]),
               ),
             const SizedBox(height: 10),
             Row(children: [
               GestureDetector(
                 onTap: () => _startSheet(context),
-                child: Text('تغییر روش یا شروع دوباره', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.ember)),
+                child: Text('تغییر روش یا شروع دوباره', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.accent)),
               ),
               const SizedBox(width: 16),
               GestureDetector(
                 onTap: coach.stopQuit,
-                child: Text('توقف برنامه', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textTertiary)),
+                child: Text('توقف برنامه', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textTertiary)),
               ),
             ]),
           ],
@@ -345,8 +355,8 @@ class _SmokingCardState extends State<_SmokingCard> {
 
   Widget _stat(GymColors gc, String value, String label) => Expanded(
         child: Column(children: [
-          FittedBox(child: Text(value, style: AppTheme.f(20, weight: FontWeight.w800, color: gc.ember))),
-          Text(label, style: AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary)),
+          FittedBox(child: Text(value, style: AppTheme.f(22, weight: FontWeight.w500, color: gc.text))),
+          Text(label, style: AppTheme.f(12.5, weight: FontWeight.w400, color: gc.textSecondary)),
         ]),
       );
 
@@ -356,8 +366,8 @@ class _SmokingCardState extends State<_SmokingCard> {
         : Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
-              Text('$body', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+              Text(title, style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
+              Text('$body', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
             ]),
           );
     return [
@@ -365,38 +375,38 @@ class _SmokingCardState extends State<_SmokingCard> {
       section('خلاصه', plan['summary_fa']),
       section('وابستگی به نیکوتین', plan['dependence_fa']),
       const SizedBox(height: 8),
-      Text('مراحل', style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
+      Text('مراحل', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
       for (final s in (plan['steps'] as List?) ?? const [])
         if (s is Map)
           Container(
             margin: const EdgeInsets.only(top: 6),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: day >= ((s['from_day'] as num?) ?? 0) && day <= ((s['to_day'] as num?) ?? 0) ? gc.ember.withValues(alpha: 0.12) : gc.bgRaised2,
+              color: day >= ((s['from_day'] as num?) ?? 0) && day <= ((s['to_day'] as num?) ?? 0) ? gc.pillFill : gc.bgRaised2,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               'روز ${faNum((s['from_day'] as num?) ?? 0)} تا ${faNum((s['to_day'] as num?) ?? 0)}: حداکثر ${faNum((s['max_per_day'] as num?) ?? 0)} در روز'
               '${((s['interval_min'] as num?) ?? 0) > 0 ? '، فاصله ${faNum(s['interval_min'] as num)} دقیقه' : ''}'
               '${'${s['rule_fa'] ?? ''}'.isEmpty ? '' : '\n${s['rule_fa']}'}',
-              style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.text, height: 1.6),
+              style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.text, height: 1.6),
             ),
           ),
       if (((plan['triggers'] as List?) ?? const []).isNotEmpty) ...[
         const SizedBox(height: 10),
-        Text('محرک‌ها و جایگزین‌ها', style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
+        Text('محرک‌ها و جایگزین‌ها', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
         for (final t in plan['triggers'] as List)
           if (t is Map)
-            Text('• ${t['trigger_fa']} ← ${t['replacement_fa']}', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+            Text('• ${t['trigger_fa']} ← ${t['replacement_fa']}', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
       ],
       section('ابزارهای لحظه‌ی هوس', ((plan['craving_tools_fa'] as List?) ?? const []).map((x) => '• $x').join('\n')),
       if (((plan['withdrawal'] as List?) ?? const []).isNotEmpty) ...[
         const SizedBox(height: 10),
-        Text('علائم ترک', style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
+        Text('علائم ترک', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
         for (final w in plan['withdrawal'] as List)
           if (w is Map)
             Text('• ${w['symptom_fa']} (${w['when_fa']}): ${w['tip_fa']}',
-                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+                style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
       ],
       section('تمرین و ورزش', plan['training_fa']),
       section('وزن و تغذیه', plan['weight_fa']),
@@ -543,7 +553,7 @@ class _NextAllowedState extends State<_NextAllowed> {
     final left = widget.at.difference(DateTime.now());
     if (left.isNegative) return const SizedBox.shrink();
     return Text('سیگار بعدی زودتر از ${faNum(left.inMinutes + 1)} دقیقه‌ی دیگر نه',
-        style: AppTheme.f(12.5, weight: FontWeight.w700, color: context.gc.brass));
+        style: AppTheme.f(13.5, weight: FontWeight.w500, color: context.gc.warn));
   }
 }
 
@@ -593,19 +603,19 @@ class _CravingHelpState extends State<_CravingHelp> {
           for (final s in (widget.tip['now_fa'] as List?) ?? const [])
             Padding(
               padding: const EdgeInsets.only(bottom: 4),
-              child: Text('• $s', style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text, height: 1.6)),
+              child: Text('• $s', style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text, height: 1.6)),
             ),
           if ('${widget.tip['why_fa'] ?? ''}'.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text('${widget.tip['why_fa']}', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.ember, height: 1.6)),
+              child: Text('${widget.tip['why_fa']}', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
             ),
           const SizedBox(height: 12),
           if (_left > 0)
             Center(
               child: Column(children: [
                 Text(faNum(_left), style: AppTheme.f(32, weight: FontWeight.w800, color: gc.info)),
-                Text(phase, style: AppTheme.f(14, weight: FontWeight.w700, color: gc.textSecondary)),
+                Text(phase, style: AppTheme.f(15, weight: FontWeight.w400, color: gc.textSecondary)),
               ]),
             )
           else
@@ -638,26 +648,26 @@ class _CountersCard extends StatelessWidget {
     return SoftCard(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('امروز', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
+        Text('امروز', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
         const SizedBox(height: 4),
         Text('هر چیزی که روی تمرین، خواب و رژیم اثر دارد؛ مربی همه را می‌بیند.',
-            style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
+            style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
         for (final it in _items)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Row(children: [
               Icon(it.$3, size: 20, color: gc.textSecondary),
               const SizedBox(width: 8),
-              Expanded(child: Text(it.$2, style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text))),
+              Expanded(child: Text(it.$2, style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text))),
               IconButton(
                 onPressed: ((day[it.$1] as num?) ?? 0) > 0 ? () => coach.logHabit({it.$1: -1}) : null,
                 icon: Icon(PhosphorIconsRegular.minusCircle, color: gc.textTertiary),
               ),
               SizedBox(
                 width: 26,
-                child: Text(faNum((day[it.$1] as num?) ?? 0), textAlign: TextAlign.center, style: AppTheme.f(15, weight: FontWeight.w800, color: gc.text)),
+                child: Text(faNum((day[it.$1] as num?) ?? 0), textAlign: TextAlign.center, style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
               ),
-              IconButton(onPressed: () => coach.logHabit({it.$1: 1}), icon: Icon(PhosphorIconsRegular.plusCircle, color: gc.ember)),
+              IconButton(onPressed: () => coach.logHabit({it.$1: 1}), icon: Icon(PhosphorIconsRegular.plusCircle, color: gc.accent)),
             ]),
           ),
       ]),
@@ -688,8 +698,8 @@ class _DayCard extends StatelessWidget {
       child: SoftCard(
         padding: const EdgeInsets.all(16),
         child: Row(children: [
-          Icon(PhosphorIconsRegular.moonStars, color: gc.info),
-          const SizedBox(width: 10),
+          const IconTile(LookSubject.sleep),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               c == null
@@ -697,7 +707,7 @@ class _DayCard extends StatelessWidget {
                   : known.isEmpty
                       ? 'چک‌این امروز ثبت شد.'
                       : known.join(' · '),
-              style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text, height: 1.6),
+              style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text, height: 1.6),
             ),
           ),
           Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary, textDirection: TextDirection.ltr),

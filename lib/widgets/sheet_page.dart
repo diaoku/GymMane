@@ -6,8 +6,8 @@ import 'package:flutter/material.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
-import 'svg_icon.dart';
 import 'ui_kit.dart';
+import 'glass.dart' show glassBlur;
 
 class SheetPage extends StatefulWidget {
   const SheetPage({
@@ -99,7 +99,7 @@ class _SheetPageState extends State<SheetPage> {
                 builder: (context, child) {
                   final p = (_y / header).clamp(0.0, 1.0);
                   Widget layer = child!;
-                  if (p > 0.01 && fit.blurOn) {
+                  if (p > 0.01 && fit.blurOn && glassBlur) {
                     layer = ImageFiltered(
                       imageFilter: ui.ImageFilter.blur(sigmaX: 6 * p, sigmaY: 6 * p),
                       child: layer,
@@ -250,14 +250,14 @@ class _SheetPageState extends State<SheetPage> {
                         ),
                       ),
                     ),
-                    Positioned(
-                      left: _side,
+                    PositionedDirectional(
+                      start: _side,
                       top: pad.top + _backTop,
-                      child: RoundBtn(icon: Ic.chevronLeft, onTap: widget.onBack),
+                      child: BackBtn(onTap: widget.onBack),
                     ),
-                    Positioned(
-                      left: _side + _backSize + 14,
-                      right: _side + widget.actions.length * 44,
+                    PositionedDirectional(
+                      start: _side + _backSize + 14,
+                      end: _side + widget.actions.length * 44,
                       top: pad.top + _backTop,
                       height: _backSize,
                       child: IgnorePointer(
@@ -266,7 +266,7 @@ class _SheetPageState extends State<SheetPage> {
                           child: Transform.translate(
                             offset: Offset(0, 8 * (1 - d)),
                             child: Align(
-                              alignment: Alignment.centerLeft,
+                              alignment: AlignmentDirectional.centerStart,
                               child: Text(widget.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -277,8 +277,8 @@ class _SheetPageState extends State<SheetPage> {
                       ),
                     ),
                     if (widget.actions.isNotEmpty)
-                      Positioned(
-                        right: _side,
+                      PositionedDirectional(
+                        end: _side,
                         top: pad.top + _backTop + 2,
                         child: Row(children: [
                           for (var i = 0; i < widget.actions.length; i++) ...[

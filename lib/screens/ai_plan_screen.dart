@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../services/plan_share.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/liquid_notch.dart';
 import '../widgets/ui_kit.dart';
@@ -116,7 +117,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(16)),
+                decoration: gc.card(16),
                 child: SelectableText(FitState.planTemplate,
                     style: TextStyle(fontFamily: 'monospace', fontSize: 11.5, color: gc.textSecondary, height: 1.4)),
               ),
@@ -162,8 +163,8 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
           width: 22,
           height: 22,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: gc.emberSoft, shape: BoxShape.circle),
-          child: Text('$n', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.ember)),
+          decoration: BoxDecoration(color: gc.pillFill, shape: BoxShape.circle),
+          child: Text('$n', style: AppTheme.f(12, weight: FontWeight.w700, color: gc.accent)),
         ),
         const SizedBox(width: 12),
         Expanded(

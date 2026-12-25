@@ -10,6 +10,7 @@ import '../models/note.dart';
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'exercise_media.dart';
 import 'exercise_preview.dart';
@@ -150,9 +151,9 @@ class NoteCalendar extends StatelessWidget {
           height: 46,
           margin: const EdgeInsets.all(1.5),
           decoration: BoxDecoration(
-            color: on ? gc.emberSoft : Colors.transparent,
+            color: on ? gc.pillFill : Colors.transparent,
             borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: on ? gc.ember : Colors.transparent),
+            border: Border.all(color: on ? gc.accent : Colors.transparent),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -163,7 +164,7 @@ class NoteCalendar extends StatelessWidget {
                       color: on
                           ? gc.text
                           : isToday
-                              ? gc.ember
+                              ? gc.accent
                               : gc.textSecondary)),
               const SizedBox(height: 4),
               SizedBox(
@@ -364,7 +365,7 @@ class NoteFilterBar extends StatelessWidget {
         children: [
           chip(
             label: t.noteFilterAll,
-            color: gc.ember,
+            color: gc.accent,
             on: selected == null,
             onTap: () => onPick(null),
           ),

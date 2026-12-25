@@ -28,14 +28,14 @@ const _bottom = _pageH - 58;
 const _scale = 2.5;
 const _contentW = _pageW - 2 * _margin;
 
-const _ink = Color(0xFF1A1713);
-const _sub = Color(0xFF5F574F);
-const _faint = Color(0xFF8A8179);
-const _line = Color(0xFFE9E4DE);
-const _soft = Color(0xFFF6F3EF);
-const _accent = Color(0xFF9E4E27);
+const _ink = Color(0xFF10151F);
+const _sub = Color(0xFF4A5568);
+const _faint = Color(0xFF6B7689);
+const _line = Color(0xFFDDE4EE);
+const _soft = Color(0xFFF3F6FB);
+const _accent = Color(0xFF0A58C8);
 const _paper = Color(0xFFFFFFFF);
-const _zebra = Color(0x80F6F3EF);
+const _zebra = Color(0x80F3F6FB);
 
 typedef _Op = void Function(Canvas c);
 

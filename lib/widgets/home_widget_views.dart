@@ -102,7 +102,7 @@ class HeatmapWidgetView extends StatelessWidget {
                           fontFamily: _kDisplay,
                           fontSize: 16,
                           height: 1.2,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w500,
                           color: gc.text)),
                 ),
                 Icon(Icons.local_fire_department_rounded, size: 15, color: gc.accent),
@@ -112,7 +112,7 @@ class HeatmapWidgetView extends StatelessWidget {
                         fontFamily: _kDisplay,
                         fontSize: 15,
                         height: 1.2,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w500,
                         color: gc.accent)),
               ],
             ),
@@ -185,7 +185,7 @@ class StatsWidgetView extends StatelessWidget {
                   style: TextStyle(
                       fontFamily: _kDisplay,
                       fontSize: 14,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w500,
                       color: gc.text)),
             ],
           ),
@@ -202,7 +202,7 @@ class StatsWidgetView extends StatelessWidget {
                         fontFamily: _kDisplay,
                         fontSize: 46,
                         height: 1,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w500,
                         color: gc.text)),
                 const SizedBox(width: 6),
                 Padding(
@@ -242,7 +242,7 @@ class StatsWidgetView extends StatelessWidget {
             Text(value,
                 maxLines: 1,
                 style: TextStyle(
-                    fontFamily: _kDisplay, fontSize: 16, fontWeight: FontWeight.w700, color: gc.text)),
+                    fontFamily: _kDisplay, fontSize: 16, fontWeight: FontWeight.w500, color: gc.text)),
             const SizedBox(height: 1),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -308,7 +308,7 @@ class TodayWidgetView extends StatelessWidget {
                     fontFamily: _kDisplay,
                     fontSize: side * 0.105,
                     height: 1.1,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w500,
                     color: gc.text),
               ),
             ]),
@@ -394,7 +394,7 @@ class WeekWidgetView extends StatelessWidget {
                             fontFamily: _kBody,
                             fontSize: 10.5,
                             height: 1.2,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w500,
                             letterSpacing: 1.2,
                             color: gc.textTertiary)),
                     const SizedBox(height: 4),
@@ -407,14 +407,14 @@ class WeekWidgetView extends StatelessWidget {
                                 fontFamily: _kDisplay,
                                 fontSize: 30,
                                 height: 1,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w500,
                                 color: gc.text)),
                         Text('/$goal',
                             style: TextStyle(
                                 fontFamily: _kDisplay,
                                 fontSize: 16,
                                 height: 1,
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w500,
                                 color: gc.textSecondary)),
                       ],
                     )),
@@ -447,7 +447,7 @@ class WeekWidgetView extends StatelessWidget {
                               fontFamily: _kBody,
                               fontSize: 10,
                               height: 1.2,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w500,
                               color: gc.textTertiary)),
                       const SizedBox(height: 6),
                       Container(
@@ -517,7 +517,7 @@ class BodyWidgetView extends StatelessWidget {
                       style: TextStyle(
                           fontFamily: _kDisplay,
                           fontSize: 15,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w500,
                           color: gc.text)),
                 ),
                 for (int i = 1; i <= heatLevels; i++) ...[
@@ -580,14 +580,14 @@ class MusclesWidgetView extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.clip,
                 softWrap: false,
-                style: TextStyle(fontFamily: _kBody, fontSize: 11.5, fontWeight: FontWeight.w700, color: gc.text)),
+                style: TextStyle(fontFamily: _kBody, fontSize: 11.5, fontWeight: FontWeight.w500, color: gc.text)),
           ),
           const SizedBox(width: 4),
           Text.rich(
             TextSpan(children: [
               TextSpan(
                   text: _n(r.sets),
-                  style: TextStyle(fontFamily: _kDisplay, fontSize: 11.5, fontWeight: FontWeight.w800, color: gc.text)),
+                  style: TextStyle(fontFamily: _kDisplay, fontSize: 11.5, fontWeight: FontWeight.w500, color: gc.text)),
               if (r.target > 0)
                 TextSpan(
                     text: '/${_n(r.target)}',
@@ -636,7 +636,7 @@ class MusclesWidgetView extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     softWrap: false,
-                    style: TextStyle(fontFamily: _kDisplay, fontSize: 15, fontWeight: FontWeight.w800, color: gc.text)),
+                    style: TextStyle(fontFamily: _kDisplay, fontSize: 15, fontWeight: FontWeight.w500, color: gc.text)),
               ),
               Text(titleCase(t.weekTab),
                   style: TextStyle(fontFamily: _kBody, fontSize: 10.5, color: gc.textSecondary)),
@@ -751,7 +751,7 @@ class VesselWidgetView extends StatelessWidget {
                     style: TextStyle(
                         fontFamily: _kDisplay,
                         fontSize: 11,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w500,
                         letterSpacing: 1,
                         color: gc.textSecondary)),
               ),
@@ -781,7 +781,7 @@ class VesselWidgetView extends StatelessWidget {
               child: Text(goal,
                   maxLines: 1,
                   style: TextStyle(
-                      fontFamily: _kBody, fontSize: 12, fontWeight: FontWeight.w700, color: gc.textSecondary)),
+                      fontFamily: _kBody, fontSize: 12, fontWeight: FontWeight.w500, color: gc.textSecondary)),
             ),
           ),
           Positioned(
@@ -810,7 +810,7 @@ class VesselWidgetView extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Text(pill,
                     maxLines: 1,
-                    style: TextStyle(fontFamily: _kDisplay, fontSize: 11.5, fontWeight: FontWeight.w800, color: tone)),
+                    style: TextStyle(fontFamily: _kDisplay, fontSize: 11.5, fontWeight: FontWeight.w500, color: tone)),
               ),
             ),
           ),
@@ -862,10 +862,10 @@ class KcalWidgetView extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontFamily: _kBody, fontSize: 10.5, fontWeight: FontWeight.w700, color: gc.textSecondary)),
+                        fontFamily: _kBody, fontSize: 10.5, fontWeight: FontWeight.w500, color: gc.textSecondary)),
               ),
               Text('${value.round()}',
-                  style: TextStyle(fontFamily: _kDisplay, fontSize: 11, fontWeight: FontWeight.w800, color: gc.text)),
+                  style: TextStyle(fontFamily: _kDisplay, fontSize: 11, fontWeight: FontWeight.w500, color: gc.text)),
               Text(' / $target g',
                   style: TextStyle(
                       fontFamily: _kBody, fontSize: 10, fontWeight: FontWeight.w600, color: gc.textTertiary)),
@@ -901,12 +901,12 @@ class KcalWidgetView extends StatelessWidget {
                               fontFamily: _kDisplay,
                               fontSize: 25,
                               height: 1.05,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w500,
                               color: left < 0 ? gc.danger : gc.text)),
                     ),
                     Text(left < 0 ? t.kcalOver : sentenceCase(t.kcalRemaining),
                         style: TextStyle(
-                            fontFamily: _kBody, fontSize: 9.5, fontWeight: FontWeight.w700, color: gc.textSecondary)),
+                            fontFamily: _kBody, fontSize: 9.5, fontWeight: FontWeight.w500, color: gc.textSecondary)),
                   ]),
                 ),
                 const SizedBox(width: 16),
@@ -923,7 +923,7 @@ class KcalWidgetView extends StatelessWidget {
                             const SizedBox(width: 4),
                             Text('$kcal',
                                 style: TextStyle(
-                                    fontFamily: _kDisplay, fontSize: 18, fontWeight: FontWeight.w800, color: gc.text)),
+                                    fontFamily: _kDisplay, fontSize: 18, fontWeight: FontWeight.w500, color: gc.text)),
                             Flexible(
                               child: Text(' / $goal $unit',
                                   maxLines: 1,
@@ -931,7 +931,7 @@ class KcalWidgetView extends StatelessWidget {
                                   style: TextStyle(
                                       fontFamily: _kBody,
                                       fontSize: 11,
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w500,
                                       color: gc.textTertiary)),
                             ),
                           ])),

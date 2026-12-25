@@ -6,6 +6,7 @@ import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/look.dart';
 import '../../widgets/ui_kit.dart';
 import 'coach_chat.dart';
 import 'coach_habits.dart';
@@ -67,15 +68,15 @@ class _CoachScreenState extends State<CoachScreen> {
                   child: Row(children: [
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('مربی هوشمند', style: AppTheme.f(24, weight: FontWeight.w800, color: gc.text)),
-                        Text(_subtitle(), style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+                        Text('مربی هوشمند', style: AppTheme.f(24, weight: FontWeight.w500, color: gc.text)),
+                        Text(_subtitle(), style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
                       ]),
                     ),
                     if (coach.busy.isNotEmpty)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(end: 8),
                         child: SizedBox(
-                            width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: gc.ember)),
+                            width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: gc.accent)),
                       ),
                     IconButton(icon: Icon(PhosphorIconsRegular.caretRight, color: gc.text, textDirection: TextDirection.ltr), onPressed: fit.goHome),
                   ]),
@@ -153,10 +154,10 @@ class CoachOffline extends StatelessWidget {
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(PhosphorIconsRegular.cloudSlash, size: 48, color: gc.textTertiary),
           const SizedBox(height: 16),
-          Text('مربی هوشمند به سرور نیاز دارد', style: AppTheme.f(18, weight: FontWeight.w800, color: gc.text)),
+          Text('مربی هوشمند به سرور نیاز دارد', style: AppTheme.f(18, weight: FontWeight.w500, color: gc.text)),
           const SizedBox(height: 8),
           Text('این بخش در نسخه‌ی وب که روی سرور خودتان اجرا می‌شود فعال است.',
-              textAlign: TextAlign.center, style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary)),
+              textAlign: TextAlign.center, style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary)),
           const SizedBox(height: 24),
           PrimaryButton(label: 'بازگشت', onTap: fit.goHome),
         ]),
@@ -170,7 +171,9 @@ class CoachNotices extends StatelessWidget {
   const CoachNotices({super.key});
 
   @override
-  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
         if (coach.error != null) CoachBanner(text: coach.error!, danger: true, onClose: coach.clearError),
         if (coach.lastMemory.isNotEmpty) MemoryToast(),
         if (coach.calorieNote != null)
@@ -182,7 +185,7 @@ class CoachNotices extends StatelessWidget {
               coach.clearError();
             },
           ),
-      ]);
+      ]));
 }
 
 /// A coloured message row (errors, red flags, info), with a button when there is something to do.
@@ -198,29 +201,16 @@ class CoachBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gc = context.gc;
-    final color = danger ? gc.danger : gc.info;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withValues(alpha: 0.35)),
-        ),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon ?? (danger ? PhosphorIconsFill.warningCircle : PhosphorIconsFill.info), size: 18, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(text, style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text, height: 1.5)),
-              if (action != null) LinkButton(action!, onTap: onAction ?? () {}),
-            ]),
-          ),
-          if (onClose != null)
-            GestureDetector(onTap: onClose, child: Icon(PhosphorIconsRegular.x, size: 16, color: gc.textSecondary)),
-        ]),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LookNotice(
+        text,
+        icon: icon ?? (danger ? PhosphorIconsFill.warningCircle : PhosphorIconsFill.info),
+        danger: danger,
+        action: action,
+        onAction: onAction,
+        onClose: onClose,
+        closeLabel: 'بستن',
       ),
     );
   }
@@ -252,6 +242,25 @@ class MemoryToast extends StatelessWidget {
   }
 }
 
+/// The frame of every text field of the coach: filled and quiet, blue while typing.
+InputDecoration coachInput(GymColors gc, {String? label, String? hint}) {
+  OutlineInputBorder line(Color c) =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c));
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    isDense: true,
+    filled: true,
+    fillColor: gc.bgRaised,
+    labelStyle: AppTheme.f(15, weight: FontWeight.w400, color: gc.textSecondary),
+    hintStyle: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textTertiary, height: 1.5),
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    border: line(gc.border),
+    enabledBorder: line(gc.border),
+    focusedBorder: line(gc.accent),
+  );
+}
+
 /// Section title with an optional action on the left.
 class CoachSection extends StatelessWidget {
   const CoachSection(this.title, {super.key, this.action, this.onAction});
@@ -264,13 +273,19 @@ class CoachSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     return Padding(
-      padding: const EdgeInsets.only(top: 18, bottom: 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(2, 18, 2, 8),
       child: Row(children: [
-        Expanded(child: Text(title, style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text))),
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Text(title,
+                style: AppTheme.f(15, weight: FontWeight.w400, color: gc.textSecondary, height: 1.4)),
+          ),
+        ),
         if (action != null)
           GestureDetector(
             onTap: onAction,
-            child: Text(action!, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.ember)),
+            child: Text(action!, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.accent)),
           ),
       ]),
     );
@@ -294,7 +309,7 @@ class CoachButton extends StatelessWidget {
       label: busy ? 'در حال فکر کردن…' : label,
       onTap: busy ? null : onTap,
       bg: secondary ? gc.bgRaised2 : null,
-      fg: secondary ? gc.text : null,
+      fg: secondary ? gc.pillText : null,
     );
   }
 }
@@ -310,24 +325,20 @@ Future<String?> askCoachNote(BuildContext context, {required String title, Strin
       child: AlertDialog(
         backgroundColor: gc.bgRaised,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-        title: Text(title, style: AppTheme.f(18, weight: FontWeight.w800, color: gc.text)),
+        title: Text(title, style: AppTheme.f(18, weight: FontWeight.w500, color: gc.text)),
         content: TextField(
           controller: controller,
           autofocus: true,
           minLines: 3,
           maxLines: 6,
-          style: AppTheme.f(14, weight: FontWeight.w500, color: gc.text),
-          decoration: InputDecoration(
-            hintText: hint.isEmpty ? 'توضیح اختیاری برای مربی…' : hint,
-            hintStyle: AppTheme.f(13, weight: FontWeight.w500, color: gc.textTertiary),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          ),
+          style: AppTheme.f(15, weight: FontWeight.w400, color: gc.text),
+          decoration: coachInput(gc, hint: hint.isEmpty ? 'توضیح اختیاری برای مربی…' : hint),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(dctx).pop(), child: Text('لغو', style: TextStyle(color: gc.textSecondary))),
           TextButton(
             onPressed: () => Navigator.of(dctx).pop(controller.text.trim()),
-            child: Text('بفرست', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.ember)),
+            child: Text('بفرست', style: AppTheme.f(15, weight: FontWeight.w400, color: gc.accent)),
           ),
         ],
       ),
@@ -346,15 +357,15 @@ Future<bool> askPhotoConsent(BuildContext context) async {
       child: AlertDialog(
         backgroundColor: gc.bgRaised,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
-        title: Text('ارسال عکس برای تحلیل؟', style: AppTheme.f(18, weight: FontWeight.w800, color: gc.text)),
+        title: Text('ارسال عکس برای تحلیل؟', style: AppTheme.f(18, weight: FontWeight.w500, color: gc.text)),
         content: Text(
             'عکس‌ها روی سرور خودتان ذخیره هستند. با تایید، همین عکس‌ها برای تحلیل به سرویس $provider فرستاده می‌شوند.',
-            style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+            style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
         actions: [
           TextButton(onPressed: () => Navigator.of(dctx).pop(false), child: Text('نه', style: TextStyle(color: gc.textSecondary))),
           TextButton(
             onPressed: () => Navigator.of(dctx).pop(true),
-            child: Text('تایید و ارسال', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.ember)),
+            child: Text('تایید و ارسال', style: AppTheme.f(15, weight: FontWeight.w400, color: gc.accent)),
           ),
         ],
       ),

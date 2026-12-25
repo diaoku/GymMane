@@ -653,10 +653,10 @@ class _MealAiSheetState extends State<_MealAiSheet> {
                     height: 24,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: active ? gc.accent : Colors.transparent,
+                      color: active ? gc.buttonMain : Colors.transparent,
                       border: Border.all(color: active ? gc.accent : gc.textTertiary, width: 1.5),
                     ),
-                    child: active ? Icon(PhosphorIconsBold.check, size: 13, color: gc.onEmber) : null,
+                    child: active ? Icon(PhosphorIconsBold.check, size: 13, color: gc.onPrimary) : null,
                   ),
                 ),
               ),

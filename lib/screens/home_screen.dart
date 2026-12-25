@@ -11,6 +11,7 @@ import '../models/exercise.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/day_off_sheet.dart';
@@ -520,7 +521,7 @@ class HomeScreen extends StatelessWidget {
               child: Container(
                 width: 92,
                 height: 92,
-                decoration: BoxDecoration(color: gc.emberSoft, shape: BoxShape.circle),
+                decoration: BoxDecoration(color: gc.pillFill, shape: BoxShape.circle),
               ),
             ),
             Positioned(
@@ -542,8 +543,8 @@ class HomeScreen extends StatelessWidget {
                       Container(
                         width: 16,
                         height: 16,
-                        decoration: BoxDecoration(color: gc.ember, shape: BoxShape.circle),
-                        child: Center(child: SvgPathIcon(Ic.checkBold, size: 8, color: gc.onEmber)),
+                        decoration: BoxDecoration(color: gc.buttonMain, shape: BoxShape.circle),
+                        child: Center(child: SvgPathIcon(Ic.checkBold, size: 8, color: gc.onPrimary)),
                       ),
                       const SizedBox(width: 7),
                     ],
@@ -672,12 +673,12 @@ class HomeScreen extends StatelessWidget {
               width: 32,
               height: 32,
               decoration: BoxDecoration(
-                color: done ? gc.ember : gc.bgRaised2,
+                color: done ? gc.buttonMain : gc.bgRaised2,
                 shape: BoxShape.circle,
-                border: isToday && !done ? Border.all(color: gc.ember, width: 2) : null,
+                border: isToday && !done ? Border.all(color: gc.accent, width: 2) : null,
               ),
               child: done
-                  ? Center(child: SvgPathIcon(Ic.checkBold, size: 13, color: gc.onEmber))
+                  ? Center(child: SvgPathIcon(Ic.checkBold, size: 13, color: gc.onPrimary))
                   : off != null
                       ? Icon(dayOffIcon(off), size: 15, color: gc.textSecondary)
                       : fit.restOn(date)

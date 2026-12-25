@@ -3,12 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../app/page_bits.dart' show shownPattern;
 import '../l10n/l10n.dart';
 import '../models/workout.dart';
 import '../services/trend_math.dart';
 import '../state/fit_state.dart';
 import '../app/desktop.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/charts.dart';
@@ -424,7 +426,7 @@ class _TrendScreenState extends State<TrendScreen> {
     return Material(
       color: gc.bg,
       child: Stack(children: [
-        Positioned.fill(child: AppBackground(pattern: fit.bgPattern, photo: fit.bgPhotoPath, dim: fit.bgDim)),
+        Positioned.fill(child: AppBackground(pattern: shownPattern, photo: fit.bgPhotoPath, dim: fit.bgDim)),
         SafeArea(
           bottom: false,
           child: Column(
@@ -469,7 +471,7 @@ class _TrendScreenState extends State<TrendScreen> {
 
   Widget _card(GymColors gc, List<Widget> rows) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        decoration: gc.card(22),
         child: Column(children: [
           for (final (i, r) in rows.indexed) ...[
             if (i > 0) Divider(height: 1, thickness: 1, color: gc.border.withValues(alpha: 0.6)),

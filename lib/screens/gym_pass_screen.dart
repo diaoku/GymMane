@@ -13,6 +13,7 @@ import '../services/screen_awake.dart';
 import '../services/quick_tiles.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/entrance.dart';
 import '../widgets/glass.dart';
@@ -602,12 +603,12 @@ class _PassEditorState extends State<_PassEditor> {
                     duration: const Duration(milliseconds: 200),
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     decoration: BoxDecoration(
-                      color: f == _format ? gc.ember : gc.bgRaised2,
+                      color: f == _format ? gc.buttonMain : gc.bgRaised2,
                       borderRadius: BorderRadius.circular(100),
                     ),
                     child: Text(passFormatLabel(f),
                         style: AppTheme.f(12.5,
-                            weight: FontWeight.w700, color: f == _format ? gc.onEmber : gc.textSecondary)),
+                            weight: FontWeight.w700, color: f == _format ? gc.onPrimary : gc.textSecondary)),
                   ),
                 ),
             ]),

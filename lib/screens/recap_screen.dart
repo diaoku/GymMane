@@ -16,6 +16,7 @@ import '../services/health_metrics.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/look.dart';
 import '../widgets/body_map.dart';
 import '../widgets/exercise_media.dart';
 import '../widgets/exercise_preview.dart';
@@ -898,7 +899,7 @@ class _RecapScreenState extends State<RecapScreen> {
               child: Container(
               margin: const EdgeInsets.only(bottom: 8),
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(16)),
+              decoration: gc.card(16),
               child: Row(children: [
                 Icon(PhosphorIconsRegular.trophy, size: 18, color: gc.textSecondary),
                 const SizedBox(width: 12),

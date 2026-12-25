@@ -1857,11 +1857,11 @@ class _SupplementEditorState extends State<_SupplementEditor> with _StickerDraft
                             height: 40,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: on ? gc.accent : gc.bgRaised2,
+                              color: on ? gc.buttonMain : gc.bgRaised2,
                               borderRadius: BorderRadius.circular(13),
                             ),
                             child: Text(t.weekdayInitial(d),
-                                style: AppTheme.f(13.5, weight: FontWeight.w800, color: on ? gc.onEmber : gc.textSecondary)),
+                                style: AppTheme.f(13.5, weight: FontWeight.w800, color: on ? gc.onPrimary : gc.textSecondary)),
                           ),
                         ),
                       ),
@@ -2166,13 +2166,13 @@ class _Chip extends StatelessWidget {
       scale: 0.94,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-        decoration: BoxDecoration(color: selected ? gc.accent : gc.bgRaised2, borderRadius: BorderRadius.circular(100)),
+        decoration: BoxDecoration(color: selected ? gc.buttonMain : gc.bgRaised2, borderRadius: BorderRadius.circular(100)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: selected ? gc.onEmber : gc.textSecondary),
+            Icon(icon, size: 12, color: selected ? gc.onPrimary : gc.textSecondary),
             const SizedBox(width: 6),
           ],
-          Text(label, style: AppTheme.f(12.5, weight: FontWeight.w700, color: selected ? gc.onEmber : gc.text)),
+          Text(label, style: AppTheme.f(12.5, weight: FontWeight.w700, color: selected ? gc.onPrimary : gc.text)),
         ]),
       ),
     );

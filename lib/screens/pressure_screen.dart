@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../app/page_bits.dart' show shownPattern;
 import '../l10n/l10n.dart';
 import '../models/measure.dart';
 import '../services/health_metrics.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_background.dart';
 import '../widgets/charts.dart';
@@ -256,7 +258,7 @@ class _PressureScreenState extends State<PressureScreen> {
     return Material(
       color: gc.bg,
       child: Stack(children: [
-        Positioned.fill(child: AppBackground(pattern: fit.bgPattern, photo: fit.bgPhotoPath, dim: fit.bgDim)),
+        Positioned.fill(child: AppBackground(pattern: shownPattern, photo: fit.bgPhotoPath, dim: fit.bgDim)),
         SafeArea(
           bottom: false,
           child: Column(
@@ -348,7 +350,7 @@ class _PressureScreenState extends State<PressureScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        decoration: gc.card(22),
         child: Column(children: [
           for (final (i, row) in [
             _line(gc, '${t.recapAvgLabel} · ${_rangeLabel(range).toLowerCase()}', '${_pair(avgSys, avgDia)} mmHg',

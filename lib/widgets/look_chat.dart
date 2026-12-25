@@ -61,9 +61,12 @@ class ChatBubble extends StatelessWidget {
 /// Opens the coach. Belongs into the page header (LookTitle.ring), never floating over the content,
 /// where it would cover buttons of the page.
 class ChatButton extends StatelessWidget {
-  const ChatButton({super.key, required this.onTap, required this.semanticLabel, this.unread = false});
+  const ChatButton(
+      {super.key, required this.onTap, required this.semanticLabel, this.unread = false, this.size = defaultSize});
 
-  static const size = 46.0;
+  static const defaultSize = 46.0;
+
+  final double size;
 
   final VoidCallback onTap;
   final String semanticLabel;
@@ -116,12 +119,14 @@ class BlueRoundButton extends StatelessWidget {
     required this.onTap,
     required this.semanticLabel,
     this.size = 44,
+    this.onLongPress,
   });
 
   final IconData icon;
   final VoidCallback? onTap;
   final String semanticLabel;
   final double size;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -133,6 +138,7 @@ class BlueRoundButton extends StatelessWidget {
       label: semanticLabel,
       child: Pressable.builder(
         onTap: onTap,
+        onLongPress: onLongPress,
         scale: 0.92,
         builder: (context, down) => Container(
           width: size,

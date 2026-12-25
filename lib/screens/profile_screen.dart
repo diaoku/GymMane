@@ -13,6 +13,7 @@ import '../services/food_library.dart';
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/fairy_lights.dart';
 import '../widgets/entrance.dart';
@@ -408,7 +409,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                         height: 6 + 52 * v,
                         decoration: BoxDecoration(
                           color: m == thisMonth
-                              ? gc.ember
+                              ? gc.accent
                               : (months[m - 1] > 0 ? gc.textTertiary : gc.bgRaised2),
                           borderRadius: BorderRadius.circular(5),
                         ),
@@ -586,7 +587,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
           final (icon, value, label) = cells[i];
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 13),
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(18)),
+            decoration: gc.card(18),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 15, color: gc.text),
               const SizedBox(width: 7),
@@ -646,14 +647,13 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                         height: 36,
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
-                          color: gc.text,
+                          color: gc.buttonMain,
                           borderRadius: BorderRadius.circular(18),
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 18)],
                         ),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(PhosphorIconsRegular.camera, size: 16, color: gc.bg),
+                          Icon(PhosphorIconsRegular.camera, size: 16, color: gc.onPrimary),
                           const SizedBox(width: 7),
-                          Text(t.addPhoto, style: AppTheme.f(13, weight: FontWeight.w800, color: gc.bg)),
+                          Text(t.addPhoto, style: AppTheme.f(14, weight: FontWeight.w400, color: gc.onPrimary)),
                         ]),
                       ),
                     ),
@@ -795,7 +795,7 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
                     colors: const [Color(0x00000000), Color(0x8C000000), Color(0xFF000000)],
                     stops: [0, edge * 0.55, edge],
                   ).createShader(rect),
-                  child: blurEffects
+                  child: glassBlur
                       ? ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: zoomed)
                       : zoomed,
                 ),

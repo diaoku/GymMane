@@ -10,6 +10,7 @@ import '../models/workout.dart';
 import '../services/plan_pdf.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/entrance.dart';
@@ -313,9 +314,9 @@ class RoutinesScreen extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
             decoration: BoxDecoration(
-              color: active ? gc.ember : gc.bgRaised,
+              color: active ? gc.buttonMain : gc.bgRaised,
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: active ? gc.ember : gc.border),
+              border: Border.all(color: active ? gc.accent : gc.border),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (icon != null) ...[
@@ -324,7 +325,7 @@ class RoutinesScreen extends StatelessWidget {
               ],
               Text(label,
                   style: AppTheme.f(12.5,
-                      weight: FontWeight.w600, color: active ? gc.onEmber : (icon != null ? gc.textSecondary : gc.text))),
+                      weight: FontWeight.w600, color: active ? gc.onPrimary : (icon != null ? gc.textSecondary : gc.text))),
             ]),
           ),
         );
@@ -429,8 +430,8 @@ class RoutinesScreen extends StatelessWidget {
           Container(
             width: 38,
             height: 38,
-            decoration: BoxDecoration(color: gc.emberSoft, borderRadius: BorderRadius.circular(11)),
-            child: Icon(icon, size: 19, color: gc.ember),
+            decoration: BoxDecoration(color: gc.pillFill, borderRadius: BorderRadius.circular(11)),
+            child: Icon(icon, size: 19, color: gc.accent),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -506,8 +507,8 @@ class RoutinesScreen extends StatelessWidget {
             Container(
               width: 42,
               height: 42,
-              decoration: BoxDecoration(color: gc.emberSoft, borderRadius: BorderRadius.circular(12)),
-              child: Icon(PhosphorIconsRegular.stack, size: 20, color: gc.ember),
+              decoration: BoxDecoration(color: gc.pillFill, borderRadius: BorderRadius.circular(12)),
+              child: Icon(PhosphorIconsRegular.stack, size: 20, color: gc.accent),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -564,7 +565,7 @@ class RoutinesScreen extends StatelessWidget {
                         color: i < step
                             ? gc.sage
                             : i == step
-                                ? gc.ember
+                                ? gc.accent
                                 : gc.bgRaised2,
                         borderRadius: BorderRadius.circular(3),
                       ),
@@ -780,7 +781,7 @@ class RoutinesScreen extends StatelessWidget {
       key: ValueKey('rot-$stepId'),
       margin: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
-        color: isNext ? gc.emberSoft : gc.bgRaised,
+        color: isNext ? gc.pillFill : gc.bgRaised,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(children: [
@@ -796,13 +797,13 @@ class RoutinesScreen extends StatelessWidget {
                   height: 30,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: isNext ? gc.ember : (done ? gc.sageSoft : gc.bgRaised2),
+                    color: isNext ? gc.buttonMain : (done ? gc.sageSoft : gc.bgRaised2),
                     shape: BoxShape.circle,
                   ),
                   child: done
                       ? Icon(PhosphorIconsBold.check, size: 13, color: gc.sage)
                       : Text(letter,
-                          style: AppTheme.f(13, weight: FontWeight.w800, color: isNext ? gc.onEmber : gc.text)),
+                          style: AppTheme.f(13, weight: FontWeight.w800, color: isNext ? gc.onPrimary : gc.text)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -823,7 +824,7 @@ class RoutinesScreen extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: AppTheme.f(11.5,
                             weight: isNext ? FontWeight.w700 : FontWeight.w500,
-                            color: isNext ? gc.ember : gc.textTertiary),
+                            color: isNext ? gc.accent : gc.textTertiary),
                       ),
                     ],
                   ),
@@ -966,7 +967,7 @@ class RoutinesScreen extends StatelessWidget {
             Text(t.weekdayShort(weekday),
                 maxLines: 1,
                 softWrap: false,
-                style: AppTheme.f(14, weight: FontWeight.w600, color: isToday ? gc.ember : gc.text)),
+                style: AppTheme.f(14, weight: FontWeight.w600, color: isToday ? gc.accent : gc.text)),
             const SizedBox(width: 14),
             if (moved) ...[
               Icon(PhosphorIconsBold.arrowsLeftRight, size: 12, color: gc.brass),

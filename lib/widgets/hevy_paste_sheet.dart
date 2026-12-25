@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../l10n/l10n.dart';
 import '../services/workout_import.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
 import 'ui_kit.dart';
@@ -153,8 +154,8 @@ class _HevyPasteSheetState extends State<_HevyPasteSheet> {
                   Container(
                     width: 38,
                     height: 38,
-                    decoration: BoxDecoration(color: gc.emberSoft, borderRadius: BorderRadius.circular(11)),
-                    child: Icon(PhosphorIconsRegular.barbell, size: 19, color: gc.ember),
+                    decoration: BoxDecoration(color: gc.pillFill, borderRadius: BorderRadius.circular(11)),
+                    child: Icon(PhosphorIconsRegular.barbell, size: 19, color: gc.accent),
                   ),
                   const SizedBox(width: 12),
                   Expanded(

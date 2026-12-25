@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/route_view.dart';
 import '../widgets/entrance.dart';
@@ -84,7 +85,7 @@ class HistoryScreen extends StatelessWidget {
 
   Widget _empty(GymColors gc) => Container(
         padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 24),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        decoration: gc.card(22),
         child: Column(children: [
           Icon(PhosphorIconsRegular.calendarBlank, size: 30, color: gc.textTertiary),
           const SizedBox(height: 12),
@@ -113,7 +114,7 @@ class _MonthCard extends StatelessWidget {
     final minutes = (now.seconds % 3600) ~/ 60;
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      decoration: gc.card(22),
       child: Column(children: [
         Row(children: [
           _arrow(gc, PhosphorIconsBold.caretLeft, t.notePrevMonth, () => fit.shiftHistoryMonth(-1)),
@@ -224,15 +225,15 @@ class _MonthCard extends StatelessWidget {
                         height: 32,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: on ? gc.accent : Colors.transparent,
+                          color: on ? gc.buttonMain : Colors.transparent,
                           shape: BoxShape.circle,
-                          border: isToday && !on ? Border.all(color: gc.ember, width: 1.4) : null,
+                          border: isToday && !on ? Border.all(color: gc.accent, width: 1.4) : null,
                         ),
                         child: Text('$n',
                             style: AppTheme.f(13,
                                 weight: on || isToday ? FontWeight.w800 : FontWeight.w500,
                                 color: on
-                                    ? gc.onEmber
+                                    ? gc.onPrimary
                                     : future
                                         ? gc.textTertiary.withValues(alpha: 0.5)
                                         : gc.textSecondary)),
@@ -271,7 +272,7 @@ class WorkoutHistoryCard extends StatelessWidget {
       onTap: () => fit.openWorkout(s),
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+        decoration: gc.card(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(

@@ -8,6 +8,7 @@ import '../models/workout.dart';
 import '../services/fit_export.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/ui_kit.dart';
@@ -165,7 +166,7 @@ class _StravaSheetState extends State<_StravaSheet> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: on
-                ? gc.ember
+                ? gc.buttonMain
                 : has
                     ? gc.accentSoft
                     : Colors.transparent,
@@ -176,7 +177,7 @@ class _StravaSheetState extends State<_StravaSheet> {
               style: AppTheme.f(14,
                   weight: has ? FontWeight.w800 : FontWeight.w500,
                   color: on
-                      ? gc.onEmber
+                      ? gc.onPrimary
                       : has
                           ? gc.accent
                           : gc.textTertiary)),

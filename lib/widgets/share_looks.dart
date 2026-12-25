@@ -228,7 +228,7 @@ class ShareLook extends StatelessWidget {
       .copyWith(fontFamily: 'Archivo', fontVariations: [const ui.FontVariation('wdth', 125), ui.FontVariation('wght', weight)]);
 
   TextStyle _mono(double size, {bool bold = false, double alpha = 1, double height = 1.25}) => _base(size, alpha: alpha, height: height)
-      .copyWith(fontFamily: 'SpaceMono', fontWeight: bold ? FontWeight.w700 : FontWeight.w400);
+      .copyWith(fontFamily: 'SpaceMono', fontWeight: bold ? FontWeight.w600 : FontWeight.w400);
 
   TextStyle _serif(double size, {bool italic = false, double alpha = 1, double height = 1.1}) => _base(size, alpha: alpha, height: height)
       .copyWith(fontFamily: 'InstrumentSerif', fontStyle: italic ? FontStyle.italic : FontStyle.normal);

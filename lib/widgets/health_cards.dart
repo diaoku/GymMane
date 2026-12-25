@@ -11,6 +11,7 @@ import '../services/health_metrics.dart';
 import '../services/health_steps.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import '../theme/app_theme.dart';
 import 'charts.dart';
 import 'entrance.dart';
@@ -122,7 +123,7 @@ class HealthCard extends StatelessWidget {
       scale: 0.98,
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(26)),
+        decoration: gc.card(26),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -399,7 +400,7 @@ class HealthTile extends StatelessWidget {
           : (granted ? () => showHealthDetail(context, metric) : () => _allow(metric)),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        decoration: gc.card(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -467,7 +468,7 @@ class _StepsTile extends StatelessWidget {
       onTap: () => showStepsSheet(context),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 15, 16, 15),
-        decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+        decoration: gc.card(22),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -541,11 +542,11 @@ void showHealthPicker(BuildContext context) {
                     child: Container(
                       height: 42,
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      decoration: BoxDecoration(color: gc.text, borderRadius: BorderRadius.circular(100)),
+                      decoration: BoxDecoration(color: gc.buttonMain, borderRadius: BorderRadius.circular(buttonRadius)),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(PhosphorIconsBold.checks, size: 16, color: gc.bg),
+                        Icon(PhosphorIconsBold.checks, size: 16, color: gc.onPrimary),
                         const SizedBox(width: 8),
-                        Text(t.healthAllowAll, style: AppTheme.f(14, weight: FontWeight.w800, color: gc.bg)),
+                        Text(t.healthAllowAll, style: AppTheme.f(14, weight: FontWeight.w800, color: gc.onPrimary)),
                       ]),
                     ),
                   ),

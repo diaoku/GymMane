@@ -683,7 +683,7 @@ class _EmblemPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 100);
-    final starColor = variant == EmblemVariant.about ? gc.ember : gc.accent;
+    final starColor = variant == EmblemVariant.about ? gc.accent : gc.accent;
 
     if (variant != EmblemVariant.settings) {
       final ringColor = variant == EmblemVariant.about ? gc.border : gc.accent;

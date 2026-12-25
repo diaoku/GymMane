@@ -5,6 +5,7 @@ import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/look.dart';
 import '../../widgets/ui_kit.dart';
 import 'coach_meals.dart' show askNewMenu;
 import 'coach_page.dart';
@@ -23,7 +24,7 @@ class CoachWeek extends StatelessWidget {
     final goals = fit.activeGoals;
     final age = weekAge;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 120),
       children: [
         BlockCard(),
         if (coach.stalled.isNotEmpty) StallCard(),
@@ -35,7 +36,7 @@ class CoachWeek extends StatelessWidget {
           SoftCard(
             child: Text(
                 'مربی با توجه به تمرین‌های ثبت‌شده، اهداف، آسیب‌ها، باشگاه‌ها و هر چیزی که در حافظه‌اش هست، برنامه‌ی ۷ روز آینده را می‌سازد.',
-                style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.7)),
+                style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
           )
         else ...[
           if ('${week['red_flag'] ?? ''}'.isNotEmpty) CoachBanner(text: '${week['red_flag']}', danger: true),
@@ -43,7 +44,7 @@ class CoachWeek extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Expanded(child: Text('خلاصه‌ی هفته', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text))),
+                Expanded(child: Text('خلاصه‌ی هفته', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text))),
                 if (week['deload'] == true)
                   Pill(label: 'هفته‌ی دیلود', bg: gc.sageSoft, fg: gc.text, onTap: () {}, fontSize: 11.5),
               ]),
@@ -54,13 +55,13 @@ class CoachWeek extends StatelessWidget {
                         : age < 7
                             ? '${faNum(age)} روز پیش ساخته شده'
                             : '${faNum(age)} روز پیش ساخته شده؛ وقت برنامه‌ی تازه است',
-                    style: AppTheme.f(12, weight: FontWeight.w600, color: age < 7 ? gc.textTertiary : gc.brass)),
+                    style: AppTheme.f(12, weight: FontWeight.w600, color: age < 7 ? gc.textTertiary : gc.warn)),
               const SizedBox(height: 8),
-              Text('${week['summary_fa'] ?? ''}', style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.text, height: 1.7)),
+              Text('${week['summary_fa'] ?? ''}', style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.text, height: 1.7)),
               if ('${week['focus_fa'] ?? ''}'.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text('تمرکز: ${week['focus_fa']}',
-                    style: AppTheme.f(13, weight: FontWeight.w700, color: gc.ember, height: 1.6)),
+                    style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
               ],
             ]),
           ),
@@ -73,7 +74,7 @@ class CoachWeek extends StatelessWidget {
             if ('${n['notes_fa'] ?? ''}'.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('${n['notes_fa']}', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+                child: Text('${n['notes_fa']}', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
               ),
           ],
           const CoachSection('روزهای هفته'),
@@ -132,15 +133,15 @@ class _DayCardState extends State<_DayCard> {
       _ => 'استراحت',
     };
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: SoftCard(
         padding: const EdgeInsets.all(14),
-        borderColor: isToday ? gc.ember : null,
+        borderColor: isToday ? gc.accent : null,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Pressable(
             onTap: () => setState(() => _open = !_open),
             child: Row(children: [
-              Text(weekdayFa[d['weekday']] ?? '', style: AppTheme.f(15, weight: FontWeight.w800, color: gc.text)),
+              Text(weekdayFa[d['weekday']] ?? '', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
               const SizedBox(width: 8),
               Pill(label: type, bg: gc.bgRaised2, fg: gc.textSecondary, onTap: () => setState(() => _open = !_open), fontSize: 11),
               const SizedBox(width: 8),
@@ -151,7 +152,7 @@ class _DayCardState extends State<_DayCard> {
                         .join('، '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)),
+                    style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
               ),
               Icon(_open ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown, size: 16, color: gc.textSecondary),
             ]),
@@ -191,7 +192,7 @@ class DayView extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('${c['name_fa'] ?? c['name']} · ${faNum(c['minutes'] as num? ?? 0)} دقیقه'
                     '${((c['km'] as num?) ?? 0) > 0 ? ' · ${faNum(c['km'] as num)} کیلومتر' : ''}',
-                    style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
+                    style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
                 if ('${c['intensity_fa'] ?? ''}'.isNotEmpty) small('${c['intensity_fa']}'),
                 if (((c['hr_zone'] as num?) ?? 0) > 0) small('زون ضربان ${faNum(c['hr_zone'] as num)}'),
                 if ('${c['intervals_fa'] ?? ''}'.isNotEmpty) small('${c['intervals_fa']}'),
@@ -201,7 +202,7 @@ class DayView extends StatelessWidget {
         ),
       if ('${day['cooldown_fa'] ?? ''}'.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: small('سرد کردن: ${day['cooldown_fa']}')),
       if ('${day['notes_fa'] ?? ''}'.isNotEmpty)
-        Padding(padding: const EdgeInsets.only(top: 6), child: small('${day['notes_fa']}', color: gc.ember)),
+        Padding(padding: const EdgeInsets.only(top: 6), child: small('${day['notes_fa']}', color: gc.accent)),
     ]);
   }
 }
@@ -220,7 +221,7 @@ class ExerciseTile extends StatelessWidget {
       'mobility' => ('تحرک‌پذیری', gc.sage),
       'core' => ('میان‌تنه', gc.info),
       'cardio' => ('هوازی', gc.danger),
-      _ => (null, gc.ember),
+      _ => (null, gc.accent),
     };
     String setText(Map s) {
       final reps = (s['reps'] as num?) ?? 0;
@@ -243,18 +244,18 @@ class ExerciseTile extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text('${e['name_fa'] ?? ''}'.isEmpty ? '${e['name']}' : '${e['name_fa']}',
-                style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
+                style: AppTheme.f(15, weight: FontWeight.w500, color: gc.text)),
           ),
           if (cat.$1 != null) Text(cat.$1!, style: AppTheme.f(11, weight: FontWeight.w700, color: cat.$2)),
         ]),
-        Ltr(child: Text('${e['name']}', style: AppTheme.f(11, weight: FontWeight.w500, color: gc.textTertiary))),
+        Ltr(child: Text('${e['name']}', style: AppTheme.f(12.5, weight: FontWeight.w400, color: gc.textTertiary))),
         const SizedBox(height: 6),
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final s in sets)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(100)),
-              child: Text(setText(s), style: AppTheme.f(12, weight: FontWeight.w700, color: gc.text)),
+              child: Text(setText(s), style: AppTheme.f(13, weight: FontWeight.w500, color: gc.text)),
             ),
         ]),
         if (((e['rest_sec'] as num?) ?? 0) > 0 || '${e['tempo'] ?? ''}'.isNotEmpty)
@@ -265,20 +266,20 @@ class ExerciseTile extends StatelessWidget {
                 if (((e['rest_sec'] as num?) ?? 0) > 0) 'استراحت ${faNum(e['rest_sec'] as num)} ثانیه',
                 if ('${e['tempo'] ?? ''}'.isNotEmpty) 'تمپو ${e['tempo']}',
               ].join(' · '),
-              style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary),
+              style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary),
             ),
           ),
         if ('${e['cue_fa'] ?? ''}'.isNotEmpty)
-          Text('${e['cue_fa']}', style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+          Text('${e['cue_fa']}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
         if ('${e['how_fa'] ?? ''}'.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text('اجرا: ${e['how_fa']}', style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+            child: Text('اجرا: ${e['how_fa']}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
           ),
         if ('${e['mistakes_fa'] ?? ''}'.isNotEmpty)
-          Text('اشتباه رایج: ${e['mistakes_fa']}', style: AppTheme.f(12, weight: FontWeight.w500, color: gc.brass, height: 1.6)),
+          Text('اشتباه رایج: ${e['mistakes_fa']}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.warn, height: 1.6)),
         if ('${e['alt'] ?? ''}'.isNotEmpty)
-          Text('جایگزین: ${e['alt']}', style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary)),
+          Text('جایگزین: ${e['alt']}', style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textTertiary)),
       ]),
     );
   }
@@ -295,25 +296,20 @@ class MacroRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gc = context.gc;
-    Widget cell(String label, Object? v, String unit, Color color) => Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            margin: const EdgeInsetsDirectional.only(end: 6),
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
-            child: Column(children: [
-              Text(v is num ? faNum(v) : '-', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
-              Text('$label $unit', style: AppTheme.f(10.5, weight: FontWeight.w600, color: gc.textSecondary)),
-            ]),
-          ),
-        );
-    return Row(children: [
-      cell('کالری', kcal, '', gc.ember),
-      cell('پروتئین', protein, 'g', gc.danger),
-      cell('کربو', carbs, 'g', gc.brass),
-      cell('چربی', fat, 'g', gc.info),
-      if (water != null) cell('آب', water, 'L', gc.sage),
-    ]);
+    // The same five numbers as on the food page: equal columns, no colours that would mean something else.
+    return SoftCard(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+      child: StatRow([
+        for (final (label, v, unit) in [
+          ('کالری', kcal, ''),
+          ('پروتئین', protein, 'g'),
+          ('کربو', carbs, 'g'),
+          ('چربی', fat, 'g'),
+          if (water != null) ('آب', water, 'L'),
+        ])
+          LookStat(v is num ? faNum(v) : '-', '$label $unit'.trim()),
+      ]),
+    );
   }
 }
 
@@ -373,10 +369,10 @@ class GoalProposalCard extends StatelessWidget {
         child: SoftCard(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(title, style: AppTheme.f(15.5, weight: FontWeight.w800, color: gc.text)),
+            Text(title, style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
             const SizedBox(height: 6),
             for (final line in lines)
-              Text(line, style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.textSecondary, height: 1.7)),
+              Text(line, style: AppTheme.f(14.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.7)),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(child: PrimaryButton(label: yes, onTap: onYes)),
@@ -400,23 +396,23 @@ class ReviewNote extends StatelessWidget {
     final fixed = review['fixed'] == true;
     final issues = [for (final i in (review['issues_fa'] as List?) ?? const []) '$i'];
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 12),
       child: SoftCard(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(fixed ? PhosphorIconsFill.wrench : PhosphorIconsFill.sealCheck, size: 18, color: fixed ? gc.brass : gc.sage),
+            Icon(fixed ? PhosphorIconsFill.wrench : PhosphorIconsFill.sealCheck, size: 18, color: fixed ? gc.warn : gc.sage),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                   fixed ? 'بازبین ایراد گرفت و برنامه اصلاح شد' : 'تایید شده توسط مدل بازبین',
-                  style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
+                  style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
             ),
             if (review['score'] is num)
-              Text('${faNum(review['score'] as num)}/۱۰', style: AppTheme.f(13, weight: FontWeight.w800, color: gc.ember)),
+              Text('${faNum(review['score'] as num)}/۱۰', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.textSecondary)),
           ]),
           for (final i in issues)
-            Text('• $i', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+            Text('• $i', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
         ]),
       ),
     );
@@ -465,8 +461,8 @@ class _BlockCardState extends State<BlockCard> {
         child: SoftCard(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            Icon(PhosphorIconsRegular.stairs, color: gc.ember),
-            const SizedBox(width: 10),
+            const IconTile(LookSubject.training, icon: PhosphorIconsBold.stairs),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                   coach.busy.contains('block')
@@ -474,7 +470,7 @@ class _BlockCardState extends State<BlockCard> {
                       : b == null
                           ? 'ساخت برنامه‌ی چندهفته‌ای (۴ تا ۱۲ هفته، با دیلود و هفته‌ی تست)'
                           : 'بلوک قبلی تمام شد؛ بلوک جدید بسازید',
-                  style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
+                  style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
             ),
           ]),
         ),
@@ -488,11 +484,11 @@ class _BlockCardState extends State<BlockCard> {
         Pressable(
           onTap: () => setState(() => _open = !_open),
           child: Row(children: [
-            Icon(PhosphorIconsFill.stairs, color: gc.ember, size: 20),
+            Icon(PhosphorIconsFill.stairs, color: gc.accent, size: 20),
             const SizedBox(width: 8),
             Expanded(
               child: Text('${b['name_fa']} · هفته‌ی ${faNum(w)} از ${faNum(weeks.length)}',
-                  style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
+                  style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
             ),
             if (now?['deload'] == true) Pill(label: 'دیلود', bg: gc.sageSoft, fg: gc.text, onTap: () {}, fontSize: 11),
             if (now?['test'] == true) Pill(label: 'هفته‌ی تست', bg: gc.ember, fg: gc.onEmber, onTap: () {}, fontSize: 11),
@@ -502,7 +498,7 @@ class _BlockCardState extends State<BlockCard> {
         const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(value: w / weeks.length, minHeight: 6, color: gc.ember, backgroundColor: gc.bgRaised2),
+          child: LinearProgressIndicator(value: w / weeks.length, minHeight: 6, color: gc.accent, backgroundColor: gc.bgRaised2),
         ),
         if (now != null) ...[
           const SizedBox(height: 8),
@@ -523,7 +519,7 @@ class _BlockCardState extends State<BlockCard> {
           const SizedBox(height: 8),
           GestureDetector(
             onTap: _create,
-            child: Text('بلوک جدید', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.ember)),
+            child: Text('بلوک جدید', style: AppTheme.f(14, weight: FontWeight.w400, color: gc.accent)),
           ),
         ],
       ]),
@@ -535,8 +531,8 @@ class _BlockCardState extends State<BlockCard> {
       : Padding(
           padding: const EdgeInsets.only(top: 3),
           child: Text.rich(TextSpan(children: [
-            TextSpan(text: '$name: ', style: AppTheme.f(12.5, weight: FontWeight.w800, color: gc.text)),
-            TextSpan(text: '$v', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+            TextSpan(text: '$name: ', style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.text)),
+            TextSpan(text: '$v', style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary)),
           ]), style: const TextStyle(height: 1.6)),
         );
 }
@@ -549,21 +545,20 @@ class StallCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 12),
       child: SoftCard(
         padding: const EdgeInsets.all(14),
-        borderColor: gc.brass,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Icon(PhosphorIconsFill.trendDown, color: gc.brass, size: 20),
-            const SizedBox(width: 8),
-            Text('پیشرفت متوقف شده', style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
+            const IconTile(LookSubject.neutral, icon: PhosphorIconsBold.trendDown),
+            const SizedBox(width: 12),
+            Text('پیشرفت متوقف شده', style: AppTheme.f(16, weight: FontWeight.w500, color: gc.text)),
           ]),
           const SizedBox(height: 6),
           for (final x in coach.stalled) _lift(gc, x),
           const SizedBox(height: 6),
           Text('مربی در برنامه‌ی هفته‌ی بعد برای هر کدام واریاسیون، رنج تکرار یا دیلود جدید می‌گذارد.',
-              style: AppTheme.f(12, weight: FontWeight.w600, color: gc.ember, height: 1.6)),
+              style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
         ]),
       ),
     );
@@ -580,7 +575,7 @@ class StallCard extends StatelessWidget {
           Expanded(
             child: Text(
                 '${x['name']}: بهترین ${faNum((x['best'] as num?) ?? 0)} کیلو (۱RM تخمینی)، ${faNum((x['weeks'] as num?) ?? 0)} هفته بدون رکورد جدید',
-                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+                style: AppTheme.f(13.5, weight: FontWeight.w400, color: gc.textSecondary, height: 1.6)),
           ),
           if (exercise != null) Icon(PhosphorIconsRegular.caretLeft, size: 14, color: gc.textTertiary, textDirection: TextDirection.ltr),
         ]),

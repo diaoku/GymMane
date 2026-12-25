@@ -69,8 +69,14 @@ class _RollingTextState extends State<RollingText> {
     if (a != null && b != null && a != b) _up = b > a;
   }
 
+  /// Letters of a joined script fall apart when each is drawn on its own.
+  static final _joined = RegExp(r'[\u0621-\u064A\u0671-\u06D3]');
+
   @override
   Widget build(BuildContext context) {
+    if (_joined.hasMatch(widget.text)) {
+      return Text(widget.text, maxLines: 1, textAlign: widget.textAlign, style: widget.style);
+    }
     final chars = widget.text.characters.toList();
     final n = chars.length;
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
