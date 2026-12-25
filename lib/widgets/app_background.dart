@@ -2,7 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_colors.dart';
+import '../theme/app_colors.dart';
+import '../theme/look.dart';
 import 'local_image.dart';
 
 class AppBackground extends StatelessWidget {
@@ -48,16 +49,93 @@ class AppBackground extends StatelessWidget {
         ),
       );
     }
-    if (pattern != 'dots' && pattern != 'grid') return const SizedBox.shrink();
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
           size: Size.infinite,
-          painter: _BgPainter(pattern: pattern, color: gc.border),
+          painter: GlowPainter(gc, Directionality.of(context)),
+          foregroundPainter:
+              pattern == 'dots' || pattern == 'grid' ? _BgPainter(pattern: pattern, color: gc.border) : null,
         ),
       ),
     );
   }
+}
+
+/// Page background for a route that is not drawn inside the app shell (a pushed route, a full screen
+/// sheet). The shell already draws [AppBackground] behind every page; using both doubles the glow.
+class LookPage extends StatelessWidget {
+  const LookPage({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: context.gc.bg,
+        child: Stack(fit: StackFit.expand, children: [
+          const AppBackground(pattern: 'none'),
+          child,
+        ]),
+      );
+}
+
+/// Diagonal carbon stripes, fading out towards the bottom of [area].
+void paintCarbon(Canvas canvas, Rect area, Color color, {bool fade = true}) {
+  const step = 15.6; // 11 px between stripes, measured across them
+  final paint = Paint()..strokeWidth = 5;
+  if (fade) {
+    paint.shader = ui.Gradient.linear(area.topCenter, area.bottomCenter, [color, color.withValues(alpha: 0)]);
+  } else {
+    paint.color = color;
+  }
+  canvas.save();
+  canvas.clipRect(area);
+  canvas.drawPoints(
+    ui.PointMode.lines,
+    [
+      for (double x = area.left - area.height; x < area.right + step; x += step) ...[
+        Offset(x, area.top),
+        Offset(x + area.height, area.bottom),
+      ],
+    ],
+    paint,
+  );
+  canvas.restore();
+}
+
+class GlowPainter extends CustomPainter {
+  GlowPainter(this.gc, this.direction);
+
+  final GymColors gc;
+  final TextDirection direction;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const height = 330.0;
+    final reach = size.width > 840 ? size.width * 0.5 : 420.0;
+    final x = direction == TextDirection.rtl ? size.width * 0.85 : size.width * 0.15;
+    final area = Rect.fromLTWH(0, 0, size.width, height);
+    canvas.save();
+    canvas.clipRect(area);
+    canvas.translate(x, -13);
+    canvas.scale(reach / height, 1);
+    canvas.drawCircle(
+      Offset.zero,
+      height,
+      Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          height,
+          [gc.glow, gc.glowMid, gc.bg.withValues(alpha: 0)],
+          const [0, 0.48, 1],
+        ),
+    );
+    canvas.restore();
+    paintCarbon(canvas, area, gc.carbon);
+  }
+
+  @override
+  bool shouldRepaint(GlowPainter old) => old.gc != gc || old.direction != direction;
 }
 
 class _BgPainter extends CustomPainter {
