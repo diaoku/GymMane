@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'app_data.dart';
 import 'config.dart';
 import 'passwords.dart';
 import 'serial.dart';
@@ -11,7 +12,8 @@ import 'serial.dart';
 class Member {
   Member({required this.name, required this.label, required this.password, required this.status, required this.at, this.hashed = true});
 
-  final String name;
+  /// The web address, and the folder of their data. Only changed while nothing is stored under it yet.
+  String name;
   String label;
 
   /// The hash from [Passwords]. Readable only in an entry of an older version ([hashed] is false), until
@@ -122,16 +124,19 @@ class PeopleStore {
     return name;
   }
 
-  /// A request to join. Returns an error message in Persian, or null when it was accepted.
-  Future<String?> ask(String label, String password, {required String ip, required Set<String> taken}) async {
+  /// A request to join. Returns an error message in Persian, or null when it was accepted. [used] gives the names
+  /// that belonged to somebody before: a new person of the same name gets another one, and never their data.
+  Future<String?> ask(String label, String password,
+      {required String ip, required Set<String> taken, Future<Set<String>> Function()? used}) async {
     label = label.trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (label.length < 2 || label.length > 40) return 'نام باید بین ۲ تا ۴۰ حرف باشد.';
+    if (label.length < 2 || label.length > 40 || nameKey(label).isEmpty) return 'نام باید بین ۲ تا ۴۰ حرف باشد.';
     if (password.length < 6) return 'رمز باید حداقل ۶ حرف باشد.';
     if (password.length > 200) return 'رمز خیلی بلند است.';
     if (broken) return 'فعلاً ثبت درخواست ممکن نیست؛ به مدیر بگویید.';
-    bool exists() => members.any((m) => m.label.toLowerCase() == label.toLowerCase()) || taken.contains(Person.slug(label));
-    const used = 'این نام قبلاً ثبت شده؛ نام دیگری بنویسید.';
-    if (exists()) return used;
+    // Names that look the same would be one person for everybody who reads or types them.
+    bool exists() => members.any((m) => nameKey(m.label) == nameKey(label)) || taken.contains(Person.slug(label));
+    const known = 'این نام قبلاً ثبت شده؛ نام دیگری بنویسید.';
+    if (exists()) return known;
     final since = DateTime.now().subtract(const Duration(hours: 1));
     final asks = (_askedBy[ip] ??= [])..removeWhere((t) => t.isBefore(since));
     if (asks.length >= 5) return 'درخواست‌های زیادی از این دستگاه فرستاده شده؛ کمی بعد دوباره امتحان کنید.';
@@ -146,11 +151,12 @@ class PeopleStore {
     } finally {
       _asking--;
     }
-    // Hashing takes a moment; the same name may have been sent twice.
-    if (exists()) return used;
+    final before = await used?.call() ?? const <String>{};
+    // All this takes a moment; the same name may have been sent twice.
+    if (exists()) return known;
     if (full()) return wait;
     members.add(Member(
-      name: slugFor(label, taken),
+      name: slugFor(label, {...taken, ...before}),
       label: label,
       password: hash,
       status: 'pending',

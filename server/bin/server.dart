@@ -12,7 +12,8 @@ Environment:
   GYMMANE_HOST       address to bind (default 0.0.0.0)
   GYMMANE_DATA       folder for your data (default ./data next to the server)
   GYMMANE_WEB        folder with the web app (default ./web next to the server)
-  GYMMANE_PASSWORD   ask for this password in the browser (optional)
+  GYMMANE_PASSWORD   ask for this password in the browser. The admin needs one, here or in GYMMANE_PEOPLE,
+                     unless GYMMANE_HOST is 127.0.0.1
   GYMMANE_PEOPLE     several people, each with their own data: "Ana, Pablo" or "Ana:pass1, Pablo:pass2"
   GYMMANE_SYNC       folder shared with your phone through Syncthing (default DATA/sync, "off" to disable)
   GYMMANE_AI_KEY_JARVIS, _ANTHROPIC, _OPENAI, _GEMINI
@@ -39,6 +40,9 @@ Environment:
     await server.start();
   } on FormatException catch (e) {
     stderr.writeln('GYMMANE_PEOPLE: ${e.message}');
+    exit(1);
+  } on UnsafeStart catch (e) {
+    stderr.writeln(e.message);
     exit(1);
   } on FileSystemException catch (e) {
     stderr.writeln('GymMane cannot write to ${e.path ?? config.dataDir}.');

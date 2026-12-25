@@ -69,6 +69,9 @@ void main() {
     expect(Tone.of('دوستانه و تشویقی'), Tone.friend);
     expect(Tone.of('با توضیح علمی'), Tone.friend);
     expect(Tone.of('polite'), Tone.polite);
+    expect(Tone.of('مؤدب (شما)'), Tone.polite);
+    expect(Tone.of('سخت‌گیر (تو، رک و مستقیم)'), Tone.strict);
+    expect(Tone.of('رفیق حرفه‌ای (تو، کوتاه، با عدد، بدون سرزنش)'), Tone.friend);
     expect(Tone.of(null), Tone.friend);
   });
 }

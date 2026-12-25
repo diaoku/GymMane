@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import '../app_data.dart';
 import 'coach.dart';
+import 'cost.dart';
 import 'llm.dart';
 
 /// Handles `/api/coach/...` for one signed-in person. [route] is the part after `coach/`.
@@ -56,6 +58,8 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
           'checkin': await coach.todayCheckin(date: date),
           'plans': await coach.plans(),
           'gyms': await coach.gyms(),
+          'proposals': await coach.proposals(date: date),
+          'partnerAsks': (await coach.sharing())['asks'],
         });
       case ('GET', 'settings'):
         return send((await coach.settings()).public);
@@ -70,7 +74,8 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
       case ('GET', 'plans'):
         return send(await coach.plans());
       case ('POST', 'plan/week'):
-        return send(await coach.newWeek(note: str(await body(), 'note')));
+        final b = await body();
+        return send(await coach.newWeek(note: str(b, 'note'), date: parseDayKey(b['date'])));
       case ('POST', 'plan/today'):
         final b = await body();
         return send(await coach.adjustToday(
@@ -78,13 +83,42 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
       case ('GET', 'meals'):
         return send(await coach.meals());
       case ('POST', 'meals/week'):
-        return send(await coach.newMeals(note: str(await body(), 'note')));
+        final b = await body();
+        return send(await coach.newMeals(note: str(b, 'note'), date: parseDayKey(b['date'])));
       case ('GET', 'chat'):
         return send(await coach.chatLog());
       case ('POST', 'chat'):
         final b = await body();
-        return send(await coach.chat(str(b, 'text'),
-            threadId: b['threadId'] as String?, photos: names(b, 'photos'), consent: b['consent'] == true));
+        final cid = b['cid'] is String ? b['cid'] as String : null;
+        final answer = coach.chat(str(b, 'text'),
+            threadId: b['threadId'] as String?,
+            photos: names(b, 'photos'),
+            consent: b['consent'] == true,
+            cid: cid,
+            date: parseDayKey(b['date']),
+            again: b['again'] == true);
+        // With a name the phone can ask later, so no request is held open for minutes.
+        return send(cid == null
+            ? await answer
+            : await answer.timeout(coach.chatWait, onTimeout: () => {'cid': cid, 'state': 'running'}));
+      case ('GET', 'jobs'):
+        return send({'list': await coach.jobList()});
+      case ('POST', 'jobs'):
+        final b = await body();
+        return send(await coach.startJob(str(b, 'jid'), str(b, 'kind'), b));
+      case ('POST', 'jobs/use'):
+        return send(await coach.useDraft(str(await body(), 'jid')));
+      case ('GET', 'cost'):
+        final kind = req.uri.queryParameters['kind'] ?? '';
+        if (!jobOps.containsKey(kind)) throw CoachError('bad_kind', 'این کار شناخته نشد.');
+        return send({'kind': kind, 'cost': await coach.cost(kind)});
+      case ('POST', 'ops'):
+        final b = await body();
+        return send(await coach.makeChange(str(b, 'gid'), b['index'] is int ? b['index'] as int : -1, b['op'],
+            guard: b['guard'] is String ? b['guard'] as String : null, date: parseDayKey(b['date'])));
+      case ('POST', 'ops/undo'):
+        final b = await body();
+        return send({'list': await coach.undoChange(str(b, 'gid'), redo: b['redo'] == true, force: b['force'] == true)});
       case ('GET', 'threads'):
         return send(await coach.threads());
       case ('POST', 'threads'):
@@ -105,24 +139,32 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
         await coach.caloriesApplied();
         return send({'ok': true});
       case ('POST', 'calories/check'):
-        return send({'adjust': await coach.checkCalories()});
+        return send({'proposal': await coach.checkCalories(date: parseDayKey((await body())['date']))});
+      case ('GET', 'proposals'):
+        return send({'list': await coach.proposals(date: parseDayKey(req.uri.queryParameters['date']))});
+      case ('POST', 'proposals/answer'):
+        final b = await body();
+        if (b['yes'] is! bool) throw CoachError('bad_answer', 'بله یا نه؟');
+        return send({'proposal': await coach.answerProposal(str(b, 'id'), b['yes'] as bool, date: parseDayKey(b['date']))});
+      case ('GET', 'sharing'):
+        return send(await coach.sharing());
+      case ('PUT', 'sharing'):
+        return send(await coach.updateSharing(await body()));
       case ('POST', 'report/month'):
-        return send(await coach.monthlyReport());
+        return send(await coach.monthlyReport(date: parseDayKey((await body())['date'])));
       case ('GET', 'export/monthly'):
         return html(await coach.monthlyHtml());
       case ('GET', 'export/medical'):
         return html(await coach.medicalHtml());
       case ('GET', 'habits'):
-        final h = await coach.habits();
         return send({
-          ...h,
-          'stats': Coach.quitStats(h, DateTime.now()),
-          'today': Coach.quitToday(h, DateTime.now()),
+          ...await coach.habitsNow(date: parseDayKey(req.uri.queryParameters['date'])),
           'methods': Coach.quitMethods.keys.toList(),
         });
       case ('POST', 'habits/log'):
-        final h = await coach.logHabit(await body());
-        return send({...h, 'stats': Coach.quitStats(h, DateTime.now()), 'today': Coach.quitToday(h, DateTime.now())});
+        await coach.logHabit(await body());
+        // Not the date of the tap: that can be an earlier day.
+        return send(await coach.habitsNow(date: parseDayKey(req.uri.queryParameters['date'])));
       case ('POST', 'habits/quit'):
         return send(await coach.startQuit(await body()));
       case ('POST', 'habits/quit/stop'):
@@ -130,7 +172,7 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
       case ('POST', 'habits/craving'):
         final b = await body();
         return send(await coach.craving(
-            level: (b['level'] as num?)?.toInt() ?? 5, trigger: str(b, 'trigger'), note: str(b, 'note'), smoked: b['smoked'] == true));
+            level: (b['level'] as num?)?.toInt() ?? 5, trigger: str(b, 'trigger'), note: str(b, 'note'), smoked: b['smoked'] == true, on: parseDayKey(b['date'])));
       case ('POST', 'habits/consult'):
         final list = await coach.threads();
         final found = list.where((t) => t['topic'] == 'smoking').firstOrNull;
@@ -142,7 +184,7 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
         return send(await coach.mealPhoto(names(b, 'photos'), note: str(b, 'note'), consent: b['consent'] == true));
       case ('POST', 'plan/block'):
         final b = await body();
-        return send(await coach.newBlock(weeks: (b['weeks'] as num?)?.toInt() ?? 8, note: str(b, 'note')));
+        return send(await coach.newBlock(weeks: (b['weeks'] as num?)?.toInt() ?? 8, note: str(b, 'note'), date: parseDayKey(b['date'])));
       case ('GET', 'board'):
         return send(await coach.board());
       case ('GET', 'stalls'):
@@ -150,7 +192,7 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
       case ('POST', 'body'):
         final b = await body();
         final photos = b['photos'] is Map ? (b['photos'] as Map).map((k, v) => MapEntry('$k', '$v')) : <String, String>{};
-        return send(await coach.bodyAnalysis(photos, note: str(b, 'note'), consent: b['consent'] == true));
+        return send(await coach.bodyAnalysis(photos, note: str(b, 'note'), consent: b['consent'] == true, date: parseDayKey(b['date'])));
       case ('GET', 'health'):
         return send(await coach.health());
       case ('PUT', 'health'):
@@ -161,13 +203,15 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
       case ('GET', 'reports'):
         return send(await coach.reports());
       case ('POST', 'report/week'):
-        return send(await coach.weeklyReport());
+        return send(await coach.weeklyReport(date: parseDayKey((await body())['date'])));
       case ('POST', 'set'):
         return send(await coach.setTip(await body()));
       case ('GET', 'memory'):
         return send(await coach.memory());
       case ('PUT', 'memory'):
         return send(await coach.editMemory(await body()));
+      case ('POST', 'memory/accept'):
+        return send(await coach.acceptSuggestions(((await body())['items'] as List?) ?? const []));
       case ('GET', 'push'):
         return send(await coach.pushStatus());
       case ('PUT', 'push/reminders'):
@@ -185,6 +229,8 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
         final b = await body();
         return send(await coach.putGyms((b['list'] as List?) ?? (b['gyms'] as List?) ?? const []));
     }
+    if (method == 'GET' && route.startsWith('chat/')) return send(await coach.chatAnswer(Uri.decodeComponent(route.substring(5))));
+    if (method == 'GET' && route.startsWith('jobs/')) return send(await coach.job(Uri.decodeComponent(route.substring(5))));
     if (route.startsWith('threads/')) {
       final id = route.substring(8);
       switch (method) {

@@ -162,14 +162,11 @@ class PhoneSync {
       return null;
     }
 
-    Map<String, dynamic> local = const {};
-    final text = store.current.text;
-    if (text != null) {
-      try {
-        local = jsonDecode(text) as Map<String, dynamic>;
-      } catch (_) {}
-    }
-
+    // Copying the photos takes a while, and the app can save in between. That save is kept: the merge is then made
+    // again on top of it.
+    final first = store.current;
+    var now = first;
+    var local = _state(now);
     final localEx = (local['media'] as Map?) ?? const {};
     final exercise = <String, String>{};
     final exMap = incoming['media'];
@@ -186,8 +183,6 @@ class PhoneSync {
         if (await media.write(name, data)) exercise[id] = name;
       }
     }
-    incoming['media'] = exercise;
-
     var added = exercise.isNotEmpty;
     for (final group in _groups.keys) {
       final map = incoming[group];
@@ -201,10 +196,38 @@ class PhoneSync {
       }
     }
 
-    final merged = mergeStates(local, incoming, incomingNewer: incomingNewer);
-    if (sameState(local, merged) && !added) return false;
-    await store.write(jsonEncode(merged), source: 'phone');
-    return true;
+    final phone = jsonEncode(incoming);
+    while (true) {
+      final has = (local['media'] as Map?) ?? const {};
+      Map<String, dynamic> merge(bool newer) => mergeStates(
+          local,
+          (jsonDecode(phone) as Map<String, dynamic>)
+            ..['media'] = {for (final e in exercise.entries) if (!has.containsKey(e.key)) e.key: e.value},
+          incomingNewer: newer);
+      var merged = merge(incomingNewer);
+      if (incomingNewer && !identical(now, first)) {
+        // What was saved meanwhile is newer than the copy of the phone.
+        final before = _state(first), saved = merge(false);
+        bool changed(String k) => before.containsKey(k) != local.containsKey(k) || !sameValue(before[k], local[k]);
+        merged = {
+          for (final k in {...merged.keys, ...saved.keys})
+            if (changed(k)) ...{if (saved.containsKey(k)) k: saved[k]} else if (merged.containsKey(k)) k: merged[k],
+        };
+      }
+      if (sameState(local, merged) && !added) return false;
+      final result = await store.write(jsonEncode(merged), baseRev: now.rev, source: 'phone');
+      if (!result.conflict) return true;
+      now = store.current;
+      local = _state(now);
+    }
+  }
+
+  static Map<String, dynamic> _state(Snapshot s) {
+    try {
+      return jsonDecode(s.text ?? '{}') as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
   }
 
   void changed() {

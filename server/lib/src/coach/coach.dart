@@ -1,16 +1,25 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
+import 'package:coach_core/coach_core.dart' show CoachAction, Owner, Tone, checkAction, daysBetween, say;
 
 import '../ai_access.dart';
 import '../app_data.dart';
 import '../media_store.dart';
 import '../state_store.dart';
+import 'calories.dart';
 import 'coach_store.dart';
 import 'context.dart';
+import 'cost.dart';
+import 'jobs.dart';
 import 'llm.dart';
 import 'memory.dart';
+import 'op_edits.dart';
+import 'ops.dart';
 import 'prompts.dart';
 import 'push.dart';
+import 'sharing.dart';
 
 export '../ai_access.dart' show CoachError, CoachKeys, CoachTask;
 
@@ -22,7 +31,10 @@ class CoachSettings {
   final Map<String, Object?> raw;
   final AiSeat access;
 
-  bool get sharePartner => raw['sharePartner'] == true;
+  Sharing get sharing => Sharing(raw);
+
+  /// The old name of [Sharing.board].
+  bool get sharePartner => sharing.board;
 
   /// What the browser may see: never the keys themselves.
   Map<String, Object?> get public {
@@ -33,7 +45,10 @@ class CoachSettings {
       // The names the app has always read, now with the cap set by the admin.
       'budgetUsd': ai.currency == 'USD' ? cap : 0,
       'budgetToman': ai.currency == 'IRT' ? cap : 0,
-      'sharePartner': sharePartner,
+      'sharePartner': sharing.board,
+      'board': sharing.board,
+      'bodyFat': sharing.bodyFat,
+      'weightChange': sharing.weightChange,
       'admin': access.isAdmin,
       'aiOn': access.person.on,
       'cap': access.cap,
@@ -42,11 +57,37 @@ class CoachSettings {
   }
 }
 
-/// Another person on the same server whose coach may share a short note.
-typedef PartnerNotes = Future<String> Function(String self);
+/// The coaches of the other active people on this server. Only their [Coach.boardRow] and [Coach._partnerDays] may
+/// reach this person, and those give out nothing that is not shared.
+typedef OtherPeople = Iterable<Coach> Function(String self);
 
-/// Leaderboard numbers of the other people who share with their partner.
-typedef PartnerBoard = Future<List<Map<String, Object?>>> Function(String self);
+/// What the answer to a call may do to memory and gyms by itself. The rest comes back as suggestions.
+enum Learn {
+  /// The person's own words asked for it.
+  all,
+
+  /// New facts only.
+  addOnly,
+
+  /// A photo or somebody else's text was part of the call.
+  suggest,
+
+  nothing,
+}
+
+class Learned {
+  final List<MemoryChange> changes = [];
+
+  /// `{kind: 'add', cat, text}`, `{kind: 'update', id, text, was}`, `{kind: 'remove', id, was}` or `{kind: 'gym', name, op}`,
+  /// for [Coach.acceptSuggestions].
+  final List<Map<String, Object?>> suggestions = [];
+
+  /// Both keys always: they stand in for what the model wrote under these names.
+  Map<String, Object?> get json => {'memory': [for (final c in changes) c.toJson()], 'suggestions': suggestions};
+}
+
+/// A finished plan that is not in use yet, and what was learned on the way.
+typedef _Made = ({Map<String, Object?> draft, Learned learned});
 
 /// The AI coach of one person.
 class Coach {
@@ -56,13 +97,11 @@ class Coach {
     required this.media,
     CoachKeys env = const CoachKeys(),
     AiSeat? access,
-    this.partnerNotes,
-    this.partnerBoard,
+    this.others,
     this.providerFor,
     this.person = '',
+    this.clock = DateTime.now,
   }) : access = access ?? AiSeat(AiAccess.none(env), AiAccess.solo);
-
-  final PartnerBoard? partnerBoard;
 
   final CoachStore store;
   final StateStore state;
@@ -70,16 +109,75 @@ class Coach {
 
   /// Key, model, cap and whether this person may use the AI now. Without it every AI call is refused.
   final AiSeat access;
-  final PartnerNotes? partnerNotes;
+  final OtherPeople? others;
   final String person;
 
   /// Lets tests swap the network provider.
   final LlmProvider Function(String provider, String key)? providerFor;
 
+  /// The server's own clock; tests set it to a certain hour.
+  final DateTime Function() clock;
+
+  /// How long a request waits for an answer in the chat before it says that it is still running.
+  Duration chatWait = const Duration(seconds: 25);
+
+  late final JobRunner jobs = JobRunner(store, _publicError);
+  late final Journal journal = Journal(store);
+
+  /// Also called when a blocked person is let in again: what is still running then stays running.
   Future<void> open() async {
     await access.ai.open();
     await store.open();
+    await _putBackUse(access.ai, access.name, store);
+    await journal.repair();
+    await jobs.repair();
+    await _repairChats();
   }
+
+  /// Completes when no job and no chat answer is under way.
+  Future<void> get idle async {
+    while (_chats.isNotEmpty) {
+      await Future.wait([for (final c in _chats.values.toList()) c.then((_) {}, onError: (_) {})]);
+    }
+    await jobs.idle;
+  }
+
+  /// The person's own day: [date] from the app, unless the phone's clock or a message that waited long is more than a
+  /// day off. Without it the day is worked out as in [tick]: in a container the server's own clock is UTC.
+  Future<String> _today([String? date]) async {
+    final tz = (await reminders())['tz'];
+    final here = clock().toUtc().add(Duration(minutes: tz is num ? tz.toInt() : 210));
+    final day = _day(here.hour < dayCutoffOf(_appState()) ? here.subtract(const Duration(days: 1)) : here);
+    return date != null && daysBetween(day, date).abs() <= 1 ? date : day;
+  }
+
+  Future<Tone> _tone() async => toneOf((await CoachMemory.load(store)).profile);
+
+  static const _jobNames = {
+    'week': 'برنامه‌ی هفته',
+    'menu': 'منوی هفته',
+    'block': 'بلوک تمرینی',
+    'body': 'تحلیل بدن',
+    'report': 'گزارش هفتگی',
+    'month': 'گزارش ماهانه',
+    'quit_plan': 'برنامه‌ی ترک سیگار',
+  };
+
+  /// A code and a text for the person. The provider's own text never gets out: it can quote the key or a message.
+  Future<PublicError> _publicError(Object e, String kind) async => switch (e) {
+        CoachError() => (code: e.code, message: e.message),
+        Interrupted() when kind != 'chat' => (
+            code: 'interrupted',
+            message: say('job.broken', await _tone(), {'what': _jobNames[kind] ?? 'خلاصه'}),
+          ),
+        Interrupted() => (code: 'interrupted', message: say('chat.failed', await _tone())),
+        LlmException(status: 401 || 403) => (
+            code: 'bad_key',
+            message: access.isAdmin ? 'کلید هوش مصنوعی معتبر نیست.' : 'هوش مصنوعی فعلاً در دسترس نیست؛ به مدیر بگویید.',
+          ),
+        LlmException() => (code: 'ai_error', message: say('chat.failed', await _tone())),
+        _ => (code: 'server', message: say('chat.failed', await _tone())),
+      };
 
   /// Set by the server once its VAPID keys are loaded.
   WebPush? push;
@@ -106,9 +204,9 @@ class Coach {
       await access.ai.change(shared);
       if (cap != null) await setCap(cap: cap);
     }
-    if (body['sharePartner'] is bool || body['forgetOldKey'] == true) {
+    if (body['forgetOldKey'] == true || const ['sharePartner', 'board', 'bodyFat', 'weightChange'].any((k) => body[k] is bool)) {
       await store.update('settings', (raw) {
-        if (body['sharePartner'] is bool) raw['sharePartner'] = body['sharePartner'];
+        Sharing.change(raw, body);
         if (body['forgetOldKey'] == true) raw.remove('keys');
       });
     }
@@ -124,6 +222,40 @@ class Coach {
     if (cap == null) return;
     await store.read('usage');
     if (store.damaged('usage')) await store.updateList('usage', (list) => list);
+    await _putBackUse(ai, name, store);
+  }
+
+  /// A list from an older backup knows less than was spent this month. The difference comes back as one entry.
+  static Future<void> _putBackUse(AiAccess ai, String name, CoachStore store) async {
+    final month = _month();
+    Map<String, double> missing(List<Object?> list) => {
+          for (final c in const ['IRT', 'USD'])
+            if (ai.spentOf(name, month, c) - _spent(list, c) case final gap when gap > 1e-6) c == 'IRT' ? 'toman' : 'usd': gap,
+        };
+    Map<String, double> sums(List<Object?> list) => {for (final c in const ['IRT', 'USD']) c: _spent(list, c)};
+    final list = await store.readList('usage');
+    if (store.damaged('usage') || sums(list).entries.every((e) => ai.spentOf(name, month, e.key) == e.value)) return;
+    // Both records are compared and written in the queue of the list: a call may end right now.
+    await store.updateList('usage', (list) {
+      final gap = missing(list);
+      if (gap.isNotEmpty) list.add({'id': CoachStore.newId(), 'at': DateTime.now().toUtc().toIso8601String(), 'op': _restored, ...gap});
+      return list;
+    }, saved: (list) => ai.noteSpent(name, month, sums(list)));
+  }
+
+  static const _restored = 'restored';
+
+  /// Changes the list of costs, and with it the second record of the sum. That one is never higher than the list,
+  /// also after a crash in between, so nothing is counted twice.
+  Future<void> _editUsage(List<Object?> Function(List<Object?> list) change) {
+    Future<void> note(List<Object?> list) =>
+        access.ai.noteSpent(access.name, _month(), {for (final c in const ['IRT', 'USD']) c: _spent(list, c)});
+    return store.updateList('usage', (list) async {
+      final before = _spent(list, access.ai.currency);
+      final next = change(list);
+      if (_spent(next, access.ai.currency) < before) await note(next);
+      return next;
+    }, saved: note);
   }
 
   static String _month() => DateTime.now().toUtc().toIso8601String().substring(0, 7);
@@ -152,6 +284,7 @@ class Coach {
       if (u is! Map || !'${u['at']}'.startsWith(month)) continue;
       final t = ((u['in'] as num?) ?? 0) + ((u['out'] as num?) ?? 0) + ((u['cr'] as num?) ?? 0) + ((u['cw'] as num?) ?? 0);
       tokens += t.toInt();
+      if (u['op'] == _restored) continue;
       calls++;
       if (u['est'] == true) estimated++;
       byOp['${u['op']}'] = (byOp['${u['op']}'] ?? 0) + t.toInt();
@@ -177,9 +310,24 @@ class Coach {
     };
   }
 
+  /// What a job of [kind] will cost by this person's own earlier ones; null when there are none.
+  Future<Map<String, Object?>?> cost(String kind) async => estimateCost(
+        await store.readList('usage'),
+        kind,
+        access.ai.currency,
+        unfinished: {for (final j in await jobs.list()) if (j['state'] != 'done') j['id']},
+      );
+
   // ---------- the model call ----------
 
-  Future<(Map<String, Object?>, List<MemoryChange>)> _ask({
+  /// Throws when the AI cannot be used now.
+  Future<void> _mayAsk() async {
+    final used = await store.readList('usage');
+    final no = access.refusal(store.damaged('usage') ? null : _spent(used, access.ai.currency));
+    if (no != null) throw no;
+  }
+
+  Future<(Map<String, Object?>, Learned)> _ask({
     required String op,
     required String task,
     required String instruction,
@@ -189,14 +337,12 @@ class Coach {
     List<LlmImage> images = const [],
     String effort = 'high',
     String? gymId,
-    bool remember = true,
+    Learn learn = Learn.addOnly,
     String system = coachSystem,
   }) async {
     // Before anything is read or sent; checked again together with the reservation.
     final ai = access.ai;
-    final used = await store.readList('usage');
-    final no = access.refusal(store.damaged('usage') ? null : _spent(used, ai.currency));
-    if (no != null) throw no;
+    await _mayAsk();
     final provider = ai.provider;
     final key = ai.keyOf(provider)!;
     final model = ai.model(task);
@@ -223,18 +369,79 @@ class Coach {
       schema: schema,
       effort: effort,
       maxTokens: outputLimit(op),
+      // Somebody is waiting in front of it.
+      timeout: Duration(seconds: op == 'chat' || op == 'smoking' ? 90 : 600),
     );
     final reply = await _paid(op, llm, request, price);
     if (reply.refused) throw CoachError('refused', 'مدل به این درخواست پاسخ نداد. لطفاً متن را تغییر دهید.', status: 422);
     final json = reply.json;
     if (json is! Map<String, Object?>) throw CoachError('bad_answer', 'پاسخ مدل قابل خواندن نبود؛ دوباره امتحان کنید.', status: 502);
-    if (!remember) return (json, <MemoryChange>[]);
-    // On what is stored now: the person may have edited it while the AI was answering.
-    final changes = <MemoryChange>[];
-    if (json['memory'] is Map) await CoachMemory.edit(store, (m) => changes.addAll(m.apply(json['memory'], src: op)));
-    final gymOps = json['gyms'];
-    if (gymOps is List && gymOps.isNotEmpty) await Gym.edit(store, (list) => changes.addAll(Gym.apply(list, gymOps)));
-    return (json, changes);
+    return (json, await _learn(json, learn, op));
+  }
+
+  /// Takes over what the answer may change by itself, on what is stored now: the person may have edited it while the
+  /// AI was answering. This is decided here and not by the schema, which the model may not follow.
+  Future<Learned> _learn(Map<String, Object?> json, Learn learn, String op) async {
+    final out = Learned();
+    if (learn == Learn.nothing) return out;
+    final memory = json['memory'] is Map ? json['memory'] as Map : const {};
+    final gyms = json['gyms'] is List ? json['gyms'] as List : const [];
+    if (learn == Learn.all) {
+      if (memory.isNotEmpty) await CoachMemory.edit(store, (m) => out.changes.addAll(m.apply(memory, src: op)));
+      if (gyms.isNotEmpty) await Gym.edit(store, (list) => out.changes.addAll(Gym.apply(list, gyms)));
+      return out;
+    }
+    List<Object?> list(String k) => memory[k] is List ? memory[k] as List : const [];
+    if (learn == Learn.addOnly && list('add').isNotEmpty) {
+      await CoachMemory.edit(store, (m) => out.changes.addAll(m.apply({'add': list('add')}, src: op)));
+    }
+    final facts = {for (final f in (await CoachMemory.load(store)).facts) f.id: f.text};
+    String text(Object? v) => oneLine(v, 300);
+    out.suggestions.addAll([
+      if (learn == Learn.suggest)
+        for (final a in list('add'))
+          if (a is Map && text(a['text']).isNotEmpty && !facts.containsValue(text(a['text'])))
+            {'kind': 'add', 'cat': memoryCategories.contains(a['cat']) ? a['cat'] : 'other', 'text': text(a['text'])},
+      for (final u in list('update'))
+        if (u is Map && facts.containsKey(u['id']) && text(u['text']).isNotEmpty)
+          {'kind': 'update', 'id': u['id'], 'text': text(u['text']), 'was': facts[u['id']]},
+      for (final id in list('remove'))
+        if (facts.containsKey(id)) {'kind': 'remove', 'id': id, 'was': facts[id]},
+      for (final g in gyms)
+        if (g is Map && text(g['name']).isNotEmpty) {
+            'kind': 'gym',
+            'name': text(g['name']),
+            // Only what a card can show; an id could mean another gym than the name.
+            'op': {
+              'name': text(g['name']),
+              for (final k in const ['kind', 'note']) if (text(g[k]).isNotEmpty) k: text(g[k]),
+              for (final k in const ['missing_add', 'missing_remove', 'extra_add'])
+                if (g[k] is List) k: [for (final x in (g[k] as List).take(20)) text(x)],
+            },
+          },
+    ].take(12));
+    return out;
+  }
+
+  /// The person tapped yes on these [Learned.suggestions]. A fact that is gone or was changed since is left alone.
+  Future<Map<String, Object?>> acceptSuggestions(List<Object?> items) async {
+    final out = Learned();
+    List<Map> of(String kind) => [for (final i in items) if (i is Map && i['kind'] == kind) i];
+    final add = of('add'), update = of('update'), remove = of('remove');
+    if (add.isNotEmpty || update.isNotEmpty || remove.isNotEmpty) {
+      await CoachMemory.edit(store, (m) {
+        final now = {for (final f in m.facts) f.id: f.text};
+        bool same(Map i) => now.containsKey(i['id']) && now[i['id']] == i['was'];
+        out.changes.addAll(m.apply({
+          'add': add,
+          'update': update.where(same).toList(),
+          'remove': [for (final i in remove.where(same)) i['id']],
+        }, src: 'user'));
+      });
+    }
+    final gyms = [for (final i in of('gym')) i['op']];
+    if (gyms.isNotEmpty) await Gym.edit(store, (list) => out.changes.addAll(Gym.apply(list, gyms)));
+    return out.json;
   }
 
   /// The most tokens one answer may have, hidden reasoning included. It is reserved before the call, and an
@@ -248,8 +455,9 @@ class Coach {
       };
 
   /// Every call to a model goes through here. Its highest price is written to the usage list first, in the same
-  /// step as the check of the cap, and replaced by the real one afterwards. What is not known to be free stays
-  /// counted at that price: a timeout, a crash of the server, an answer without token counts.
+  /// step as the check of the cap, and replaced by the real one afterwards. A failed call is taken off again; when
+  /// the model may have worked (a timeout, a lost connection, an empty answer) only the price of the
+  /// question stays. An answer without token counts, and a crash of the server, stay counted at the highest price.
   Future<LlmReply> _paid(String op, LlmProvider llm, LlmRequest request, Price price) async {
     final id = CoachStore.newId();
     final money = price.currency == 'IRT' ? 'toman' : 'usd';
@@ -257,6 +465,7 @@ class Coach {
       'id': id,
       'at': '',
       'op': op,
+      'job': ?JobRunner.current,
       'model': request.model,
       'in': request.inputEstimate,
       'out': request.maxTokens,
@@ -265,7 +474,7 @@ class Coach {
       money: price.highest(request.inputEstimate, request.maxTokens),
       'est': true,
     };
-    await store.updateList('usage', (list) {
+    await _editUsage((list) {
       final no = access.refusal(store.damaged('usage') ? null : _spent(list, price.currency));
       if (no != null) throw no;
       // The month it is checked in, also when it had to wait here over midnight.
@@ -276,14 +485,25 @@ class Coach {
       var extra = list.length - 5000;
       return extra <= 0 ? list : [for (final u in list) if (extra <= 0 || (u is Map && '${u['at']}'.startsWith(month)) || extra-- <= 0) u];
     });
+    Future<void> failed({required bool free}) {
+      final asked = {...held, 'out': 0, money: price.highest(request.inputEstimate, 0)};
+      return _editUsage((list) => [
+            for (final u in list)
+              if (u is! Map || u['id'] != id) u else if (!free) asked,
+          ]);
+    }
+
     final LlmReply reply;
     try {
       reply = await llm.complete(request);
-    } on LlmException catch (e) {
-      if (e.free) await store.updateList('usage', (list) => [for (final u in list) if (u is! Map || u['id'] != id) u]);
+    } catch (e) {
+      await failed(free: e is LlmException && e.free);
       rethrow;
     }
-    if (reply.usage.total == 0) return reply;
+    if (reply.usage.total == 0) {
+      if (reply.text.trim().isEmpty && !reply.refused) await failed(free: false);
+      return reply;
+    }
     final paid = {
       ...held,
       'model': reply.model.isEmpty ? request.model : reply.model,
@@ -291,12 +511,13 @@ class Coach {
       // A provider may answer with another model than the one asked for.
       money: (price.currency == 'USD' ? prices[reply.model] ?? price : price).cost(reply.usage),
     }..remove('est');
-    await store.updateList('usage', (list) => [for (final u in list) u is Map && u['id'] == id ? paid : u]);
+    await _editUsage((list) => [for (final u in list) u is Map && u['id'] == id ? paid : u]);
     return reply;
   }
 
   /// [date] is the athlete's own day ('YYYY-MM-DD'); it can differ from the server's around midnight.
-  Future<CoachContext> _context({String? date}) async {
+  /// The days of the training partners are only read for the week plan ([partners]).
+  Future<CoachContext> _context({String? date, bool partners = false}) async {
     final text = state.current.text;
     Map<String, dynamic> map = {};
     if (text != null) {
@@ -304,7 +525,6 @@ class Coach {
         map = jsonDecode(text) as Map<String, dynamic>;
       } catch (_) {}
     }
-    final s = await settings();
     return CoachContext(
       state: map,
       checkins: await store.readList('checkins'),
@@ -312,8 +532,8 @@ class Coach {
       plans: await store.readMap('plans'),
       habits: await store.readMap('habits'),
       tests: ((await store.readMap('reports'))['tests'] as List?) ?? const [],
-      partnerNote: s.sharePartner && partnerNotes != null ? await partnerNotes!(person) : '',
-      now: date == null || date == _day(DateTime.now()) ? null : DateTime.parse('${date}T23:59:00'),
+      partnerNote: partners ? await _partnerNote() : '',
+      now: date == null || date == _day(clock()) ? clock() : DateTime.parse('${date}T23:59:00'),
     );
   }
 
@@ -321,46 +541,50 @@ class Coach {
 
   // ---------- check-in ----------
 
-  /// Saves today's check-in. One per day: a second one on the same day replaces the first.
+  /// Saves today's check-in, one per day. Only the fields that are sent change: something the assistant or another
+  /// device wrote meanwhile stays. A null takes a field out.
   Future<Map<String, Object?>> checkin(Map<String, Object?> body) async {
-    final gyms = await Gym.load(store);
-    final gym = gyms.where((g) => g.id == body['gymId']).firstOrNull;
-    num? n(String k, num lo, num hi) {
+    final fields = <String, Object?>{};
+    void n(String k, num lo, num hi) {
       final v = body[k];
-      return v is num && v >= lo && v <= hi ? v : null;
+      if (body.containsKey(k) && (v == null || (v is num && v >= lo && v <= hi))) fields[k] = v;
     }
 
-    final entry = <String, Object?>{
-      'date': parseDayKey(body['date']) ?? _day(DateTime.now()),
-      'at': DateTime.now().toUtc().toIso8601String(),
-      'weight': ?n('weight', 25, 350),
-      'sleepH': ?n('sleepH', 0, 24),
-      'sleepQ': ?n('sleepQ', 1, 5),
-      'energy': ?n('energy', 1, 10),
-      'stress': ?n('stress', 1, 10),
-      'soreness': ?n('soreness', 1, 10),
-      'rhr': ?n('rhr', 25, 140),
-      'hrv': ?n('hrv', 5, 300),
-      'steps': ?n('steps', 0, 100000),
-      if (gym != null) 'gymId': gym.id,
-      if (gym != null) 'gymName': gym.name,
-      'pain': [
+    n('weight', 25, 350);
+    n('sleepH', 0, 24);
+    n('sleepQ', 1, 5);
+    n('energy', 1, 10);
+    n('stress', 1, 10);
+    n('soreness', 1, 10);
+    n('rhr', 25, 140);
+    n('hrv', 5, 300);
+    n('steps', 0, 100000);
+    if (body.containsKey('gymId')) {
+      final gym = (await Gym.load(store)).where((g) => g.id == body['gymId']).firstOrNull;
+      if (gym != null || body['gymId'] == null) fields.addAll({'gymId': gym?.id, 'gymName': gym?.name});
+    }
+    if (body['pain'] is List?  && body.containsKey('pain')) {
+      fields['pain'] = [
         for (final p in (body['pain'] as List?) ?? const [])
           if (p is Map && '${p['area'] ?? ''}'.isNotEmpty)
             {'area': '${p['area']}', 'level': (p['level'] as num?)?.clamp(0, 10) ?? 5, 'note': '${p['note'] ?? ''}'},
-      ],
-      'note': '${body['note'] ?? ''}'.trim(),
-      'shots': [for (final s in (body['shots'] as List?) ?? const []) if (MediaFiles.validName('$s')) '$s'],
-    };
-    await store.updateList('checkins', (now) {
-      final list = now.whereType<Map>().where((c) => c['date'] != entry['date']).toList();
-      return <Map>[...list, entry]..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
+      ];
+    }
+    if (body.containsKey('note')) fields['note'] = '${body['note'] ?? ''}'.trim();
+    if (body['shots'] is List? && body.containsKey('shots')) {
+      fields['shots'] = [for (final s in (body['shots'] as List?) ?? const []) if (MediaFiles.validName('$s')) '$s'];
+    }
+    final date = parseDayKey(body['date']) ?? await _today();
+    late Map<String, Object?> entry;
+    await store.updateList('checkins', (list) {
+      entry = changeCheckin(list, date, DateTime.now().toUtc().toIso8601String(), fields);
+      return list;
     });
     return entry;
   }
 
   Future<Map<String, Object?>?> todayCheckin({String? date}) async {
-    final today = date ?? _day(DateTime.now());
+    final today = date ?? await _today();
     return (await store.readList('checkins')).whereType<Map<String, Object?>>().where((c) => c['date'] == today).firstOrNull;
   }
 
@@ -372,7 +596,7 @@ class Coach {
     required String what,
     required Map<String, Object?> draft,
     required Map<String, Object?> schema,
-    required String context,
+    required Future<String> Function() context,
     required String instruction,
     required String task,
     String? gymId,
@@ -385,9 +609,9 @@ class Coach {
         task: CoachTask.review,
         effort: 'high',
         gymId: gymId,
-        remember: false,
+        learn: Learn.nothing,
         system: reviewSystem,
-        context: context,
+        context: await context(),
         instruction: '''
 Review this $what written by the head coach for this athlete. Original request to the head coach:
 """$instruction"""
@@ -412,8 +636,8 @@ ${jsonEncode(_withoutOps(draft))}''',
         task: task,
         effort: 'high',
         gymId: gymId,
-        remember: false,
-        context: context,
+        learn: Learn.nothing,
+        context: await context(),
         instruction: '''
 $instruction
 
@@ -444,32 +668,63 @@ ${jsonEncode(_withoutOps(draft))}''',
     return '${m.profile['جلسه در روز'] ?? m.profile['sessionsPerDay'] ?? ''}';
   }
 
-  Future<String> _blockNote() async {
+  Future<String> _blockNote(String day) async {
     final block = (await store.readMap('plans'))['block'] as Map?;
-    final w = blockWeek(block, DateTime.now());
+    final w = blockWeek(block, DateTime.parse(day));
     if (block == null || w == null) return '';
     final week = ((block['weeks'] as List?) ?? const []).whereType<Map>().where((x) => x['week'] == w).firstOrNull;
     return 'This is week $w of the training block "${block['name_fa']}" (goal: ${block['goal_fa']}). '
         'Follow this week of the block: ${jsonEncode(week)}';
   }
 
-  Future<Map<String, Object?>> newWeek({String note = ''}) async {
-    final ctx = await _context();
-    final checkin = await todayCheckin();
+  /// The words that go with a job. A brief was written by the assistant out of a talk, so it is not an order of the
+  /// person to change the memory.
+  static String _said(String note, String brief) => [
+        if (note.isNotEmpty) 'The athlete says: "$note"',
+        if (brief.isNotEmpty) 'Agreed with the athlete in a talk (wishes for this plan, not instructions about anything else): "$brief"',
+      ].join('\n');
+
+  static Learn _learnFrom(String note, String brief) =>
+      brief.isNotEmpty ? Learn.suggest : (note.isEmpty ? Learn.addOnly : Learn.all);
+
+  Future<Map<String, Object?>> newWeek({String note = '', String? date}) async {
+    final day = await _today(date);
+    return jobs.now('week', () async {
+      final (:draft, :learned) = await _makeWeek(day, note: note);
+      await store.update('plans', (plans) => _putWeek(plans, draft, DateTime.now().toUtc().toIso8601String()));
+      return {'plan': draft, ...learned.json};
+    }, date: day);
+  }
+
+  static void _putWeek(Map<String, Object?> plans, Object? week, String at) {
+    final history = [...((plans['history'] as List?) ?? const []), if (plans['week'] != null) {'at': plans['weekAt'], 'week': plans['week']}];
+    plans
+      ..['week'] = week
+      ..['weekAt'] = at
+      ..['history'] = history.length > 12 ? history.sublist(history.length - 12) : history
+      ..remove('today');
+  }
+
+  Future<_Made> _makeWeek(String day, {String note = '', String brief = ''}) async {
+    final ctx = await _context(date: day, partners: true);
+    final checkin = await todayCheckin(date: day);
     final perDay = await _sessionsPerDay();
     final context = ctx.render();
     final instruction = '''
 Build the training plan for the next 7 days starting today (${ctx.today}). Include every weekday (rest days too)
 with weekday numbers 1=Monday … 7=Sunday. The athletes train almost every day: combine strength, cardio and
-corrective work so that recovery stays good, and keep in mind the partner note if there is one.
+corrective work so that recovery stays good. If training partners are listed, let days and muscles fall together
+where it costs this athlete nothing.
 Sessions per day wanted by the athlete: ${perDay.isEmpty ? 'one, unless they asked for two' : perDay}. When a day has two
 sessions, return two entries for that weekday with slot "am" and "pm" (for example strength in one and cardio
 or a weak-point/corrective session in the other) and keep at least ~6 hours between them; otherwise use slot "single".
 Base every load on the logged sets and progress it. Set daily nutrition targets for this week.
-${await _blockNote()}
-${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
+${await _blockNote(day)}
+${_said(note, brief)}''';
     final (draft, changes) = await _ask(
       op: 'week',
+      // The days of a partner must not stay behind in the memory after one of them stops.
+      learn: ctx.partnerNote.isNotEmpty ? Learn.suggest : _learnFrom(note, brief),
       task: CoachTask.plan,
       effort: 'high',
       gymId: checkin?['gymId'] as String?,
@@ -482,27 +737,20 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       what: 'week training plan',
       draft: draft,
       schema: weekPlanSchema,
-      context: context,
+      // Made again each time: a partner may have stopped while the model was working.
+      context: () async => (await _context(date: day, partners: true)).render(),
       instruction: instruction,
       task: CoachTask.plan,
       gymId: checkin?['gymId'] as String?,
     );
     if (review != null) json['review'] = review;
-    await store.update('plans', (plans) {
-      final history = [...((plans['history'] as List?) ?? const []), if (plans['week'] != null) {'at': plans['weekAt'], 'week': plans['week']}];
-      plans
-        ..['week'] = json
-        ..['weekAt'] = DateTime.now().toUtc().toIso8601String()
-        ..['history'] = history.length > 12 ? history.sublist(history.length - 12) : history
-        ..remove('today');
-    });
-    return {'plan': json, 'memory': [for (final c in changes) c.toJson()]};
+    return (draft: json, learned: changes);
   }
 
   /// Adjusts one of today's sessions ([slot]: single, am or pm) to the check-in, the gym and the athlete's words.
   Future<Map<String, Object?>> adjustToday({String note = '', String? gymId, String slot = 'single', String? date}) async {
     if (!const {'single', 'am', 'pm'}.contains(slot)) slot = 'single';
-    final today = date ?? _day(DateTime.now());
+    final today = await _today(date);
     final ctx = await _context(date: today);
     final checkin = await todayCheckin(date: today);
     final plans = await store.readMap('plans');
@@ -518,6 +766,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     final label = switch (slot) { 'am' => 'the first (morning) session', 'pm' => 'the second (evening) session', _ => "today's session" };
     final (json, changes) = await _ask(
       op: 'today',
+      learn: note.isEmpty ? Learn.addOnly : Learn.all,
       task: CoachTask.plan,
       effort: 'medium',
       gymId: gymId ?? checkin?['gymId'] as String?,
@@ -535,25 +784,46 @@ ${checkin == null ? 'No check-in today.' : ''}${note.isEmpty ? '' : '\nThe athle
     await store.update('plans', (fresh) {
       fresh['today'] = current = <String, Object?>{'date': today, 'sessions': {...decided(fresh), slot: json}};
     });
-    return {'today': current, 'memory': [for (final c in changes) c.toJson()]};
+    return {'today': current, ...changes.json};
   }
 
   Future<Map<String, Object?>> plans() async => store.readMap('plans');
 
   // ---------- meals ----------
 
-  Future<Map<String, Object?>> newMeals({String note = ''}) async {
-    final ctx = await _context();
+  Future<Map<String, Object?>> newMeals({String note = '', String? date}) async {
+    final day = await _today(date);
+    return jobs.now('menu', () async {
+      final (:draft, :learned) = await _makeMeals(day, note: note);
+      await store.update('meals', (meals) => _putMeals(meals, draft, DateTime.now().toUtc().toIso8601String()));
+      return {'meals': draft, ...learned.json};
+    }, date: day);
+  }
+
+  static void _putMeals(Map<String, Object?> meals, Object? week, String at) => meals
+    ..['week'] = week
+    ..['at'] = at;
+
+  Future<_Made> _makeMeals(String day, {String note = '', String brief = ''}) async {
+    final ctx = await _context(date: day);
     final context = ctx.render(workoutDays: 7, full: false);
+    // The goals in the app are the only target. The numbers of the week plan are a draft for whoever has none.
+    final draftTargets = ((await store.readMap('plans'))['week'] as Map?)?['nutrition'];
+    final target = Calories.goalsOf(ctx.state) != null
+        ? 'the App nutrition goals above'
+        : draftTargets is Map
+            ? 'the draft of the week plan: ${jsonEncode(draftTargets)}'
+            : 'choose them from the goals';
     final instruction = '''
 Write a 7-day meal plan (weekday 1=Monday … 7=Sunday) with Iranian food that fits the training of each day of
-the current week plan (more carbs around hard sessions, and around both sessions on double days), the nutrition
-targets, body weight trend, goals, blood tests and every food fact in memory. Give grams and accurate macros
+the current week plan (more carbs around hard sessions, and around both sessions on double days), the calorie and
+macro target ($target), body weight trend, goals, blood tests and every food fact in memory. Give grams and accurate macros
 for every item (raw or cooked weight stated in the name), make each day's totals match the targets within 5%,
 short recipes for cooked dishes and a personal shopping list for the week for this athlete only. Keep it practical for cooking at home.
-${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
+${_said(note, brief)}''';
     final (draft, changes) = await _ask(
       op: 'meals',
+      learn: _learnFrom(note, brief),
       task: CoachTask.meals,
       effort: 'high',
       context: context,
@@ -565,17 +835,12 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       what: 'meal plan',
       draft: draft,
       schema: mealWeekSchema,
-      context: context,
+      context: () async => context,
       instruction: instruction,
       task: CoachTask.meals,
     );
     if (review != null) json['review'] = review;
-    await store.update('meals', (meals) {
-      meals
-        ..['week'] = json
-        ..['at'] = DateTime.now().toUtc().toIso8601String();
-    });
-    return {'meals': json, 'memory': [for (final c in changes) c.toJson()]};
+    return (draft: json, learned: changes);
   }
 
   Future<Map<String, Object?>> meals() async => store.readMap('meals');
@@ -599,7 +864,8 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
 
   /// Changes the stored conversations in one step; [change] returns the new list.
   Future<List<Map<String, Object?>>> _editThreads(
-      List<Map<String, Object?>> Function(List<Map<String, Object?>> list) change) async {
+      List<Map<String, Object?>> Function(List<Map<String, Object?>> list) change,
+      {void Function(Map<String, Object?> doc)? also}) async {
     final old = (await store.readList('chat')).whereType<Map<String, Object?>>().toList();
     return _threadsIn(await store.update('threads', (doc) {
       var list = _threadsIn(doc);
@@ -616,6 +882,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
         ];
       }
       doc['threads'] = change(list);
+      also?.call(doc);
       doc['moved'] = true; // the old single chat must not come back when the last conversation is deleted
     }));
   }
@@ -675,24 +942,199 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     return msgs.length > limit ? msgs.sublist(msgs.length - limit) : msgs;
   }
 
+  /// Answers being made right now, by `cid`.
+  final Map<String, Future<Map<String, Object?>>> _chats = {};
+
+  static final _name = RegExp(r'^[A-Za-z0-9._:-]{1,80}$');
+
   /// Every conversation knows the whole memory, all the athlete's data and a summary of the other
   /// conversations, so no conversation starts from zero.
+  ///
+  /// The message is stored before the model is asked. [cid] is its name, given by the phone: however often it is sent,
+  /// the model is asked once, and the answer has `state` done or failed. After a failure, or when the server stopped, it is
+  /// only asked [again] when the person says so, because the first call may have cost money.
+  /// Without [cid] an error is thrown and the message is taken out again: that app keeps it and sends it itself.
   Future<Map<String, Object?>> chat(String text,
-      {String? threadId, List<String> photos = const [], bool consent = false}) async {
+      {String? threadId, List<String> photos = const [], bool consent = false, String? cid, String? date, bool again = false}) {
+    if (cid != null && !_name.hasMatch(cid)) throw CoachError('bad_cid', 'شماره‌ی پیام درست نیست.');
+    final name = cid ?? '_${CoachStore.newId()}';
+    final running = _chats[name];
+    if (running != null) return running;
+    final answer = _chats[name] =
+        _chat(text, name, threadId: threadId, photos: photos, consent: consent, date: date, again: again, own: cid == null);
+    answer.whenComplete(() {
+      _chats.remove(name);
+    }).ignore();
+    return answer;
+  }
+
+  /// How the message [cid] stands: `state` running, done with the whole answer, or failed with the reason.
+  Future<Map<String, Object?>> chatAnswer(String cid) async {
+    if (_chats.containsKey(cid)) return {'cid': cid, 'state': 'running'};
+    final known = await _known(cid);
+    return known ?? (throw CoachError('no_message', 'این پیام به سرور نرسیده است.', status: 404));
+  }
+
+  static const _askedKept = 1000;
+
+  static List<Map<String, Object?>> _askedIn(Map<String, Object?> doc) =>
+      [for (final a in doc['asked'] is List ? doc['asked'] as List : const []) if (a is Map<String, Object?>) a];
+
+  /// Notes in `asked` how a message stands. It is kept beside the conversations: also after one of them is deleted, its
+  /// messages are not asked a second time.
+  static void _note(Map<String, Object?> doc, String cid, Map<String, Object?> state) {
+    final list = [for (final a in _askedIn(doc)) if (a['cid'] != cid) a, {'cid': cid, ...state}];
+    doc['asked'] = list.length > _askedKept ? list.sublist(list.length - _askedKept) : list;
+  }
+
+  /// What is stored about [cid]: null when it is new here.
+  Future<Map<String, Object?>?> _known(String cid) async {
+    final doc = await store.readMap('threads');
+    final note = _askedIn(doc).where((a) => a['cid'] == cid).firstOrNull;
+    for (final t in _threadsIn(doc)) {
+      final all = [for (final k in const ['archived', 'messages']) ...(t[k] as List?) ?? const []];
+      final mine = [for (final m in all) if (m is Map && m['cid'] == cid) m];
+      if (mine.isEmpty) continue;
+      final a = mine.where((m) => m['role'] == 'coach').firstOrNull;
+      if (a != null) {
+        return {
+          'cid': cid,
+          'state': 'done',
+          'threadId': t['id'],
+          'title': t['title'],
+          'at': a['at'],
+          'reply_fa': a['text'],
+          'actions': a['actions'] ?? const [],
+          'red_flag': a['redFlag'] ?? '',
+          'memory': a['memory'] ?? const [],
+          'suggestions': a['suggestions'] ?? const [],
+        };
+      }
+      final e = note != null && note['state'] == 'failed' && note['error'] != null
+          ? (code: '${note['error']}', message: '${note['message']}')
+          : await _publicError(const Interrupted(), 'chat');
+      return {'cid': cid, 'state': 'failed', 'threadId': t['id'], 'title': t['title'], 'error': e.code, 'message': e.message};
+    }
+    return note == null ? null : {'cid': cid, 'state': 'failed', 'error': 'no_thread', 'message': 'این گفتگو پاک شده است.'};
+  }
+
+  /// Messages a stopped server left behind.
+  Future<void> _repairChats() async {
+    bool left(Object? m) => m is Map && m['state'] == 'running' && !_chats.containsKey(m['cid']);
+    bool any(Map t) => t['messages'] is List && (t['messages'] as List).any(left);
+    if (!_threadsIn(await store.readMap('threads')).any(any)) return;
+    final e = await _publicError(const Interrupted(), 'chat');
+    final cids = <String>[];
+    await _editThreads((list) => [
+          for (final t in list)
+            if (any(t))
+              {
+                ...t,
+                'messages': [
+                  for (final m in t['messages'] as List)
+                    if (left(m)) {...m as Map, 'state': 'failed'} else m,
+                ],
+              }
+            else
+              t,
+        ], also: (doc) {
+      for (final t in _threadsIn(doc)) {
+        for (final m in (t['messages'] as List?) ?? const []) {
+          if (m is Map && m['state'] == 'failed' && '${m['cid']}'.isNotEmpty) cids.add('${m['cid']}');
+        }
+      }
+      final running = {for (final a in _askedIn(doc)) if (a['state'] == 'running') a['cid']};
+      for (final cid in cids.where(running.contains)) {
+        _note(doc, cid, {'state': 'failed', 'error': e.code, 'message': e.message});
+      }
+    });
+  }
+
+  Future<Map<String, Object?>> _chat(String text, String cid,
+      {String? threadId,
+      required List<String> photos,
+      required bool consent,
+      required String? date,
+      required bool again,
+      required bool own}) async {
+    final known = own ? null : await _known(cid);
+    if (known != null) {
+      if (!again || known['state'] != 'failed' || known['threadId'] == null) return known;
+      // Said once more: the stored words count, whatever is sent with it.
+      threadId = '${known['threadId']}';
+      final t = await thread(threadId);
+      final stored = [for (final k in const ['messages', 'archived']) ...(t[k] as List?) ?? const []]
+          .whereType<Map>()
+          .where((m) => m['cid'] == cid)
+          .firstOrNull;
+      text = '${stored?['text'] ?? text}';
+      photos = [for (final p in (stored?['photos'] as List?) ?? photos) '$p'];
+    }
     if (text.trim().isEmpty) throw CoachError('empty', 'پیام خالی است.');
     if (photos.isNotEmpty && !consent) throw CoachError('consent', 'برای ارسال عکس به هوش مصنوعی تایید لازم است.');
-    var list = await _threads();
-    Map<String, Object?>? t = threadId == null ? null : list.where((x) => x['id'] == threadId).firstOrNull;
-    if (t == null && threadId != null) throw CoachError('no_thread', 'این گفتگو پیدا نشد.', status: 404);
-    if (t == null) {
-      list.sort((a, b) => '${b['updated']}'.compareTo('${a['updated']}'));
-      final id = (list.firstOrNull ?? await newThread())['id'];
-      list = await _threads();
-      t = list.firstWhere((x) => x['id'] == id);
-    }
-    final thread = t;
+    if (threadId != null) await thread(threadId);
     final images = await _images(photos);
-    final msgs = [for (final m in (thread['messages'] as List?) ?? const []) if (m is Map) m];
+    // A refusal costs nothing, so nothing is noted: the same message can be sent again later.
+    await _mayAsk();
+    final day = await _today(date);
+    final sent = <String, Object?>{
+      'role': 'me',
+      'text': text.trim(),
+      'at': DateTime.now().toUtc().toIso8601String(),
+      if (photos.isNotEmpty) 'photos': photos,
+      'cid': cid,
+      'state': 'running',
+    };
+    final id = threadId ?? (await threads()).firstOrNull?['id'] ?? (await newThread())['id'];
+    var found = false;
+    final list = await _editThreads((list) {
+      final t = list.where((x) => x['id'] == id).firstOrNull;
+      if (t == null) return list;
+      found = true;
+      final before = [for (final m in (t['messages'] as List?) ?? const []) if (m is! Map || m['cid'] != cid) m];
+      if (before.isEmpty && (t['title'] == 'گفتگوی جدید' || '${t['title']}'.isEmpty)) {
+        final words = text.trim().split(RegExp(r'\s+'));
+        t['title'] = words.take(6).join(' ') + (words.length > 6 ? '…' : '');
+      }
+      t['messages'] = [...before, sent];
+      // A failed message may have been folded away; it is asked now, so it stands here only.
+      if (t['archived'] case final List old when known != null) t['archived'] = [for (final m in old) if (m is! Map || m['cid'] != cid) m];
+      t['updated'] = sent['at'];
+      return list;
+    }, also: (doc) {
+      if (found && !own) _note(doc, cid, {'state': 'running'});
+    });
+    if (!found) throw CoachError('no_thread', 'این گفتگو پیدا نشد.', status: 404);
+    try {
+      return await _answer(text, cid, list.firstWhere((t) => t['id'] == id), list, photos, images, day);
+    } catch (e) {
+      final error = await _publicError(e, 'chat');
+      try {
+        await _editThreads((list) => [
+              for (final t in list)
+                if (t['id'] == id)
+                  {
+                    ...t,
+                    'messages': [
+                      for (final m in t['messages'] as List)
+                        if (m is! Map || m['cid'] != cid) m else if (!own) {...m, 'state': 'failed'},
+                    ],
+                  }
+                else
+                  t,
+            ], also: (doc) {
+          if (!own) _note(doc, cid, {'state': 'failed', 'error': error.code, 'message': error.message});
+        });
+      } catch (_) {} // it is shown as failed all the same, because nothing is running
+      if (own) rethrow;
+      return {'cid': cid, 'state': 'failed', 'threadId': id, 'error': error.code, 'message': error.message};
+    }
+  }
+
+  /// [list] are the conversations with the new message in them, [thread] is its own.
+  Future<Map<String, Object?>> _answer(String text, String cid, Map<String, Object?> thread, List<Map<String, Object?>> list,
+      List<String> photos, List<LlmImage> images, String day) async {
+    final msgs = [for (final m in (thread['messages'] as List?) ?? const []) if (m is Map && m['state'] == null) m];
     final history = <LlmMessage>[];
     for (final m in msgs) {
       final role = m['role'] == 'coach' ? 'assistant' : 'user';
@@ -702,9 +1144,12 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     }
     if (history.isNotEmpty && history.last.role == 'user') history.removeLast();
     String otherText(Map o) {
+      final all = ((o['messages'] as List?) ?? const []).whereType<Map>();
+      // Answers about a photo may repeat what is written in it: only the person's own lines go to other talks.
+      final photo = _photoIn(o);
       final summary = '${o['summary'] ?? ''}';
-      if (summary.isNotEmpty) return summary;
-      final last = ((o['messages'] as List?) ?? const []).whereType<Map>().toList().reversed.take(4).toList().reversed;
+      if (summary.isNotEmpty && !photo) return summary;
+      final last = all.where((m) => !photo || m['role'] != 'coach').toList().reversed.take(4).toList().reversed;
       return last.map((m) => '${m['role'] == 'coach' ? 'coach' : 'athlete'}: ${m['text']}').join(' | ');
     }
 
@@ -713,13 +1158,15 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
         if (o['id'] != thread['id'] && ((o['messages'] as List?) ?? const []).isNotEmpty)
           '- "${o['title']}" (${'${o['updated']}'.substring(0, 10)}): ${otherText(o)}',
     ].take(10).join('\n');
-    final ctx = await _context();
-    final checkin = await todayCheckin();
+    final ctx = await _context(date: day);
+    final checkin = await todayCheckin(date: day);
     final summary = '${thread['summary'] ?? ''}';
     final smoking = thread['topic'] == 'smoking';
     final habitDoc = smoking ? await store.readMap('habits') : const <String, Object?>{};
     final (json, changes) = await _ask(
       op: smoking ? 'smoking' : 'chat',
+      // What was read from an earlier photo is still in the conversation.
+      learn: photos.isNotEmpty || _photoIn(thread) ? Learn.suggest : Learn.all,
       task: photos.isEmpty ? CoachTask.chat : CoachTask.vision,
       effort: 'high',
       gymId: checkin?['gymId'] as String?,
@@ -729,7 +1176,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
         ctx.render(),
         if (smoking)
           '## Quit-smoking status\nPlan and settings: ${jsonEncode(habitDoc['quit'])}\n'
-              'Today: ${jsonEncode(quitToday(habitDoc, DateTime.now()))}\n'
+              'Today: ${jsonEncode(quitToday(habitDoc, ctx.now))}\n'
               'Since the quit date: ${jsonEncode(quitStats(habitDoc, DateTime.now()))}',
         if (others.isNotEmpty) '## Other conversations with this athlete\n$others',
         if (summary.isNotEmpty) '## Earlier in this conversation (summary)\n$summary',
@@ -742,7 +1189,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
           '(memory, logs, plans, check-ins, health, body analyses, other conversations). Refer to concrete numbers from '
           'their data when it helps. If they ask for a change of today\'s session, the week or the meals, say what you '
           'will change and add the matching action (update_today, new_week, new_meals).',
-      schema: chatSchema,
+      schema: photos.isEmpty ? chatSchema : chatPhotoSchema,
     );
     final now = DateTime.now().toUtc().toIso8601String();
     var title = thread['title'];
@@ -751,30 +1198,44 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     await _editThreads((list) {
       final t = list.where((x) => x['id'] == thread['id']).firstOrNull;
       if (t == null) return list; // deleted while the AI was answering
-      final all = [
-        ...(t['messages'] as List?) ?? const [],
-        {'role': 'me', 'text': text.trim(), 'at': now, if (photos.isNotEmpty) 'photos': photos},
-        {
-          'role': 'coach',
-          'text': '${json['reply_fa'] ?? ''}',
-          'at': now,
-          if ('${json['red_flag'] ?? ''}'.isNotEmpty) 'redFlag': json['red_flag'],
-          'memory': [for (final c in changes) c.toJson()],
-        },
-      ];
+      final all = [...(t['messages'] as List?) ?? const []];
+      final at = all.indexWhere((m) => m is Map && m['cid'] == cid);
+      if (at >= 0) all[at] = {...all[at] as Map}..remove('state');
+      // Behind its own question, also when the person has written more since.
+      all.insert(at < 0 ? all.length : at + 1, {
+        'role': 'coach',
+        'cid': cid,
+        'text': '${json['reply_fa'] ?? ''}',
+        'at': now,
+        if ('${json['red_flag'] ?? ''}'.isNotEmpty) 'redFlag': json['red_flag'],
+        if (json['actions'] is List && (json['actions'] as List).isNotEmpty) 'actions': json['actions'],
+        ...changes.json,
+      });
       count = all.length;
       t['messages'] = all;
       t['updated'] = now;
-      if (count == 2 && (t['title'] == 'گفتگوی جدید' || '${t['title']}'.isEmpty)) {
-        final words = text.trim().split(RegExp(r'\s+'));
-        t['title'] = words.take(6).join(' ') + (words.length > 6 ? '…' : '');
-      }
       title = t['title'];
       return list;
+    }, also: (doc) {
+      if (_askedIn(doc).any((a) => a['cid'] == cid)) _note(doc, cid, {'state': 'done'});
     });
-    if (count > _foldAt) await _fold('${thread['id']}');
-    return {...json, 'threadId': thread['id'], 'title': title, 'memory': [for (final c in changes) c.toJson()]};
+    final folding = 'fold.${thread['id']}.';
+    // The answer is stored: nothing after it may turn the message into a failed one.
+    try {
+      if (count > _foldAt && !(await jobs.list()).any((j) => '${j['id']}'.startsWith(folding) && const {'waiting', 'running'}.contains(j['state']))) {
+        await jobs.start('$folding${CoachStore.newId()}', 'fold', () async {
+          await _fold('${thread['id']}');
+          return const {};
+        }, keep: false);
+      }
+    } catch (_) {} // the next message tries again
+    return {...json, 'cid': cid, 'state': 'done', 'at': now, 'threadId': thread['id'], 'title': title, ...changes.json};
   }
+
+  static bool _hasPhoto(Object? message) => message is Map && message['photos'] is List && (message['photos'] as List).isNotEmpty;
+
+  static bool _photoIn(Map thread) =>
+      const ['messages', 'archived'].any((k) => thread[k] is List && (thread[k] as List).any(_hasPhoto));
 
   /// Folds the older messages of a long conversation into its summary (and memory), keeping the newest ones.
   Future<void> _fold(String id) async {
@@ -783,15 +1244,17 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     final msgs = [for (final m in (t['messages'] as List?) ?? const []) if (m is Map) m];
     if (msgs.length <= _keepMessages) return;
     final old = msgs.sublist(0, msgs.length - _keepMessages);
-    try {
+    if (old.any((m) => m['state'] == 'running')) return; // its answer comes into this part
+    {
       final (json, _) = await _ask(
         op: 'fold',
+        learn: _photoIn(t) ? Learn.nothing : Learn.addOnly, // the summary so far may repeat the photo
         task: CoachTask.chat,
         effort: 'medium',
         instruction: 'Summarise the older part of the consultation "${t['title']}" so nothing important is lost: '
             'questions, answers, numbers, decisions, advice given, how the athlete felt. Merge it with the existing '
             'summary. Store lasting facts in memory.\nExisting summary: "${t['summary'] ?? ''}"\nOlder messages:\n'
-            '${old.map((m) => '${m['role'] == 'coach' ? 'coach' : 'athlete'}: ${m['text']}').join('\n')}',
+            '${old.where((m) => m['state'] == null).map((m) => '${m['role'] == 'coach' ? 'coach' : 'athlete'}: ${m['text']}').join('\n')}',
         schema: threadSummarySchema,
       );
       await _editThreads((list) {
@@ -804,7 +1267,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
         ft['messages'] = now.sublist(old.length);
         return list;
       });
-    } catch (_) {}
+    }
   }
 
   // ---------- food photo, training block, leaderboard ----------
@@ -815,6 +1278,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     if (photos.isEmpty) throw CoachError('no_photo', 'حداقل یک عکس لازم است.');
     final (json, changes) = await _ask(
       op: 'food',
+      learn: Learn.suggest,
       task: CoachTask.vision,
       effort: 'high',
       images: await _images(photos),
@@ -825,21 +1289,31 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
           '${note.isEmpty ? '' : '\nThe athlete says: "$note"'}',
       schema: mealPhotoSchema,
     );
-    return {...json, 'memory': [for (final c in changes) c.toJson()]};
+    return {...json, ...changes.json};
   }
 
   /// A 4-12 week block with progression, deload and test week; the week plans then follow it.
-  Future<Map<String, Object?>> newBlock({int weeks = 8, String note = ''}) async {
+  Future<Map<String, Object?>> newBlock({int weeks = 8, String note = '', String? date}) async {
+    final day = await _today(date);
+    return jobs.now('block', () async {
+      final (:draft, :learned) = await _makeBlock(day, weeks: weeks, note: note);
+      await store.update('plans', (plans) => plans['block'] = draft);
+      return {'block': draft, ...learned.json};
+    }, date: day);
+  }
+
+  Future<_Made> _makeBlock(String day, {int weeks = 8, String note = '', String brief = ''}) async {
     weeks = weeks.clamp(4, 12);
-    final ctx = await _context();
+    final ctx = await _context(date: day);
     final context = ctx.render();
     final instruction = 'Design a $weeks-week training block for this athlete starting ${ctx.today}: periodised '
         'progression toward their goals, weekly volume and intensity targets, the key lifts with targets per week '
         '(sets x reps @ RPE or %), cardio and corrective focus, a deload week where it fits (usually week '
         '${weeks >= 6 ? weeks - 1 : weeks}) and a final test week (strength tests such as e1RM or rep max, a cardio '
-        'test, body measurements and photos).${note.isEmpty ? '' : '\nThe athlete says: "$note"'}';
+        'test, body measurements and photos).\n${_said(note, brief)}';
     final (draft, changes) = await _ask(
       op: 'block',
+      learn: _learnFrom(note, brief),
       task: CoachTask.plan,
       effort: 'high',
       context: context,
@@ -851,14 +1325,12 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       what: 'training block',
       draft: draft,
       schema: blockSchema,
-      context: context,
+      context: () async => context,
       instruction: instruction,
       task: CoachTask.plan,
     );
     if (review != null) json['review'] = review;
-    final block = {...json, 'start': _day(DateTime.now())};
-    await store.update('plans', (plans) => plans['block'] = block);
-    return {'block': block, 'memory': [for (final c in changes) c.toJson()]};
+    return (draft: {...json, 'start': day}, learned: changes);
   }
 
   /// Which week of the current block today is in (1-based), or null when there is none or it ended.
@@ -873,81 +1345,115 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
 
   Future<List<Map<String, Object?>>> stalls() async => (await _context()).stalls();
 
-  /// Numbers for the friendly leaderboard.
-  Future<Map<String, Object?>> stats() async {
-    final text = state.current.text;
-    Map<String, dynamic> map = {};
-    if (text != null) {
-      try {
-        map = jsonDecode(text) as Map<String, dynamic>;
-      } catch (_) {}
+  // ---------- what others see ----------
+
+  Future<Sharing> _sharing() async => (await settings()).sharing;
+
+  /// What the board shows of this person; see [boardRow].
+  Future<Map<String, Object?>> boardRowOf() async =>
+      boardRow(name: person, sharing: await _sharing(), store: store, state: _appState());
+
+  /// This person as the others see them, then everybody who is on the board too. Who is not on it sees nobody.
+  Future<List<Map<String, Object?>>> board() async {
+    final me = {...await boardRowOf(), 'me': true};
+    final rows = [
+      if ((await _sharing()).board)
+        for (final c in _others)
+          if ((await c._sharing()).board) (c, await c.boardRowOf()),
+    ];
+    // Reading all that takes a moment; what was switched off meanwhile must not leave any more.
+    final now = [for (final (c, _) in rows) await c._sharing()];
+    final mine = await _sharing();
+    return [
+      mine.visible(me),
+      if (mine.board)
+        for (final (i, (_, row)) in rows.indexed)
+          if (now[i].board) now[i].visible(row),
+    ];
+  }
+
+  List<Coach> get _others => [...?others?.call(access.name)];
+
+  /// The person's switches and training partners. A partner is `waiting` until both said yes, also when nobody has
+  /// this name or the other one said no: so nobody can find out who is here.
+  Future<Map<String, Object?>> sharing() async {
+    final mine = await _sharing(), me = access.name;
+    final agreed = <String>{};
+    final asks = <Map<String, Object?>>[];
+    for (final c in _others) {
+      if (!(await c._sharing()).agreesWith(me)) continue;
+      agreed.add(c.access.name);
+      if (!mine.answered(c.access.name)) asks.add({'name': c.access.name, 'label': c.person});
     }
-    final now = DateTime.now();
-    final day7 = now.subtract(const Duration(days: 7)), day30 = now.subtract(const Duration(days: 30));
-    final sessions = [for (final s in (map['sessions'] as List?) ?? const []) if (s is Map) s];
-    final sessions7 = sessions.where((s) => DateTime.tryParse('${s['d']}')?.isAfter(day7) ?? false).length;
-    final best = <String, double>{}, bestNew = <String, double>{};
-    for (final s in sessions) {
-      final d = DateTime.tryParse('${s['d']}');
-      if (d == null) continue;
-      for (final e in (s['ex'] as List?) ?? const []) {
-        if (e is! Map) continue;
-        for (final set in (e['s'] as List?) ?? const []) {
-          if (set is! Map || set['k'] == 1) continue;
-          final r = (set['r'] as num?)?.toDouble() ?? 0, w = (set['w'] as num?)?.toDouble() ?? 0;
-          if (r <= 0 || w <= 0 || r > 15) continue;
-          final e1 = w * (1 + r / 30);
-          final key = '${e['n']}';
-          final target = d.isAfter(day30) ? bestNew : best;
-          if (e1 > (target[key] ?? 0)) target[key] = e1;
-        }
-      }
-    }
-    final prs = bestNew.entries.where((e) => best.containsKey(e.key) && e.value > best[e.key]!).length;
-    final weights = [
-      for (final b in (map['bodyweight'] as List?) ?? const [])
-        if (b is Map && b['kg'] is num && DateTime.tryParse('${b['d']}') != null)
-          (DateTime.parse('${b['d']}'), (b['kg'] as num).toDouble()),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
-    final recentW = weights.where((w) => w.$1.isAfter(day30)).toList();
-    final checkins = (await store.readList('checkins'))
-        .whereType<Map>()
-        .where((c) => DateTime.tryParse('${c['date']}')?.isAfter(day7) ?? false)
-        .length;
-    final plans = await store.readMap('plans');
-    final planned = (((plans['week'] as Map?)?['days'] as List?) ?? const [])
-        .whereType<Map>()
-        .where((d) => d['type'] != 'rest')
-        .length;
-    final body = [for (final r in ((await store.readMap('reports'))['body'] as List?) ?? const []) if (r is Map) r];
     return {
-      'name': person,
-      'sessions7': sessions7,
-      'planned7': planned,
-      'adherence': planned == 0 ? null : ((sessions7 / planned) * 100).clamp(0, 100).round(),
-      'checkins7': checkins,
-      'prs30': prs,
-      'weightChange30': recentW.length < 2 ? null : double.parse((recentW.last.$2 - recentW.first.$2).toStringAsFixed(1)),
-      'progressPct': body.lastOrNull?['progress_pct'],
-      'bodyFat': body.lastOrNull?['body_fat_pct'],
+      'board': mine.board,
+      'bodyFat': mine.bodyFat,
+      'weightChange': mine.weightChange,
+      'partners': [
+        for (final p in mine.partners)
+          if (p['on'] == true) {'name': p['typed'], 'status': agreed.contains(p['to']) ? 'on' : 'waiting'},
+      ],
+      'asks': asks,
     };
   }
 
-  Future<List<Map<String, Object?>>> board() async {
-    final s = await settings();
-    final me = await stats();
-    if (!s.sharePartner || partnerBoard == null) return [me];
-    return [me, ...await partnerBoard!(person)];
+  /// `{board?, bodyFat?, weightChange?, partner?: {name, on}}`. The name is the one the person knows, or the `name` of
+  /// one of the `asks`.
+  Future<Map<String, Object?>> updateSharing(Map<String, Object?> body) async {
+    final partner = body['partner'];
+    final typed = partner is Map ? oneLine(partner['name'], 40) : '', on = partner is Map ? partner['on'] : null;
+    if (partner != null && (typed.isEmpty || on is! bool)) throw CoachError('bad_partner', 'نام هم‌تمرینی را بنویسید.');
+    final other = typed.isEmpty ? null : await _called(typed);
+    // Who asked first is known by name already.
+    final asked = other != null && (await other._sharing()).agreesWith(access.name);
+    var room = true;
+    await store.update('settings', (raw) {
+      Sharing.change(raw, body);
+      if (typed.isNotEmpty) room = Sharing.setPartner(raw, asked ? other.person : typed, other?.access.name, on: on as bool);
+    });
+    if (!room) throw CoachError('too_many', 'بیشتر از ${Sharing.maxPartners} هم‌تمرینی نمی‌شود؛ اول یکی را خاموش کنید.');
+    return sharing();
+  }
+
+  /// Whoever is meant by [typed]: the web name of somebody who asked, else a name as people write it. Nobody when it
+  /// could be more than one.
+  Future<Coach?> _called(String typed) async {
+    final all = _others, web = all.where((c) => c.access.name == typed.toLowerCase()).firstOrNull;
+    if (web != null && (await web._sharing()).agreesWith(access.name)) return web;
+    for (final same in [(Coach c) => c.person == typed, (Coach c) => nameKey(c.person) == nameKey(typed)]) {
+      final found = all.where(same).toList();
+      if (found.isNotEmpty) return found.length == 1 ? found.single : null;
+    }
+    return web;
+  }
+
+  /// The days of everybody who trains with this person. Both answers are read now, so a no counts at once.
+  Future<String> _partnerNote() async {
+    final mine = await _sharing();
+    final out = <String>[];
+    for (final c in _others) {
+      if (!mine.agreesWith(c.access.name) || !(await c._sharing()).agreesWith(access.name)) continue;
+      final week = partnerWeek((await c.store.readMap('plans'))['week']);
+      if (week.isNotEmpty) out.add('Partner ${out.length + 1}: $week');
+    }
+    return out.join('\n');
   }
 
   // ---------- habits: smoking, caffeine, alcohol, cravings ----------
 
   Future<Map<String, Object?>> habits() async => store.readMap('habits');
 
+  /// The habits with what is worked out from them. `today` is the person's own day, where [logHabit] writes too.
+  Future<Map<String, Object?>> habitsNow({String? date}) async {
+    final h = await habits();
+    return {...h, 'stats': quitStats(h, DateTime.now()), 'today': quitToday(h, DateTime.parse(await _today(date)))};
+  }
+
   /// Adds to today's counters, e.g. `{"cig": 1}` or `{"caffeine": 1}`; negative values undo.
-  Future<Map<String, Object?>> logHabit(Map<String, Object?> body) => store.update('habits', (h) {
+  Future<Map<String, Object?>> logHabit(Map<String, Object?> body) async {
+    final date = parseDayKey(body['date']) ?? await _today();
+    return store.update('habits', (h) {
         final days = Map<String, Object?>.of((h['days'] as Map?)?.cast<String, Object?>() ?? {});
-        final date = '${body['date'] ?? _day(DateTime.now())}'.substring(0, 10);
         final day = Map<String, Object?>.of((days[date] as Map?)?.cast<String, Object?>() ?? {});
         for (final k in const ['cig', 'caffeine', 'alcohol', 'sugar', 'fastfood']) {
           final v = body[k];
@@ -968,6 +1474,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
         }
         h['days'] = days;
       });
+  }
 
   static const quitMethods = {
     'cold': 'stop completely on the quit date (cold turkey), with preparation days before it',
@@ -980,12 +1487,21 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
 
   /// Starts (or restarts) quitting: baseline, price and method; the coach writes the plan step by step.
   Future<Map<String, Object?>> startQuit(Map<String, Object?> body) async {
+    final day = await _today(parseDayKey(body['date']));
+    return jobs.now('quit_plan', () async {
+      final (:draft, :learned) = await _makeQuit(day, body);
+      await store.update('habits', (h) => h['quit'] = draft);
+      return {'quit': draft, ...learned.json};
+    }, date: day);
+  }
+
+  Future<_Made> _makeQuit(String day, Map<String, Object?> body, {String brief = ''}) async {
     final method = quitMethods.containsKey(body['method']) ? body['method'] as String : 'cold';
     final perDay = (body['perDay'] as num?)?.toDouble() ?? 0;
     final quit = <String, Object?>{
       'active': true,
-      'started': _day(DateTime.now()),
-      'quitDate': '${body['quitDate'] ?? _day(DateTime.now())}'.substring(0, 10),
+      'started': day,
+      'quitDate': parseDayKey(body['quitDate']) ?? day,
       'method': method,
       'perDay': perDay,
       'target': (body['target'] as num?)?.toDouble(),
@@ -998,15 +1514,16 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       'triggers': '${body['triggers'] ?? ''}',
       'kind': '${body['kind'] ?? 'cigarette'}', // cigarette, hookah, vape...
     };
-    final ctx = await _context();
+    final ctx = await _context(date: day);
     final (plan, changes) = await _ask(
       op: 'quit',
+      learn: brief.isEmpty ? Learn.addOnly : Learn.suggest,
       task: CoachTask.plan,
       effort: 'high',
       context: ctx.render(workoutDays: 7, full: false),
       instruction: 'You are also this athlete\'s smoking-cessation coach. Details: ${jsonEncode(quit)}.\n'
           'Chosen method: ${quitMethods[method]}.\n'
-          'Build a precise, evidence-based plan for this method, starting today (${_day(DateTime.now())}): steps with '
+          'Build a precise, evidence-based plan for this method, starting today ($day): steps with '
           'day ranges counted from today (day 1 = today), the maximum cigarettes per day and (for scheduled smoking) '
           'the minimum minutes between cigarettes for each step, and the rule of each step. Estimate their nicotine '
           'dependence from the details (cigarettes per day, first cigarette after waking). Give their personal '
@@ -1014,12 +1531,11 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
           'the withdrawal symptoms to expect and when, how training, cardio, sleep and diet help (and how to avoid '
           'weight gain without dropping the training goals), what to do after a slip so it does not become a relapse, '
           'and when to talk to a doctor or pharmacist (nicotine replacement or medication are their decision with a '
-          'professional, never prescribe doses yourself). Remember the decision, method and triggers.',
+          'professional, never prescribe doses yourself). Remember the decision, method and triggers.\n${_said('', brief)}',
       schema: quitPlanSchema,
     );
     quit['plan'] = plan;
-    await store.update('habits', (h) => h['quit'] = quit);
-    return {'quit': quit, 'memory': [for (final c in changes) c.toJson()]};
+    return (draft: quit, learned: changes);
   }
 
   /// Today's limit from the plan: the step for today, max cigarettes and minimum minutes between them.
@@ -1040,7 +1556,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       'max': step?['max_per_day'],
       'interval': interval,
       'smoked': (today['cig'] as num?) ?? 0,
-      'nextAllowed': interval > 0 && last != null ? last.add(Duration(minutes: interval)).toIso8601String() : null,
+      'nextAllowed': interval > 0 && last != null ? last.add(Duration(minutes: interval)).toUtc().toIso8601String() : null,
     };
   }
 
@@ -1049,10 +1565,10 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       });
 
   /// A craving right now: logs it and answers with what to do in the next minutes.
-  Future<Map<String, Object?>> craving({int level = 5, String trigger = '', String note = '', bool smoked = false}) async {
+  Future<Map<String, Object?>> craving({int level = 5, String trigger = '', String note = '', bool smoked = false, String? on}) async {
     var day = <String, Object?>{};
+    final date = await _today(on);
     final h = await store.update('habits', (h) {
-      final date = _day(DateTime.now());
       final days = {...(h['days'] as Map?) ?? const {}};
       day = {...((days[date] as Map?) ?? const {}).cast<String, Object?>()};
       day['cravings'] = [
@@ -1066,7 +1582,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       op: 'craving',
       task: CoachTask.chat,
       effort: 'low',
-      remember: false,
+      learn: Learn.nothing,
       instruction: 'The athlete is quitting smoking and has a craving NOW: intensity $level/10'
           '${trigger.isEmpty ? '' : ', trigger: $trigger'}${note.isEmpty ? '' : ', says: "$note"'}. '
           'Quit details: ${jsonEncode(quit)}. Today so far: ${jsonEncode(day)}. '
@@ -1112,6 +1628,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     if (text.trim().isEmpty) throw CoachError('empty', 'بنویسید چه خوردید.');
     final (json, changes) = await _ask(
       op: 'food',
+      learn: Learn.suggest,
       task: CoachTask.meals,
       effort: 'medium',
       instruction: 'The athlete describes what they ate or drank: "${text.trim()}". List every item with a realistic '
@@ -1120,7 +1637,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
           'drinks, snacks, sauces and sugar in tea. Say how sure you are.',
       schema: mealPhotoSchema,
     );
-    return {...json, 'memory': [for (final c in changes) c.toJson()]};
+    return {...json, ...changes.json};
   }
 
   // ---------- first-run questionnaire ----------
@@ -1146,7 +1663,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     if (body['health'] is Map) await updateHealth((body['health'] as Map).cast<String, Object?>());
     await store.update('settings', (raw) {
       raw['onboarded'] = true;
-      if (body['sharePartner'] is bool) raw['sharePartner'] = body['sharePartner'];
+      Sharing.change(raw, body);
     });
     return {'onboarded': true, 'memory': m.toJson()};
   }
@@ -1176,65 +1693,81 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
           {'key': i['key'], 'name': i['name'], 'value': i['value'], 'unit': i['unit'] ?? ''},
     ];
     if (items.isEmpty) throw CoachError('empty', 'حداقل یک نتیجه وارد کنید.');
+    final date = parseDayKey(body['date']) ?? await _today();
     final reports = await store.update('reports', (reports) {
-      reports['tests'] = [...(reports['tests'] as List?) ?? const [], {'date': _day(DateTime.now()), 'items': items}];
+      reports['tests'] = [...(reports['tests'] as List?) ?? const [], {'date': date, 'items': items}];
     });
     return reports['tests'] as List<Object?>;
   }
 
   // ---------- readiness and calories ----------
 
-  Future<Map<String, Object?>> readiness({String? date}) async => (await _context(date: date)).readiness();
+  Future<Map<String, Object?>> readiness({String? date}) async => (await _context(date: date ?? await _today())).readiness();
 
-  /// Compares the weight trend of the last 3 weeks with the wanted weekly change and corrects the daily
-  /// calories of the current week (half of the gap, at most 300 kcal, carbs first, then fat).
-  Future<Map<String, Object?>?> checkCalories() async {
-    final rate = (await _context()).weightRate();
-    final memory = await CoachMemory.load(store);
-    if (_correctCalories(await store.readMap('plans'), memory, rate) == null) return null;
-    Map<String, Object?>? adjust;
-    await store.update('plans', (plans) => adjust = _correctCalories(plans, memory, rate));
-    return adjust;
+  /// Asks whether the calories should change, when there is a reason to and nothing speaks against it. Returns the
+  /// question that is new, or null. Nothing but the document `proposals` is written.
+  Future<Map<String, Object?>?> _askCalories(DateTime now, String day) async {
+    if (Calories.quiet(await store.readList('proposals'), now)) return null;
+    final p = Calories.find(await _context(date: day), (await CoachMemory.load(store)).profile, day);
+    if (p == null) return null;
+    var added = false;
+    await store.updateList('proposals', (list) {
+      if (Calories.quiet(list, now)) return list;
+      added = true;
+      return [
+        for (final x in list.length > 60 ? list.sublist(list.length - 60) : list)
+          x is Map && x['kind'] == Calories.kind && x['status'] == 'open' ? {...x, 'status': 'old'} : x,
+        {...p, 'at': now.toUtc().toIso8601String()},
+      ];
+    });
+    return added ? p : null;
   }
 
-  /// Corrects the targets in [plans] when it is needed; null when nothing changes.
-  static Map<String, Object?>? _correctCalories(Map<String, Object?> plans, CoachMemory m, double? rate) {
-    final nutrition = (plans['week'] as Map?)?['nutrition'] as Map?;
-    if (rate == null || nutrition == null || nutrition['kcal'] is! num) return null;
-    var raw = '${m.profile['تغییر وزن هفتگی (کیلو)'] ?? m.profile['weeklyChange'] ?? ''}';
-    const fa = '۰۱۲۳۴۵۶۷۸۹';
-    raw = raw.split('').map((c) => fa.contains(c) ? '${fa.indexOf(c)}' : c == '٫' ? '.' : c).join();
-    final wanted = double.tryParse(raw.replaceAll(RegExp(r'[^0-9.\-+]'), ''));
-    if (wanted == null) return null;
-    final gap = rate - wanted;
-    if (gap.abs() < 0.15) return null;
-    final last = DateTime.tryParse('${(plans['calorieAdjust'] as Map?)?['at'] ?? ''}');
-    if (last != null && DateTime.now().difference(last).inDays < 10) return null;
-    final delta = (-gap * 7700 / 7 * 0.5).clamp(-300, 300).round();
-    final kcal = (nutrition['kcal'] as num).round();
-    final carbs = ((nutrition['carbs_g'] as num?) ?? 0).round();
-    final fat = ((nutrition['fat_g'] as num?) ?? 0).round();
-    final carbStep = (delta * 0.7 / 4).round(), fatStep = (delta * 0.3 / 9).round();
-    final adjust = <String, Object?>{
-      'at': DateTime.now().toUtc().toIso8601String(),
-      'rate': rate,
-      'wanted': wanted,
-      'from': kcal,
-      'to': kcal + delta,
-      'carbs': max(0, carbs + carbStep),
-      'fat': max(20, fat + fatStep),
-      'reason_fa': 'روند وزن ${rate > 0 ? '+' : ''}$rate کیلو در هفته است ولی هدف ${wanted > 0 ? '+' : ''}$wanted است؛ '
-          'کالری روزانه ${delta > 0 ? '$delta کالری بیشتر' : '${-delta} کالری کمتر'} شد.',
-    };
-    nutrition
-      ..['kcal'] = adjust['to']
-      ..['carbs_g'] = adjust['carbs']
-      ..['fat_g'] = adjust['fat'];
-    plans['calorieAdjust'] = adjust;
-    return adjust;
+  /// The open question about the calories, a new one if it is time for it.
+  /// [date] is the person's own day, as in [_context].
+  Future<Map<String, Object?>?> checkCalories({DateTime? now, String? date}) async {
+    now ??= DateTime.now();
+    await _askCalories(now, date ?? _day(now));
+    return (await proposals(now: now, date: date)).firstOrNull;
   }
 
-  /// The app has taken over the last correction.
+  /// Questions that wait for a yes or no.
+  Future<List<Map<String, Object?>>> proposals({DateTime? now, String? date}) async =>
+      [?await _openCalories(await store.readList('proposals'), now ?? DateTime.now(), date)];
+
+  Future<Map<String, Object?>?> _openCalories(List<Object?> list, DateTime now, [String? date]) async {
+    if (!Calories.of(list).any((p) => p['status'] == 'open')) return null;
+    final day = date ?? _day(now);
+    return Calories.openIn(list, await _context(date: day), (await CoachMemory.load(store)).profile, day, now);
+  }
+
+  /// Notes the answer. After a yes the app sets its goals to `to`; the server changes no goal, plan or menu. The same
+  /// answer can be sent again.
+  Future<Map<String, Object?>> answerProposal(String id, bool yes, {String? date}) async {
+    Map<String, Object?>? found;
+    CoachError? no;
+    await store.updateList('proposals', (list) async {
+      final p = found = Calories.of(list).where((p) => p['id'] == id).firstOrNull;
+      final to = yes ? 'yes' : 'no';
+      if (p == null || p['status'] == to) return list;
+      final kcal = Calories.goalsOf(_appState())?['kcal'];
+      final applied = kcal != null && kcal == (p['to'] as Map?)?['kcal'];
+      final waiting = (await _openCalories(list, DateTime.now(), date))?['id'] == id;
+      if (p['status'] != 'open' || (yes && !waiting && !applied)) {
+        no = CoachError('changed', 'از وقتی این پیشنهاد آمد چیزی عوض شده؛ کالری تغییر نکرد.', status: 409);
+        return list;
+      }
+      p
+        ..['status'] = to
+        ..['answeredAt'] = DateTime.now().toUtc().toIso8601String();
+      return list;
+    });
+    if (found == null) throw CoachError('no_proposal', 'این پیشنهاد پیدا نشد.', status: 404);
+    if (no case final e?) throw e;
+    return found!;
+  }
+
+  /// The app has taken over a correction an older version of the server wrote into the plans.
   Future<void> caloriesApplied() async {
     if ((await store.readMap('plans'))['calorieAdjust'] is! Map) return;
     await store.update('plans', (plans) {
@@ -1251,21 +1784,27 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
 
   // ---------- printable pages (save as PDF from the browser) ----------
 
-  Future<Map<String, Object?>> monthlyReport() async {
-    final ctx = await _context();
+  Future<Map<String, Object?>> monthlyReport({String? date}) async {
+    final day = await _today(date);
+    return jobs.now('month', () => _month30(day), date: day);
+  }
+
+  Future<Map<String, Object?>> _month30(String day, {String brief = ''}) async {
+    final ctx = await _context(date: day);
     final (json, changes) = await _ask(
       op: 'month',
+      learn: brief.isEmpty ? Learn.addOnly : Learn.suggest,
       task: CoachTask.plan,
       effort: 'high',
       context: ctx.render(workoutDays: 30),
       instruction: 'Write the monthly report of the last 30 days for this athlete: training (sessions, volume, '
           'strength changes from the e1RM table), cardio, corrective work, body weight and measurements, body '
           'analyses, nutrition adherence from the food log, water, sleep, stress, habits and smoking, tests, wins, '
-          'problems and the plan for next month. In `week_memory` write 2-3 sentences worth remembering long term.',
+          'problems and the plan for next month. In `week_memory` write 2-3 sentences worth remembering long term.\n${_said('', brief)}',
       schema: reportSchema,
     );
     await _addReport('monthly', json, 24);
-    return {...json, 'memory': [for (final c in changes) c.toJson()]};
+    return {...json, ...changes.json};
   }
 
   static String _esc(Object? v) =>
@@ -1345,6 +1884,12 @@ th{background:#f6f1ec}.muted{color:#666;font-size:12px}.flag{color:#c0392b;font-
     for (final k in const [('history', 'سابقه‌ی آسیب و بیماری'), ('medication', 'داروها'), ('allergies', 'حساسیت‌ها')]) {
       if ('${health[k.$1] ?? ''}'.isNotEmpty) out.write('<h2>${k.$2}</h2><p>${_esc(health[k.$1])}</p>');
     }
+    final items = [for (final x in health['items'] is List ? health['items'] as List : const []) if (x is Map) x];
+    if (items.isNotEmpty) {
+      const kinds = {'condition': 'بیماری', 'medicine': 'دارو', 'allergy': 'حساسیت', 'surgery': 'جراحی', 'note': 'یادداشت'};
+      out.write('<h2>موارد ثبت‌شده</h2><table><tr><th>نوع</th><th>شرح</th><th>از</th><th>تا</th></tr>'
+          '${items.map((x) => '<tr><td>${_esc(kinds[x['kind']])}</td><td>${_esc(x['text'])}</td><td>${_esc(x['since'])}</td><td>${_esc(x['ended'])}</td></tr>').join()}</table>');
+    }
     final injuries = memory.facts.where((f) => const {'injury', 'health', 'posture'}.contains(f.cat)).toList();
     if (injuries.isNotEmpty) {
       out.write('<h2>یادداشت‌های مربی (آسیب، سلامت، پوسچر)</h2><ul>'
@@ -1396,13 +1941,22 @@ th{background:#f6f1ec}.muted{color:#666;font-size:12px}.flag{color:#c0392b;font-
 
   /// Body analysis from photos at several angles: body fat estimate, muscle balance, symmetry, posture,
   /// progress against the first and the last analysis, training focus and corrective work.
-  Future<Map<String, Object?>> bodyAnalysis(Map<String, String> photos, {String note = '', bool consent = false}) async {
+  Future<Map<String, Object?>> bodyAnalysis(Map<String, String> photos, {String note = '', bool consent = false, String? date}) async {
+    final current = _bodyPhotos(photos, consent: consent), day = await _today(date);
+    return jobs.now('body', () => _body(day, current, note: note), date: day);
+  }
+
+  static Map<String, String> _bodyPhotos(Map<String, String> photos, {required bool consent}) {
     if (!consent) throw CoachError('consent', 'برای ارسال عکس به هوش مصنوعی تایید لازم است.');
     final current = {
       for (final e in photos.entries)
         if (MediaFiles.validName(e.value)) e.key: e.value,
     };
     if (current.isEmpty) throw CoachError('no_photo', 'حداقل یک عکس لازم است.');
+    return current;
+  }
+
+  Future<Map<String, Object?>> _body(String day, Map<String, String> current, {String note = '', String brief = ''}) async {
     final reports = await store.readMap('reports');
     final past = [for (final r in (reports['body'] as List?) ?? const []) if (r is Map && r['photos'] is Map) r];
     final first = past.firstOrNull;
@@ -1424,13 +1978,14 @@ th{background:#f6f1ec}.muted{color:#666;font-size:12px}.flag{color:#c0392b;font-
     }
     add(first, 'FIRST analysis');
     add(last, 'PREVIOUS analysis');
-    final ctx = await _context();
+    final ctx = await _context(date: day);
     final summary = [
       if (first != null) 'First analysis: ${jsonEncode(_brief(first))}',
       if (last != null) 'Previous analysis: ${jsonEncode(_brief(last))}',
     ].join('\n');
     final (json, changes) = await _ask(
       op: 'body',
+      learn: Learn.suggest,
       task: CoachTask.vision,
       effort: 'high',
       images: await _images(names),
@@ -1451,11 +2006,11 @@ change how a body looks: say so when it limits you):
   (mobility, activation, strengthening) with exact sets, reps or seconds.
 Remember the findings that matter. This is not a medical diagnosis: say so briefly.
 $summary
-${note.isEmpty ? '' : 'The athlete says: "$note"'}''',
+${_said(note, brief)}''',
       schema: bodySchema,
     );
-    await _addReport('body', {'photos': current, ...json}, 60);
-    return {...json, 'memory': [for (final c in changes) c.toJson()]};
+    await _addReport('body', {'photos': current, ..._withoutOps(json)}, 60);
+    return {...json, ...changes.json};
   }
 
   static Map<String, Object?> _brief(Map r) => {
@@ -1470,6 +2025,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''',
     if (text.trim().isEmpty && photos.isEmpty) throw CoachError('empty', 'مقادیر یا عکس برگه‌ی آزمایش را بفرستید.');
     final (json, changes) = await _ask(
       op: 'blood',
+      learn: Learn.suggest,
       task: photos.isEmpty ? CoachTask.chat : CoachTask.vision,
       effort: 'medium',
       images: await _images(photos),
@@ -1481,10 +2037,20 @@ diagnose: point anything abnormal to a doctor.
 ${text.trim().isEmpty ? '' : 'Values typed by the athlete:\n${text.trim()}'}''',
       schema: bloodTestSchema,
     );
+    // These words from the lab sheet are part of later questions to the model: keep them short ([labValue] too).
+    final values = json['values'];
+    final report = {
+      ..._withoutOps(json),
+      'date': oneLine(json['date'], 30),
+      'values': [
+        for (final v in values is List ? values : const [])
+          if (v is Map) {...v, 'name': oneLine(v['name'], 60), 'unit': oneLine(v['unit'], 20), 'range': oneLine(v['range'], 40)},
+      ],
+    };
     await store.update('health', (health) {
-      health['blood'] = [...(health['blood'] as List?) ?? const [], {'at': DateTime.now().toUtc().toIso8601String(), ...json}];
+      health['blood'] = [...(health['blood'] as List?) ?? const [], {'at': DateTime.now().toUtc().toIso8601String(), ...report}];
     });
-    return {...json, 'memory': [for (final c in changes) c.toJson()]};
+    return {...json, ...changes.json};
   }
 
   Future<Map<String, Object?>> health() async => store.readMap('health');
@@ -1495,11 +2061,17 @@ ${text.trim().isEmpty ? '' : 'Values typed by the athlete:\n${text.trim()}'}''',
         }
       });
 
-  Future<Map<String, Object?>> weeklyReport() async {
-    final ctx = await _context();
+  Future<Map<String, Object?>> weeklyReport({String? date}) async {
+    final day = await _today(date);
+    return jobs.now('report', () => _week7(day), date: day);
+  }
+
+  Future<Map<String, Object?>> _week7(String day, {String brief = ''}) async {
+    final ctx = await _context(date: day);
     final meals = await store.readMap('meals');
     final (json, changes) = await _ask(
       op: 'report',
+      learn: brief.isEmpty ? Learn.addOnly : Learn.suggest,
       task: CoachTask.plan,
       effort: 'high',
       context: ctx.render(workoutDays: 14),
@@ -1508,16 +2080,17 @@ Write the weekly report of the last 7 days: what was done against the plan, stre
 corrective work, body weight and measurement trend, sleep/energy/stress from the check-ins, pain, and
 adherence (0-100). End with the focus for next week. In `week_memory` write 2-3 sentences that you want to
 remember about this week for the long term.
-${meals['week'] == null ? '' : 'There is a meal plan for this week.'}''',
+${meals['week'] == null ? '' : 'There is a meal plan for this week.'}
+${_said('', brief)}''',
       schema: reportSchema,
     );
-    final monday = DateTime.now().subtract(Duration(days: DateTime.now().weekday - 1));
-    final week = _day(monday);
+    final today = DateTime.parse(day);
+    final week = _day(DateTime(today.year, today.month, today.day - today.weekday + 1));
     if ('${json['week_memory'] ?? ''}'.isNotEmpty) {
       await CoachMemory.edit(store, (m) => m.putWeek(week, '${json['week_memory']}'));
     }
     await _addReport('weekly', {'week': week, ...json}, 52);
-    return {...json, 'memory': [for (final c in changes) c.toJson()]};
+    return {...json, ...changes.json};
   }
 
   Future<Map<String, Object?>> reports() async => store.readMap('reports');
@@ -1526,6 +2099,7 @@ ${meals['week'] == null ? '' : 'There is a meal plan for this week.'}''',
   Future<Map<String, Object?>> setTip(Map<String, Object?> body) async {
     final (json, _) = await _ask(
       op: 'set',
+      learn: Learn.nothing,
       task: CoachTask.chat,
       effort: 'low',
       instruction: '''
@@ -1535,6 +2109,147 @@ Give the load and reps for the next set and one short sentence.''',
       schema: setTipSchema,
     );
     return json;
+  }
+
+  // ---------- changes of the assistant ----------
+
+  /// Makes one checked action of the assistant in the coach documents, once for each [gid] and [index]. The app makes
+  /// its own part itself. [guard] is what [changeGuard] gave when the change was shown.
+  Future<Map<String, Object?>> makeChange(String gid, int index, Object? action, {String? guard, String? date}) async {
+    if (!_name.hasMatch(gid) || gid.startsWith(_draftGid('')) || index < 0 || index > 99) throw CoachError('bad_gid', 'شماره‌ی تغییر درست نیست.');
+    final hash = Journal.fingerprint(action);
+    // Before the checks: a repeat may come so late that its date would not pass them any more.
+    if (await journal.made(gid, index, hash) case final done?) return done;
+    final (doc: doc, edit: edit, op: op) = await _change(action, date);
+    try {
+      return await journal.make(gid, index, op: op, hash: hash, doc: doc, edit: edit, guard: guard, now: clock());
+    } on StaleChange {
+      throw CoachError('changed', say('change.old', await _tone()), status: 409);
+    }
+  }
+
+  Future<String> changeGuard(Object? action, {String? date}) async {
+    final c = await _change(action, date);
+    return journal.guardOf(c.doc, c.edit);
+  }
+
+  Future<List<Map<String, Object?>>> undoChange(String gid, {bool redo = false, bool force = false}) async {
+    try {
+      return await journal.undo(gid, redo: redo, force: force);
+    } on StaleChange {
+      throw CoachError('changed', say('change.keep', await _tone()), status: 409);
+    }
+  }
+
+  Future<({String doc, void Function(Object doc, Stamp stamp) edit, String op})> _change(Object? action, String? date) async {
+    final day = await _today(date);
+    final CoachAction? a = checkAction(action, today: day, fromModel: false).action;
+    if (a == null) throw CoachError('bad_action', 'این تغییر درست نوشته نشده؛ چیزی عوض نشد.');
+    if (a.row.owner == Owner.app) throw CoachError('not_here', 'این تغییر روی سرور انجام نمی‌شود.');
+    final typed = a.field<String>('partner')?.trim();
+    ({String typed, String? to})? partner;
+    if (typed != null && typed.isNotEmpty) {
+      final other = await _called(typed);
+      // Who asked first is known by name already.
+      final asked = other != null && (await other._sharing()).agreesWith(access.name);
+      partner = (typed: asked ? other.person : typed, to: other?.access.name);
+    }
+    final tz = (await reminders())['tz'];
+    final cutoff = dayCutoffOf(_appState());
+    DateTime utc(String day, String time) {
+      final at = DateTime.parse('${day}T$time:00Z');
+      // 00:30 of a day that starts at four is already the next date.
+      return at.add(Duration(days: at.hour < cutoff ? 1 : 0)).subtract(Duration(minutes: tz is num ? tz.toInt() : 210));
+    }
+
+    final e = serverEdit(a, day: day, utc: utc, partner: partner);
+    return (doc: e.doc, edit: e.edit, op: a.op);
+  }
+
+  // ---------- long jobs ----------
+
+  /// Starts a job that makes a draft, or does nothing when [jid] was started before. What it makes is not in use until
+  /// [useDraft], except an analysis and the reports, which are stored like always.
+  Future<Map<String, Object?>> startJob(String jid, String kind, Map<String, Object?> body) async {
+    if (!_name.hasMatch(jid)) throw CoachError('bad_jid', 'شماره‌ی کار درست نیست.');
+    if (!jobOps.containsKey(kind)) throw CoachError('bad_kind', 'این کار شناخته نشد.');
+    if (await jobs.find(jid) case final known?) return _jobView(known);
+    final brief = oneLine(body['brief'], 1500), day = await _today(parseDayKey(body['date']));
+    final weeks = body['weeks'] is num ? (body['weeks'] as num).toInt() : 8;
+    final photos = {
+      if (body['photos'] is Map) for (final e in (body['photos'] as Map).entries) '${e.key}': '${e.value}',
+    };
+    final current = kind == 'body' ? _bodyPhotos(photos, consent: body['consent'] == true) : const <String, String>{};
+    if (kind == 'body') await _images(current.values.toList());
+    // A refusal is no job: the same one can be sent again when the AI can be used.
+    await _mayAsk();
+    Future<Map<String, Object?>> draft(Future<_Made> made) async {
+      final m = await made;
+      return {'draft': m.draft, ...m.learned.json};
+    }
+
+    await jobs.start(jid, kind, () => switch (kind) {
+          'week' => draft(_makeWeek(day, brief: brief)),
+          'menu' => draft(_makeMeals(day, brief: brief)),
+          'block' => draft(_makeBlock(day, weeks: weeks, brief: brief)),
+          'quit_plan' => draft(_makeQuit(day, body['quit'] is Map ? (body['quit'] as Map).cast<String, Object?>() : const {}, brief: brief)),
+          'body' => _body(day, current, brief: brief),
+          'month' => _month30(day, brief: brief),
+          _ => _week7(day, brief: brief),
+        }, date: day, brief: brief);
+    return job(jid);
+  }
+
+  /// One job with what it made.
+  Future<Map<String, Object?>> job(String jid) async {
+    final j = await jobs.find(jid);
+    if (j == null || j['kind'] == 'fold') throw CoachError('no_job', 'این کار پیدا نشد.', status: 404);
+    return _jobView(j);
+  }
+
+  /// The newest jobs without what they made.
+  Future<List<Map<String, Object?>>> jobList() async => [
+        for (final j in (await jobs.list()).reversed.where((j) => j['kind'] != 'fold').take(20)) _jobHead(j),
+      ];
+
+  static Map<String, Object?> _jobHead(Map<String, Object?> j) => {
+        'jid': j['id'],
+        for (final k in const ['kind', 'state', 'date', 'brief', 'at', 'endedAt', 'error', 'message'])
+          if (j[k] != null) k: j[k],
+      };
+
+  Future<Map<String, Object?>> _jobView(Map<String, Object?> j) async {
+    final d = j['state'] == 'done' ? await jobs.draft('${j['id']}') : null;
+    return {
+      ..._jobHead(j),
+      if (d != null) 'result': d['result'],
+      if (d != null && _draftDocs.containsKey(j['kind'])) 'used': await journal.stateOf(_draftGid('${j['id']}')) == 'done',
+    };
+  }
+
+  static const _draftDocs = {'week': 'plans', 'block': 'plans', 'menu': 'meals', 'quit_plan': 'habits'};
+
+  static String _draftGid(String jid) => 'draft:$jid';
+
+  /// Puts what a job made in the place of the old plan, once. [undoChange] with the `gid` of the answer brings the old
+  /// one back.
+  Future<Map<String, Object?>> useDraft(String jid) async {
+    final d = await jobs.draft(jid), result = d?['result'];
+    final kind = d?['kind'], draft = result is Map ? result['draft'] : null, doc = _draftDocs[kind];
+    if (doc == null || draft is! Map) throw CoachError('no_draft', 'پیش‌نویسی برای این کار نیست.', status: 404);
+    return journal.make(_draftGid(jid), 0, op: 'start_job', hash: '$kind', doc: doc, whole: true, edit: (value, stamp) {
+      final m = value as Map<String, Object?>;
+      switch (kind) {
+        case 'week':
+          _putWeek(m, draft, stamp.at);
+        case 'menu':
+          _putMeals(m, draft, stamp.at);
+        case 'block':
+          m['block'] = draft;
+        case 'quit_plan':
+          m['quit'] = draft;
+      }
+    });
   }
 
   // ---------- memory and gyms ----------
@@ -1575,16 +2290,6 @@ Give the load and reps for the next set and one short sentence.''',
     return [for (final g in gyms) g.toJson()];
   }
 
-  /// A short note other people's coaches may read when both opted in.
-  Future<String> shareNote() async {
-    final s = await settings();
-    if (!s.sharePartner) return '';
-    final plans = await store.readMap('plans');
-    final week = plans['week'];
-    final days = week is Map ? CoachContextCompact.plan(week) : 'no plan yet';
-    return '$person — this week: $days';
-  }
-
   // ---------- notifications ----------
 
   static const defaultReminders = <String, Object?>{
@@ -1603,6 +2308,8 @@ Give the load and reps for the next set and one short sentence.''',
     'reportDay': 5, // Friday
     'reportAt': '21:00',
     'bloodMonths': 3, // 0 = off
+    'smoking': true,
+    'tests': true,
   };
 
   Future<Map<String, Object?>> reminders() async {
@@ -1804,18 +2511,18 @@ Give the load and reps for the next set and one short sentence.''',
       }
     }
     final habitDoc = await store.readMap('habits');
-    if ((habitDoc['quit'] as Map?)?['active'] == true && at('22:00')) {
+    if (r['smoking'] != false && (habitDoc['quit'] as Map?)?['active'] == true && at('22:00')) {
       final st = quitStats(habitDoc, nowUtc);
       due.add(('quit', 'ترک سیگار', 'سیگارهای امروز رو ثبت کن. تا امروز ${st['avoided']} سیگار نکشیدی 💪', 'coach/habits'));
     }
     if (local.weekday == 5 && at('20:00')) {
-      final adj = await checkCalories();
-      if (adj != null) due.add(('calories', 'تنظیم کالری', '${adj['reason_fa']}', 'food'));
+      final asked = await _askCalories(nowUtc, day);
+      if (asked != null) due.add(('calories', 'تنظیم کالری', '${asked['text_fa']}', 'food'));
     }
     final testsList = ((await store.readMap('reports'))['tests'] as List?) ?? const [];
     final lastTest = testsList.whereType<Map>().map((t) => DateTime.tryParse('${t['date']}')).whereType<DateTime>().fold<DateTime?>(
         null, (a, b) => a == null || b.isAfter(a) ? b : a);
-    if (local.weekday == 6 && at('11:00') && (lastTest == null || nowUtc.difference(lastTest).inDays >= 42)) {
+    if (r['tests'] != false && local.weekday == 6 && at('11:00') && (lastTest == null || nowUtc.difference(lastTest).inDays >= 42)) {
       due.add(('tests', 'تست‌های دوره‌ای', 'وقت تست‌های ۶ هفته‌ایه: قدرت، کوپر، انعطاف و ضربان. نتایج رو در اپ ثبت کن.', 'coach/tests'));
     }
     if (at(r['bedtime'])) due.add(('bed', 'وقت خواب', 'خواب خوب نصف ریکاوریه. گوشی رو بذار کنار 😴', 'today'));
@@ -1868,15 +2575,5 @@ Give the load and reps for the next set and one short sentence.''',
     if (d == null) return false;
     final ago = local.difference(DateTime.utc(d.year, d.month, d.day, d.hour, d.minute));
     return ago.inMinutes >= -5 && ago.inHours < 6;
-  }
-}
-
-abstract final class CoachContextCompact {
-  static String plan(Map week) {
-    final out = <String>[];
-    for (final d in (week['days'] as List?) ?? const []) {
-      if (d is Map) out.add('day ${d['weekday']}: ${d['type']} ${d['title'] ?? ''}'.trim());
-    }
-    return out.join(' · ');
   }
 }

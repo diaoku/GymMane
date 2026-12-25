@@ -26,6 +26,16 @@ import 'web_files.dart';
 
 const serverVersion = '1.1.0';
 
+/// The server must not start like this. [message] says what to change.
+class UnsafeStart implements Exception {
+  UnsafeStart(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class Space {
   Space(
       {required this.person,
@@ -35,8 +45,7 @@ class Space {
       required int keepDays,
       required AiSeat access,
       LlmProvider Function(String provider, String key)? providerFor,
-      PartnerNotes? partnerNotes,
-      PartnerBoard? partnerBoard})
+      OtherPeople? others})
       : store = StateStore(dataDir, keepDays: keepDays),
         media = MediaFiles('$dataDir/media') {
     coach = Coach(
@@ -45,8 +54,7 @@ class Space {
         media: media,
         access: access,
         providerFor: providerFor,
-        partnerNotes: partnerNotes,
-        partnerBoard: partnerBoard,
+        others: others,
         person: person?.display ?? '');
   }
 
@@ -120,7 +128,9 @@ class Space {
     if (!signOut) return;
     _token = null;
     _right = null;
-    if (await _loginKey.exists()) await _loginKey.delete();
+    await whenFree(() async {
+      if (await _loginKey.exists()) await _loginKey.delete();
+    });
   }
 
   Future<void> start() async {
@@ -190,6 +200,7 @@ class GymManeServer {
     spaces
       ..clear()
       ..addAll(await _layout());
+    _needAdminPassword();
     for (final s in List.of(spaces)) {
       await s.start();
     }
@@ -220,6 +231,21 @@ class GymManeServer {
     http.listen((req) => unawaited(_handle(req)));
     // Reading every file takes a moment; the first visitor should not wait for it.
     unawaited(webFiles.of(null).then((_) {}, onError: (_) {}));
+  }
+
+  /// Whoever opens the admin's app can let people in, set caps and change the key. Without a password that is only
+  /// allowed where nobody else can reach it. In a container the address is always 0.0.0.0, so whether it is really
+  /// open to the internet cannot be seen here.
+  void _needAdminPassword() {
+    final host = config.host.trim();
+    if (host == 'localhost' || (InternetAddress.tryParse(host)?.isLoopback ?? false)) return;
+    final admin = spaces.where((s) => s.coach.access.isAdmin).firstOrNull;
+    if (admin == null || admin.needsPassword) return;
+    final name = admin.person?.label;
+    throw UnsafeStart('GymMane did not start: the admin${name == null ? '' : ' ($name)'} has no password, and other devices can reach $host.\n'
+        '${name == null ? 'Set GYMMANE_PASSWORD.' : 'Write it in GYMMANE_PEOPLE as "$name:password", or set GYMMANE_PASSWORD.'}\n'
+        'To use it on this computer only, without a password, set GYMMANE_HOST=127.0.0.1.\n'
+        'سرور روشن نشد: مدیر رمز ندارد. اول برایش رمز بگذارید (GYMMANE_PASSWORD).');
   }
 
   Future<void> stop() async {
@@ -262,6 +288,22 @@ class GymManeServer {
         }
       } on FileSystemException catch (_) {}
     }
+  }
+
+  /// Names whose data, cap or place in a challenge is still here although they may be on no list any more.
+  Future<Set<String>> _usedNames() async => {
+        _owner,
+        ...await _folders(),
+        ...ai.names,
+        for (final c in challenges.list) ...[...Challenges.membersOf(c), '${c['by']}'],
+      };
+
+  Future<Set<String>> _folders() async {
+    final dir = Directory('${config.dataDir}/people');
+    if (!await dir.exists()) return const {};
+    return {
+      await for (final d in dir.list()) d.uri.pathSegments.lastWhere((p) => p.isNotEmpty).toLowerCase(),
+    };
   }
 
   Iterable<String> get _names => {for (final p in config.people) p.name, for (final m in people.members) m.name};
@@ -341,11 +383,11 @@ class GymManeServer {
         keepDays: config.keepDays,
         access: AiSeat(ai, p.name, allowed: () => _allowed(p.name)),
         providerFor: providerFor,
-        partnerNotes: _partnerNotes,
-        partnerBoard: _partnerBoard);
+        others: (self) => [for (final s in spaces) if (s.coach.access.name != self) s.coach]);
   }
 
-  /// Group challenges: list with standings, create, join, leave.
+  /// Group challenges: list, create, join, leave. Members see the standings; everybody else only the title, the rule
+  /// and how many take part.
   Future<void> _challenges(HttpRequest req, Space space, String route) async {
     final res = req.response;
     final me = space.person?.name ?? 'me';
@@ -373,8 +415,10 @@ class GymManeServer {
       final start = DateTime.tryParse('${c['start']}') ?? now;
       final days = ((c['days'] as num?) ?? 30).toInt();
       final upTo = min(days, now.difference(DateTime(start.year, start.month, start.day)).inDays + 1);
+      final members = Challenges.membersOf(c);
+      final joined = members.contains(me);
       final standings = <Map<String, Object?>>[];
-      for (final name in [for (final m in (c['members'] as List?) ?? const []) '$m']) {
+      for (final name in joined ? members : const <String>[]) {
         final s = spaceOf(name);
         if (s == null) continue;
         Map<String, dynamic> state = {};
@@ -386,20 +430,28 @@ class GymManeServer {
         // Days that can still become done: today, and for steps yesterday until today's check-in brings them.
         final today = now.toIso8601String().substring(0, 10);
         final pending = c['kind'] == 'steps' && !checkins.any((x) => x is Map && x['date'] == today) ? 2 : 1;
-        var done = 0, streak = 0;
+        var done = 0, streak = 0, open = 0;
         for (var i = 0; i < upTo; i++) {
-          final ok = Challenges.dayDone(c, start.add(Duration(days: i)), state, checkins, habits);
-          if (ok) {
+          final ok = Challenges.dayResult(c, DateTime(start.year, start.month, start.day + i), state, checkins, habits);
+          if (ok == null) {
+            open++; // nobody knows: neither done nor a break
+          } else if (ok) {
             done++;
             streak++;
           } else if (i < upTo - pending) {
             streak = 0;
           }
         }
-        standings.add({'name': name, 'label': s.person?.display ?? name, 'done': done, 'streak': streak, 'me': name == me});
+        standings.add({'name': name, 'label': s.person?.display ?? name, 'done': done, 'streak': streak, 'open': open, 'me': name == me});
       }
       standings.sort((a, b) => (b['done'] as int).compareTo(a['done'] as int));
-      out.add({...c, 'elapsed': upTo.clamp(0, days), 'joined': (c['members'] as List?)?.contains(me) ?? false, 'standings': standings});
+      out.add({
+        for (final k in ['id', 'title', 'kind', 'target', 'start', 'days', if (joined) ...['by', 'members']]) k: c[k],
+        'elapsed': upTo.clamp(0, days),
+        'count': members.length,
+        'joined': joined,
+        'standings': standings,
+      });
     }
     return _json(res, {
       'list': out,
@@ -536,7 +588,13 @@ class GymManeServer {
         final on = flag('ai');
         if (on == null) refuse('ai', 'مشخص کنید هوش مصنوعی برای این فرد روشن باشد یا نه.');
         final friday = flag('friday');
-        await Coach.saveCap(ai, name, _storeOf(name), cap: ai.checkCap(body['cap'], body['currency']), on: on, friday: friday);
+        final cap = ai.checkCap(body['cap'], body['currency']);
+        // Asked with an older version, or somebody of this name was removed meanwhile.
+        if (m.status == 'pending' && (name == _owner || (await _folders()).contains(name) || challenges.list.any((c) => Challenges.membersOf(c).contains(name)))) {
+          m.name = people.slugFor(m.label, {..._taken, for (final p in config.people) p.name, ...await _usedNames()});
+          await _savePeople(() => m.name = name);
+        }
+        await Coach.saveCap(ai, m.name, _storeOf(m.name), cap: cap, on: on, friday: friday);
         await _letIn(m);
       case 'people/ai':
         if (m?.status == 'pending') refuse('pending', 'اول درخواست این فرد را تایید کنید.');
@@ -630,7 +688,8 @@ class GymManeServer {
     final ip = req.connectionInfo?.remoteAddress.address ?? '?';
     final error = await people.ask(label, pass,
         ip: req.headers.value('x-forwarded-for')?.split(',').first.trim() ?? ip,
-        taken: {..._taken, for (final p in config.people) p.name, for (final s in spaces) s.person?.name ?? ''});
+        taken: {..._taken, for (final p in config.people) p.name, for (final s in spaces) s.person?.name ?? ''},
+        used: _usedNames);
     if (error != null) {
       res.write(signupPage(error: error, label: label));
       return;
@@ -638,27 +697,6 @@ class GymManeServer {
     res.write(signupPage(done: true, label: label.trim()));
     final admin = spaceOf(_owner);
     if (admin != null) unawaited(admin.coach.notify('درخواست عضویت', '${label.trim()} می‌خواهد عضو شود. برای تعیین سقف و تایید بزنید.', tag: 'signup', url: './?open=coach/admin'));
-  }
-
-  /// Notes from the other people whose coach shares them, for [self]'s coach.
-  Future<String> _partnerNotes(String self) async {
-    final out = <String>[];
-    for (final s in List.of(spaces)) {
-      if (s.person == null || s.person!.display == self) continue;
-      final note = await s.coach.shareNote();
-      if (note.isNotEmpty) out.add(note);
-    }
-    return out.join('\n');
-  }
-
-  Future<List<Map<String, Object?>>> _partnerBoard(String self) async {
-    final out = <Map<String, Object?>>[];
-    for (final s in List.of(spaces)) {
-      if (s.person == null || s.person!.display == self) continue;
-      if (!(await s.coach.settings()).sharePartner) continue;
-      out.add(await s.coach.stats());
-    }
-    return out;
   }
 
   Future<void> _handle(HttpRequest req) async {
@@ -972,7 +1010,7 @@ class GymManeServer {
     'frag': 'application/octet-stream',
   };
 
-  static const _secrets = {AiAccess.fileName, 'people.json', 'login.key', 'vapid.json'};
+  static const _secrets = {AiAccess.fileName, AiAccess.useFileName, 'people.json', 'login.key', 'vapid.json'};
 
   /// Keys and personal data are never served, not even when the web files lie in the data folder itself.
   bool _private(String root, List<String> parts) {

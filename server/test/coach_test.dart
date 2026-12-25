@@ -13,7 +13,7 @@ void main() {
   late FakeProvider fake;
 
   /// The coach of the admin, with a monthly cap: without one no call is made (see ai_access_test).
-  Coach make({CoachKeys keys = const CoachKeys(anthropic: 'test-key'), PartnerNotes? partner, String person = 'Ali', String? dir}) {
+  Coach make({CoachKeys keys = const CoachKeys(anthropic: 'test-key'), String person = 'Ali', String? dir}) {
     dir ??= tmp.path;
     final file = File('$dir/ai.json');
     if (!file.existsSync()) {
@@ -29,7 +29,6 @@ void main() {
       state: state,
       media: media,
       access: AiSeat(AiAccess(dir, keys), AiAccess.solo),
-      partnerNotes: partner,
       person: person,
       providerFor: (_, _) => fake,
     );
@@ -269,6 +268,7 @@ void main() {
     for (var i = 0; i < 21; i++) {
       id = (await coach.chat('پیام $i', threadId: id))['threadId'] as String;
     }
+    await coach.idle; // folding is a job of its own
     final t = await coach.thread(id!);
     expect(t['summary'], 'خلاصه‌ی قبلی');
     expect((t['messages'] as List).length, lessThanOrEqualTo(24));
@@ -375,19 +375,6 @@ void main() {
     await coach.mealText('ناهار یه بشقاب قرمه سبزی با برنج و ماست');
     expect(fake.seen.single.model, 'GPT_3_1_ASTRA');
     expect(fake.seen.single.messages.last.text, contains('قرمه سبزی'));
-  });
-
-  test('partner note is shared only when both opted in', () async {
-    final other = make(person: 'Reza', dir: '${tmp.path}/reza');
-    await other.open();
-    final me = make(partner: (self) => other.shareNote());
-    await me.open();
-    await me.updateSettings({'sharePartner': true});
-    await me.chat('x');
-    expect(fake.seen.last.messages.last.text, isNot(contains('Training partner')));
-    await other.updateSettings({'sharePartner': true});
-    await me.chat('y');
-    expect(fake.seen.last.messages.last.text, contains('Reza — this week'));
   });
 
   test('allergies and notes from the health page reach the AI', () async {
@@ -585,7 +572,8 @@ void main() {
         return jsonDecode(await res.transform(utf8.decoder).join()) as Map;
       }
 
-      final now = DateTime.now();
+      // The person lives in Iran, the server may stand anywhere.
+      final now = DateTime.now().toUtc().add(const Duration(minutes: 210));
       final today = now.toIso8601String().substring(0, 10);
       final yesterday = now.subtract(const Duration(days: 1)).toIso8601String().substring(0, 10);
       await call('POST', 'checkin', {'date': yesterday, 'energy': 2});

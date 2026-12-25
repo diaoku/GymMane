@@ -95,5 +95,5 @@ const goldenHashes = <String, String>{
   'sessions': '664c357c642b099df2f6',
   'injuries': 'e2d1792d681612fbe559',
   'orders': '604e75a2fc72b884ab3d',
-  'texts': '50077ed16d0b3460ca8f',
+  'texts': 'daf9b44323dd6680876a',
 };

@@ -109,12 +109,12 @@ class CoachMemory {
     return memory;
   }
 
-  MemoryFact add(String cat, String text, {String src = 'chat', bool pinned = false}) {
+  MemoryFact add(String cat, String text, {String src = 'chat', bool pinned = false, String? id}) {
     final clean = text.trim();
     final same = facts.where((f) => f.text == clean).firstOrNull;
     if (same != null) return same;
     final f = MemoryFact(
-        id: CoachStore.newId(),
+        id: id ?? CoachStore.newId(),
         cat: memoryCategories.contains(cat) ? cat : 'other',
         text: clean,
         at: DateTime.now().toUtc(),
@@ -254,6 +254,7 @@ class Gym {
   static List<MemoryChange> apply(List<Gym> gyms, Object? ops) {
     final out = <MemoryChange>[];
     if (ops is! List) return out;
+    List<Object?> list(Object? v) => v is List ? v : const [];
     for (final o in ops) {
       if (o is! Map) continue;
       final name = '${o['name'] ?? ''}'.trim();
@@ -264,17 +265,17 @@ class Gym {
         gyms.add(g);
       }
       if (const {'gym', 'home', 'travel'}.contains(o['kind'])) g.kind = o['kind'] as String;
-      for (final m in (o['missing_add'] as List?) ?? const []) {
+      for (final m in list(o['missing_add'])) {
         if (!g.missing.contains('$m')) g.missing.add('$m');
       }
-      for (final m in (o['missing_remove'] as List?) ?? const []) {
+      for (final m in list(o['missing_remove'])) {
         g.missing.remove('$m');
       }
-      for (final m in (o['extra_add'] as List?) ?? const []) {
+      for (final m in list(o['extra_add'])) {
         if (!g.extra.contains('$m')) g.extra.add('$m');
       }
       final note = '${o['note'] ?? ''}'.trim();
-      if (note.isNotEmpty) g.notes = g.notes.isEmpty ? note : '${g.notes} · $note';
+      if (note.isNotEmpty && !g.notes.contains(note)) g.notes = g.notes.isEmpty ? note : '${g.notes} · $note';
       out.add(MemoryChange('gym', g.name));
     }
     return out;

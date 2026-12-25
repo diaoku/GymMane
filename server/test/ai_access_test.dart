@@ -225,15 +225,30 @@ void main() {
     u = await after((_) async => throw LlmException('network', unsent: true), 502);
     expect(u['calls'], 1);
 
-    u = await after((_) async => throw LlmException('timeout'), 502);
+    for (final status in [500, 502, 503, 529]) {
+      u = await after((_) async => throw LlmException('down', status: status), 502);
+      expect([u['toman'], u['calls']], [real, 1], reason: 'a failed call ($status) does not eat the cap');
+    }
+
+    // The model may have worked: the price of the question stays, not that of an answer nobody got.
+    var asked = 0.0;
+    Future<LlmReply> lost(LlmRequest r, Object error) async {
+      asked = r.inputEstimate * jarvisTomanPerMillion / 1e6;
+      throw error;
+    }
+
+    u = await after((r) => lost(r, LlmException('timeout')), 502);
     expect(u['estimated'], 1);
-    final once = (u['toman'] as double) - real;
-    expect(once, greaterThan(8000 * jarvisTomanPerMillion / 1e6));
-    u = await after((r) async => LlmReply(answer, const LlmUsage(), model: r.model), 200);
-    expect(u['estimated'], 2, reason: 'an answer without token counts');
-    u = await after((_) async => throw StateError('crash'), 500);
+    var sum = real + asked;
+    expect(u['toman'], closeTo(sum, 0.001));
+    u = await after((r) => lost(r, LlmException('gateway', status: 504)), 502);
+    expect(u['toman'], closeTo(sum += asked, 0.001));
+    u = await after((r) => lost(r, StateError('crash')), 500);
+    expect(u['toman'], closeTo(sum += asked, 0.001));
     expect(u['estimated'], 3);
-    expect((u['toman'] as double) - real, closeTo(once * 3, 1));
+    u = await after((r) async => LlmReply(answer, const LlmUsage(), model: r.model), 200);
+    expect(u['estimated'], 4, reason: 'an answer without token counts');
+    expect(u['toman'], closeTo(sum + asked + 8000 * jarvisTomanPerMillion / 1e6, 0.001), reason: 'counts at the highest price');
   });
 
   test('the cap reached between plan and review keeps the paid plan', () async {

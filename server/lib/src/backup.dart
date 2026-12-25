@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 import 'package:pointycastle/export.dart';
 
-/// Daily encrypted copy of the whole data folder: `<data>/backups/gymmane-YYYY-MM-DD.zip.enc`.
+import 'ai_access.dart' show AiAccess;
+import 'serial.dart';
+
+/// Daily encrypted copy of the data folder, without this month's AI use (see [AiAccess.useFileName]): `<data>/backups/gymmane-YYYY-MM-DD.zip.enc`.
 /// Format: "GMB1" | salt(16) | nonce(12) | AES-256-GCM(zip). Key: PBKDF2-SHA256(password, salt, 200000).
 class Backups {
   Backups(this.dataDir, this.password, {this.keep = 14});
@@ -44,7 +47,11 @@ class Backups {
   }
 
   /// Makes today's backup when it does not exist yet. Returns the file, or null without a password.
-  Future<File?> daily() async {
+  Future<File?> daily() => _one.run(_daily);
+
+  final _one = Serial();
+
+  Future<File?> _daily() async {
     final pass = password;
     if (pass == null || pass.isEmpty) return null;
     await dir.create(recursive: true);
@@ -56,11 +63,14 @@ class Backups {
     await for (final e in root.list(recursive: true, followLinks: false)) {
       if (e is! File) continue;
       final rel = e.path.substring(root.path.length + 1).replaceAll('\\', '/');
-      if (rel.startsWith('backups/') || rel.endsWith('.tmp') || rel.endsWith('.part')) continue;
+      if (rel.startsWith('backups/') || rel.endsWith('.tmp') || rel.endsWith('.part') || rel == AiAccess.useFileName) continue;
       archive.addFile(ArchiveFile(rel, await e.length(), await e.readAsBytes()));
     }
     final zip = ZipEncoder().encode(archive);
-    await out.writeAsBytes(encrypt(zip, pass), flush: true);
+    // Under its name only when it is whole: nobody may download, or keep after a crash, half a backup.
+    final part = File('${out.path}.part');
+    await part.writeAsBytes(encrypt(zip, pass), flush: true);
+    await whenFree(() => part.rename(out.path));
     final all = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.zip.enc')).toList()
       ..sort((a, b) => b.path.compareTo(a.path));
     for (final old in all.skip(keep)) {

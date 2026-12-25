@@ -5,6 +5,21 @@ import 'package:gymmane_mcp/gymmane_mcp.dart' show TrainingLog;
 
 import '../app_data.dart';
 
+String oneLine(Object? v, int max) {
+  final s = '${v ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return s.length > max ? s.substring(0, max) : s;
+}
+
+/// One line of a lab sheet. It was read from a photo and is part of every later question to the model, so no field
+/// has room for a sentence.
+Map<String, Object?> labValue(Map v) => {
+      'name': oneLine(v['name'], 40),
+      'value': v['value'] is num ? v['value'] : oneLine(v['value'], 12),
+      'unit': oneLine(v['unit'], 20),
+      'range': oneLine(v['range'], 40),
+      'flag': const {'low', 'normal', 'high', 'unknown'}.contains(v['flag']) ? v['flag'] : '',
+    };
+
 /// Builds the "today" part of the prompt from the app state and the coach documents.
 /// This part changes every call, so it goes in the user message, after the cached prefix.
 class CoachContext {
@@ -95,7 +110,9 @@ class CoachContext {
     if (plan is Map) {
       out.writeln('\n## Current week plan (created ${plans['weekAt'] ?? '?'})\n${_compactPlan(plan)}');
     }
-    if (partnerNote.isNotEmpty) out.writeln('\n## Training partner (shared by the partner)\n$partnerNote');
+    if (partnerNote.isNotEmpty) {
+      out.writeln('\n## Training partners who agreed to share their days (for this plan only, never put them in memory)\n$partnerNote');
+    }
     return out.toString().trim();
   }
 
@@ -181,7 +198,10 @@ class CoachContext {
   }
 
   /// Body weight change per week over the last [days] (least squares), or null.
-  double? weightRate({int days = 21}) {
+  double? weightRate({int days = 21}) => weightTrend(days: days)?.perWeek;
+
+  /// [weightRate] with the days between the first and the last weighing it is made from.
+  ({double perWeek, double days})? weightTrend({int days = 21}) {
     final from = now.subtract(Duration(days: days));
     // One point per day, the newest: the app may hold several weighings of a day, and a check-in weight is
     // saved in the app too.
@@ -207,7 +227,10 @@ class CoachContext {
     final sxx = pts.fold(0.0, (a, p) => a + p.$1 * p.$1), sxy = pts.fold(0.0, (a, p) => a + p.$1 * p.$2);
     final den = n * sxx - sx * sx;
     if (den == 0) return null;
-    return double.parse(((n * sxy - sx * sy) / den * 7).toStringAsFixed(2));
+    return (
+      perWeek: double.parse(((n * sxy - sx * sy) / den * 7).toStringAsFixed(2)),
+      days: pts.map((p) => p.$1).reduce(max) - pts.map((p) => p.$1).reduce(min),
+    );
   }
 
   /// Readiness 0-100 from today's check-in against the athlete's own baselines and recent training load.
@@ -427,29 +450,37 @@ class CoachContext {
     }).join('\n');
   }
 
+  /// Texts of the health records of one [kind] that are not over.
+  static List<String> healthItems(Map health, String kind) => [
+        for (final x in health['items'] is List ? health['items'] as List : const [])
+          if (x is Map && x['kind'] == kind && x['ended'] == null && oneLine(x['text'], 1000).isNotEmpty) oneLine(x['text'], 1000),
+      ];
+
   static String allergyRule(Map health) {
-    final v = '${health['allergies'] ?? ''}'.trim();
+    final v = ['${health['allergies'] ?? ''}'.trim(), ...healthItems(health, 'allergy')].where((x) => x.isNotEmpty).join('; ');
     return v.isEmpty ? '' : 'Allergies and intolerances (never suggest these foods or supplements): $v';
   }
 
   String _health() {
     final out = StringBuffer();
-    final history = '${health['history'] ?? ''}'.trim();
+    String text(String old, List<String> kinds) =>
+        ['${health[old] ?? ''}'.trim(), for (final k in kinds) ...healthItems(health, k)].where((x) => x.isNotEmpty).join('; ');
+    final history = text('history', const ['condition', 'surgery']);
     if (history.isNotEmpty) out.writeln('Medical / injury history: $history');
-    final meds = '${health['medication'] ?? ''}'.trim();
+    final meds = text('medication', const ['medicine']);
     if (meds.isNotEmpty) out.writeln('Medication: $meds');
     final allergies = allergyRule(health);
     if (allergies.isNotEmpty) out.writeln(allergies);
-    final notes = '${health['notes'] ?? ''}'.trim();
+    final notes = text('notes', const ['note']);
     if (notes.isNotEmpty) out.writeln('Health notes: $notes');
     final tests = (health['blood'] as List?)?.whereType<Map>().toList() ?? const [];
     for (final t in tests.length > 3 ? tests.sublist(tests.length - 3) : tests) {
-      final values = (t['values'] as List?)?.whereType<Map>().map((v) {
-            final flag = v['flag'] == null || v['flag'] == 'normal' ? '' : ' [${v['flag']}]';
-            return '${v['name']} ${v['value']} ${v['unit'] ?? ''}$flag';
+      final values = (t['values'] as List?)?.whereType<Map>().map(labValue).map((v) {
+            final flag = const {null, '', 'normal'}.contains(v['flag']) ? '' : ' [${v['flag']}]';
+            return '${v['name']} ${v['value']} ${v['unit']}$flag';
           }).join(', ') ??
           '';
-      out.writeln('Blood test ${t['date']}: $values');
+      out.writeln('Blood test ${oneLine(t['date'], 10)}: $values');
     }
     return out.toString().trim();
   }

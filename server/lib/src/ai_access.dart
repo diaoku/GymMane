@@ -95,11 +95,14 @@ class PersonAi {
 /// Kept in `<data>/ai.json`, which no route serves. Only the admin changes it. Always read live, so a change
 /// applies to the next call.
 class AiAccess {
-  AiAccess(String dataDir, this.env, {this.admin = solo}) : _file = File('$dataDir${Platform.pathSeparator}$fileName');
+  AiAccess(String dataDir, this.env, {this.admin = solo})
+      : _file = File('$dataDir${Platform.pathSeparator}$fileName'),
+        _useFile = File('$dataDir${Platform.pathSeparator}$useFileName');
 
   /// Without a file nobody has a cap, so nobody can use the AI.
   AiAccess.none(this.env)
       : _file = null,
+        _useFile = null,
         admin = solo;
 
   static const fileName = 'ai.json';
@@ -107,7 +110,11 @@ class AiAccess {
   /// The only person of an install without GYMMANE_PEOPLE. Never a web name: those have no underscore.
   static const solo = '_me';
 
+  /// What everybody has spent this month. Never part of a backup: restoring one must not give money back.
+  static const useFileName = 'ai-use.json';
+
   final File? _file;
+  final File? _useFile;
   final CoachKeys env;
 
   /// Web name of the admin.
@@ -128,6 +135,10 @@ class AiAccess {
   Future<void> _open() async {
     final f = _file;
     if (f == null) return;
+    try {
+      final use = jsonDecode(await _useFile!.readAsString());
+      if (use is Map<String, Object?>) _use = use;
+    } catch (_) {} // not there yet, or lost: the lists of the people still count
     if (!await f.exists()) {
       fresh = true;
       return;
@@ -248,6 +259,9 @@ class AiAccess {
 
   // ---------- people ----------
 
+  /// Everybody something was ever decided about, or who has spent something.
+  Iterable<String> get names => {for (final n in ((_doc['people'] as Map?) ?? const {}).keys) '$n', ..._use.keys};
+
   PersonAi of(String name) {
     final p = PersonAi.fromJson((_doc['people'] as Map?)?[name]);
     if (p.cap != null || name != admin) return p;
@@ -287,10 +301,30 @@ class AiAccess {
         if (blocked != null) p['blocked'] = blocked;
       });
 
+  Map<String, Object?> _use = {};
+  final _useWrites = Serial();
+
+  /// What [name] had spent in [month] by currency, as far as it was noted.
+  double spentOf(String name, String month, String currency) {
+    final p = _use[name];
+    final v = p is Map && p['month'] == month ? p[currency] : null;
+    return v is num && v.isFinite && v > 0 ? v.toDouble() : 0;
+  }
+
+  Future<void> noteSpent(String name, String month, Map<String, double> spent) => _useWrites.run(() async {
+        final f = _useFile;
+        if (f == null || spent.entries.every((e) => spentOf(name, month, e.key) == e.value)) return;
+        _use[name] = {'month': month, ...spent};
+        try {
+          await writeWhole(f, jsonEncode(_use));
+        } on FileSystemException catch (_) {} // only a second record: the call goes on
+      });
+
   /// The person of a single install became [name] of a shared one, or the other way round.
   Future<void> moveSolo(String name) async {
     final people = (_doc['people'] as Map?) ?? const {};
     final (from, to) = admin == solo ? (name, solo) : (solo, name);
+    if (from != to && _use[from] != null) _use[to] ??= _use[from];
     if (from == to || people[from] == null || people[to] != null) return;
     await _change((doc) {
       final all = _sub(doc, 'people');

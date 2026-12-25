@@ -14,7 +14,9 @@ class CoachStore {
   final Map<String, Serial> _queues = {};
   final Set<String> _damaged = {};
 
-  static const _lists = {'gyms', 'checkins', 'chat', 'usage'};
+  static const _lists = {'gyms', 'checkins', 'chat', 'usage', 'proposals', 'ops', 'jobs', 'drafts', 'expectations'};
+
+  static bool isList(String name) => _lists.contains(name);
 
   static const docs = {
     'memory', // CoachMemory
@@ -26,10 +28,15 @@ class CoachStore {
     'chat', // old single chat (moved into threads)
     'threads', // consultation conversations
     'reports', // weekly reports and posture reports
-    'settings', // personal choices; key, model and cap live in AiAccess
+    'settings', // personal choices and what is shared (Sharing); key, model and cap live in AiAccess
     'usage', // tokens and cost per request, reserved ones included
     'push', // web push subscriptions
+    'proposals', // questions with a yes or no, see Calories
     'habits', // smoking, caffeine, cravings, quit plan
+    'ops', // journal of the assistant's changes, for doing them once and for undo (Journal)
+    'jobs', // long AI jobs and their state (JobRunner)
+    'drafts', // what those jobs made, until and after it is used
+    'expectations', // what the coach expected when it made a plan
   };
 
   Future<void> open() => Directory(dir).create(recursive: true);
@@ -73,12 +80,28 @@ class CoachStore {
     });
   }
 
-  /// [update] for a list document: [change] returns the new list.
-  Future<List<Object?>> updateList(String name, FutureOr<List<Object?>> Function(List<Object?> list) change) {
+  /// [update] for a document of either shape: [change] gets a map or a list and edits it. [saved] runs after the
+  /// write, before the next one.
+  Future<void> edit(String name, FutureOr<void> Function(Object doc) change, {required Future<void> Function() saved}) {
+    assert(docs.contains(name));
+    return _queue(name).run(() async {
+      final now = _copy(await _load(name));
+      final Object doc = isList(name) ? _list(now) : _map(now);
+      await change(doc);
+      await _save(name, doc);
+      await saved();
+    });
+  }
+
+  /// [update] for a list document: [change] returns the new list. [saved] runs after the write, before the next one.
+  Future<List<Object?>> updateList(String name, FutureOr<List<Object?>> Function(List<Object?> list) change,
+      {Future<void> Function(List<Object?> list)? saved}) {
     assert(docs.contains(name));
     return _queue(name).run(() async {
       await _save(name, await change(_list(_copy(await _load(name)))));
-      return _list(_copy(_cache[name]));
+      final now = _list(_copy(_cache[name]));
+      await saved?.call(now);
+      return now;
     });
   }
 

@@ -36,6 +36,13 @@ jobs:
       - uses: dart-lang/setup-dart@v1
         with:
           sdk: ${{ env.DART_VERSION }}
+      - name: Shared rules
+        working-directory: packages/coach_core
+        run: |
+          dart pub get
+          dart analyze --fatal-warnings
+          dart test
+          dart test -p node
       - name: Test
         working-directory: server
         run: |

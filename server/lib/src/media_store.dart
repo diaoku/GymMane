@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'serial.dart';
+
 class MediaFiles {
   MediaFiles(this.dir);
 
@@ -25,14 +27,14 @@ class MediaFiles {
     if (f == null) return false;
     final tmp = File('${f.path}.part');
     await tmp.writeAsBytes(bytes, flush: true);
-    await tmp.rename(f.path);
+    await whenFree(() => tmp.rename(f.path));
     return true;
   }
 
   Future<bool> delete(String name) async {
     final f = _file(name);
     if (f == null || !await f.exists()) return false;
-    await f.delete();
+    await whenFree(() => f.delete());
     return true;
   }
 

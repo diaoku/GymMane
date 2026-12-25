@@ -8,6 +8,8 @@ environment:
 
 dependencies:
   archive: ^4.0.9
+  coach_core:
+    path: ../packages/coach_core
   crypto: ^3.0.6
   sync:
     path: ../packages/sync

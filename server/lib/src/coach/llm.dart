@@ -29,6 +29,7 @@ class LlmRequest {
     this.schema,
     this.maxTokens = 16000,
     this.effort = 'high',
+    this.timeout = const Duration(minutes: 10),
   });
 
   final String model;
@@ -45,16 +46,20 @@ class LlmRequest {
   final int maxTokens;
   final String effort;
 
+  /// For the whole call, from the connection to the last byte.
+  final Duration timeout;
+
   /// Tokens of the whole request, rather too many than too few: it is reserved before the call. Persian takes
-  /// about one token for two letters, English one for four; a gateway gets the schema twice.
+  /// about one token for two letters, English one for four, but every digit and sign may be one of its own. A
+  /// gateway gets the schema twice.
   int get inputEstimate {
     var n = 0.0;
     void add(String text, [int times = 1]) {
-      var ascii = 0;
+      var plain = 0;
       for (final c in text.codeUnits) {
-        if (c < 128) ascii++;
+        if (c == 32 || (c | 32) >= 97 && (c | 32) <= 122) plain++;
       }
-      n += times * (ascii / 3 + (text.length - ascii));
+      n += times * (plain / 3 + (text.length - plain));
     }
 
     add(system);
@@ -119,8 +124,9 @@ class LlmException implements Exception {
   /// The request never reached the provider.
   final bool unsent;
 
-  /// Certainly not billed: never sent, or refused as a wrong request. A timeout (408 too) or a 5xx may have cost.
-  bool get free => unsent || (status != null && status! >= 400 && status! < 500 && status != 408);
+  /// Not billed: never sent, or answered with an error. After a timeout, also one of a server in between, the model
+  /// may have worked.
+  bool get free => unsent || (status != null && status! >= 400 && !const {408, 504, 522, 524}.contains(status));
 
   @override
   String toString() => 'LlmException($status): $message';
@@ -134,9 +140,11 @@ abstract class LlmProvider {
   static Future<Map<String, Object?>> postJson(Uri url, Map<String, String> headers, Map<String, Object?> body,
       {Duration timeout = const Duration(minutes: 10)}) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+    final spent = Stopwatch()..start();
+    Duration left() => timeout > spent.elapsed ? timeout - spent.elapsed : Duration.zero;
     var sent = false;
     try {
-      final req = await client.postUrl(url).timeout(timeout);
+      final req = await client.postUrl(url).timeout(left());
       req.headers.contentType = ContentType.json;
       try {
         headers.forEach(req.headers.set);
@@ -145,8 +153,8 @@ abstract class LlmProvider {
       }
       sent = true;
       req.add(utf8.encode(jsonEncode(body)));
-      final res = await req.close().timeout(timeout);
-      final text = await res.transform(utf8.decoder).join().timeout(timeout);
+      final res = await req.close().timeout(left());
+      final text = await res.transform(utf8.decoder).join().timeout(left());
       Object? decoded;
       try {
         decoded = jsonDecode(text);
@@ -156,6 +164,12 @@ abstract class LlmProvider {
         throw LlmException(msg.length > 500 ? msg.substring(0, 500) : msg, status: res.statusCode);
       }
       if (decoded is! Map<String, Object?>) throw LlmException('bad response');
+      // Some gateways answer 200 and put the error of the provider inside.
+      final error = decoded['error'], choices = decoded['choices'];
+      if (error != null && !(choices is List && choices.isNotEmpty)) {
+        final code = error is Map ? error['code'] : null, msg = jsonEncode(error);
+        throw LlmException(msg.length > 500 ? msg.substring(0, 500) : msg, status: code is int && code >= 400 && code < 600 ? code : 502);
+      }
       return decoded;
     } on TimeoutException {
       throw LlmException('timeout', unsent: !sent);
@@ -215,7 +229,7 @@ class AnthropicProvider implements LlmProvider {
       'x-api-key': apiKey,
       'anthropic-version': '2026-10-21',
       if (fallback) 'anthropic-beta': 'server-side-fallback-2026-07-01',
-    }, body);
+    }, body, timeout: r.timeout);
     final text = StringBuffer();
     for (final block in (json['content'] as List? ?? const [])) {
       if (block is Map && block['type'] == 'text') text.write(block['text']);
@@ -291,7 +305,7 @@ class OpenAiProvider implements LlmProvider {
         },
     };
     final json = await LlmProvider.postJson(
-        base.resolve('/v1/chat/completions'), {'authorization': 'Bearer $apiKey'}, body);
+        base.resolve('/v1/chat/completions'), {'authorization': 'Bearer $apiKey'}, body, timeout: r.timeout);
     final choice = (json['choices'] as List?)?.firstOrNull as Map?;
     final msg = choice?['message'] as Map?;
     final u = json['usage'] as Map? ?? const {};
@@ -344,7 +358,7 @@ class GeminiProvider implements LlmProvider {
       },
     };
     final json = await LlmProvider.postJson(
-        base.resolve('/v1beta/models/${r.model}:generateContent'), {'x-goog-api-key': apiKey}, body);
+        base.resolve('/v1beta/models/${r.model}:generateContent'), {'x-goog-api-key': apiKey}, body, timeout: r.timeout);
     final cand = (json['candidates'] as List?)?.firstOrNull as Map?;
     final parts = ((cand?['content'] as Map?)?['parts'] as List?) ?? const [];
     final u = json['usageMetadata'] as Map? ?? const {};

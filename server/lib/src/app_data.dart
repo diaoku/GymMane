@@ -1,6 +1,8 @@
 /// Small readers for the app's saved state, with the same rules as the app itself.
 library;
 
+import 'package:coach_core/coach_core.dart' show DayRecord, DayRule, dayRecords, recordsFromDaysOff, ruleOn;
+
 final _dayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}(T.*)?$');
 
 String dayKey(DateTime d) => d.toIso8601String().substring(0, 10);
@@ -36,6 +38,21 @@ String _appDay(DateTime d, Map state) {
   final early = d.hour < dayCutoffOf(state) && !midnight;
   return dayKey(DateTime(d.year, d.month, early ? d.day - 1 : d.day));
 }
+
+/// Day statuses in the state: the app's records, and older days off that were only marked in `daysOff`.
+List<DayRecord> dayRecordsOf(Map state) {
+  final off = state['daysOff'];
+  return [...recordsFromDaysOff(off is Map ? off : const {}), ...dayRecords(state['dayStatus'])];
+}
+
+DayRule ruleOnDay(List<DayRecord> records, String day) => ruleOn(records, day);
+
+/// One spelling of a person's name: Arabic letters and digits, marks, spaces and case make no difference.
+String nameKey(Object? name) => latinDigits('${name ?? ''}')
+    .replaceAll(RegExp('[يى]'), 'ی')
+    .replaceAll('ك', 'ک')
+    .replaceAll(RegExp('[\\s\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u0640\u064b-\u0652]+'), '')
+    .toLowerCase();
 
 /// Persian and Arabic digits as 0-9; everything else stays.
 String latinDigits(String s) => s.replaceAllMapped(RegExp('[۰-۹٠-٩]'), (m) => '${m[0]!.codeUnitAt(0) & 0xF}');

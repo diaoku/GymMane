@@ -16,12 +16,14 @@ enum Tone {
   final String fa;
   final String example;
 
-  /// Reads a stored value and the older answers of the questionnaire.
-  static Tone of(Object? v) => switch (v) {
-        'strict' || 'دقیق و سخت‌گیر' => strict,
-        'polite' => polite,
-        _ => friend,
-      };
+  /// Reads a stored value and the answers of the questionnaire, which explain the tone behind its name:
+  /// «سخت‌گیر (تو، رک و مستقیم)».
+  static Tone of(Object? v) {
+    final s = '${v ?? ''}'.trim();
+    if (s == 'strict' || s == 'دقیق و سخت‌گیر' || s.startsWith(strict.fa)) return strict;
+    if (s == 'polite' || s.startsWith(polite.fa) || s.startsWith('مؤدب')) return polite;
+    return friend;
+  }
 }
 
 /// One fixed text in all three tones. All of them have the same `{places}`.
@@ -312,6 +314,10 @@ const coachTexts = <String, ToneText>{
       friend: 'وزنت هفته‌ای {kg} کیلو عوض می‌شه؛ تندتر از هدفته.',
       strict: 'هفته‌ای {kg} کیلو؛ تندتر از هدف.',
       polite: 'وزن شما هفته‌ای {kg} کیلو تغییر می‌کند که از هدفتان تندتر است.'),
+  'calories.trend': ToneText(
+      friend: 'روند وزنت: {now} در هفته، هدفت: {goal}.',
+      strict: 'روند وزن: {now} در هفته، هدف: {goal}.',
+      polite: 'روند وزن شما {now} در هفته است و هدفتان {goal}.'),
   'pattern.day': ToneText(
       friend: '{n} تا {day} پشت هم نشد. {day}ها رو سبک‌تر کنم یا ببرم یه روز دیگه؟',
       strict: '{n} {day} پشت هم نشد. سبک‌تر، یا روز دیگر؟',

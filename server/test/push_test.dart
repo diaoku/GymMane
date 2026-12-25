@@ -77,12 +77,17 @@ void main() {
     List<Object?> tags(List<Map<String, Object?>> sent) => [for (final m in sent) m['tag']];
 
     test('every reminder opens its page', () async {
-      final now = DateTime.now();
+      final friday = DateTime(2026, 12, 25, 12);
       await state.write(jsonEncode({
         'bodyweight': [
-          for (var i = 0; i < 5; i++) {'d': now.subtract(Duration(days: i * 4)).toIso8601String(), 'kg': 80 + i * 0.6},
+          for (var i = 0; i < 5; i++) {'d': friday.subtract(Duration(days: i * 4)).toIso8601String(), 'kg': 80 + i * 0.6},
         ],
         'nutrition': {
+          'goalsSet': true,
+          'goals': {'k': 2500, 'p': 150, 'c': 300, 'f': 70},
+          'log': [
+            for (var i = 1; i <= 14; i++) {'at': friday.subtract(Duration(days: i)).toIso8601String(), 'ml': 'dinner', 'm': {'k': 2400}},
+          ],
           'supps': [
             {'id': 's1', 'n': 'کراتین', 'at': 9 * 60},
           ],

@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'serial.dart';
+
 class Snapshot {
   const Snapshot(this.rev, this.text, this.savedAt, this.source);
 
@@ -73,14 +75,11 @@ class StateStore {
     }
   }
 
-  Future<void> _turn = Future.value();
+  final _writes = Serial();
 
   /// One write at a time: two devices that send at once from the same revision must not both get through.
-  Future<WriteResult> write(String text, {int? baseRev, String source = 'web'}) {
-    final result = _turn.then((_) => _write(text, baseRev, source));
-    _turn = result.then((_) {}, onError: (_) {});
-    return result;
-  }
+  Future<WriteResult> write(String text, {int? baseRev, String source = 'web'}) =>
+      _writes.run(() => _write(text, baseRev, source));
 
   Future<WriteResult> _write(String text, int? baseRev, String source) async {
     final now = current;
@@ -90,16 +89,10 @@ class StateStore {
     final at = DateTime.now().toUtc();
     await _keepHistory(now);
     // The number first: after a crash in between, a new state under the old number would stay unseen by the others.
-    await _atomic(_meta, jsonEncode({'rev': rev, 'savedAt': at.toIso8601String(), 'source': source}));
-    await _atomic(_state, text);
+    await writeWhole(_meta, jsonEncode({'rev': rev, 'savedAt': at.toIso8601String(), 'source': source}));
+    await writeWhole(_state, text);
     _cache = Snapshot(rev, text, at, source);
     return WriteResult.ok(rev);
-  }
-
-  Future<void> _atomic(File f, String text) async {
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(text, flush: true);
-    await tmp.rename(f.path);
   }
 
   Future<void> _keepHistory(Snapshot before) async {

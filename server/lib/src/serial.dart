@@ -16,5 +16,19 @@ class Serial {
 Future<void> writeWhole(File file, String text) async {
   final tmp = File('${file.path}.tmp');
   await tmp.writeAsString(text, flush: true);
-  await tmp.rename(file.path);
+  await whenFree(() => tmp.rename(file.path));
+}
+
+/// Windows refuses to replace or delete a file while anything reads it: the list of web files, the backup, a virus
+/// scanner. That lasts a moment, so [job] is tried again for up to about two seconds.
+Future<T> whenFree<T>(Future<T> Function() job) async {
+  for (var i = 1;; i++) {
+    try {
+      return await job();
+    } on FileSystemException catch (e) {
+      const busy = {5, 32, 33};
+      if (!Platform.isWindows || i > 12 || !busy.contains(e.osError?.errorCode)) rethrow;
+      await Future<void>.delayed(Duration(milliseconds: 25 * i));
+    }
+  }
 }

@@ -25,6 +25,26 @@ void main() {
     }
   });
 
+  test('a backup has its name only when it is whole', () async {
+    final tmp = await Directory.systemTemp.createTemp('backup');
+    try {
+      await File('${tmp.path}/state.json').writeAsString('{"a":1}');
+      final b = Backups(tmp.path, 'long-secret');
+      final sizes = <int>{};
+      var busy = true;
+      final all = Future.wait([for (var i = 0; i < 3; i++) b.daily()]).whenComplete(() => busy = false);
+      while (busy) {
+        if (b.latest() case final f?) sizes.add(f.lengthSync());
+        await Future<void>.delayed(Duration.zero);
+      }
+      await all;
+      expect(sizes, {b.latest()!.lengthSync()});
+      expect(b.dir.listSync(), hasLength(1));
+    } finally {
+      await tmp.delete(recursive: true);
+    }
+  });
+
   test('a challenge day counts from each member\'s own data', () {
     final today = DateTime.now();
     final key = today.toIso8601String().substring(0, 10);

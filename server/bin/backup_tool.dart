@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
+import 'package:gymmane_server/src/ai_access.dart';
 import 'package:gymmane_server/src/backup.dart';
 
 /// Restores an encrypted backup into a folder:
@@ -17,6 +18,9 @@ Future<void> main(List<String> args) async {
     final out = File('${args[2]}/${f.name}');
     await out.parent.create(recursive: true);
     await out.writeAsBytes(f.content as List<int>);
+  }
+  if (!File('${args[2]}/${AiAccess.useFileName}').existsSync()) {
+    stdout.writeln('This month\'s AI use is not in a backup. If you still have the old data folder, copy ${AiAccess.useFileName} from it.');
   }
   stdout.writeln('restored ${archive.files.length} files into ${args[2]}');
 }
