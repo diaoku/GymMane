@@ -132,6 +132,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     SupplementReminder.instance.onOpen = _openSupplements;
     SupplementReminder.instance.listenTaken(fit.takeSupplementsOn);
     if (kIsWeb) {
+      ServerLink.instance.onFlush = fit.persistNow;
       ServerLink.instance.onRemote = _remoteChanged;
       ServerLink.instance.start();
     }
@@ -177,12 +178,15 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     }
   }
 
-  void _remoteChanged(String text, {required bool conflict, required bool fromPhone}) {
+  bool _remoteChanged(String text, {required bool conflict, required bool fromPhone}) {
+    // The open workout and its summary hold on to the state they started with.
+    if (fit.isSessionActive || fit.isSessionComplete) return false;
     final data = Store.decodeState(text);
-    if (data.isEmpty || fit.isSessionActive) return;
-    fit.applyBackup(data);
-    if (!mounted) return;
+    if (data.isEmpty || !fit.tryApplyBackup(data)) return false;
+    fit.noteAdopted();
+    if (!mounted) return true;
     showNotchToast(context, fromPhone ? t.webSyncedPhone : t.webSynced, icon: PhosphorIconsFill.arrowsClockwise, accent: context.gc.sage);
+    return true;
   }
 
   void _resumeRecovery() {

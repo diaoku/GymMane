@@ -260,21 +260,24 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     if (exs.isNotEmpty) _beginSession(exs, on: logDay);
   }
 
-  List<SessionSet> _fromPlan(String id, List<PlannedSet> planned, [int nth = 0]) {
+  /// [exact] opens the sets as written: a lighter plan stays lighter, whatever was lifted before.
+  List<SessionSet> _fromPlan(String id, List<PlannedSet> planned, [int nth = 0, bool exact = false]) {
     final working = planned.where((p) => p.kind != SetKind.warmup).length;
-    final base = _workingOpeners(id, count: working == 0 ? 1 : working, nth: nth);
-    if (_drivesSets(id) && base.length != working) {
+    final base = _workingOpeners(id, count: working == 0 ? 1 : working, nth: nth, exact: exact);
+    if (!exact && _drivesSets(id) && base.length != working) {
       planned = [
         ...planned.where((p) => p.kind == SetKind.warmup),
         for (var i = 0; i < base.length; i++) const PlannedSet(),
       ];
     }
     final first = base.isEmpty ? SessionSet(10, 0, false) : base.first;
-    final warmWeight = fromDisplayWeight(_roundTo(toDisplayWeight(first.weight * 0.5), plateStep));
+    final firstPlanned = planned.where((p) => p.kind != SetKind.warmup && p.weightKg != null).firstOrNull?.weightKg;
+    final lead = exact ? firstPlanned ?? first.weight : first.weight;
+    final warmWeight = fromDisplayWeight(_roundTo(toDisplayWeight(lead * 0.5), plateStep));
     final out = <SessionSet>[];
     var w = 0;
-    final hold = nextHoldSeconds(id, nth);
-    final known = modeOf(id).isEmpty && !isRepsOnly(id) && lastSetsFor(id, nth).any((l) => l.counts);
+    final hold = exact ? null : nextHoldSeconds(id, nth);
+    final known = !exact && modeOf(id).isEmpty && !isRepsOnly(id) && lastSetsFor(id, nth).any((l) => l.counts);
     double weightFor(PlannedSet p, SessionSet b, bool warm) {
       final set = p.weightKg;
       if (set == null) return warm ? warmWeight : b.weight;
@@ -286,7 +289,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     for (final p in planned) {
       final warm = p.kind == SetKind.warmup;
       final b = warm || base.isEmpty ? first : base[(w++).clamp(0, base.length - 1)];
-      final own = !warm && (_drivesReps(id) || (_schemed(id) && hasProgress(id)));
+      final own = !warm && !exact && (_drivesReps(id) || (_schemed(id) && hasProgress(id)));
       out.add(SessionSet(
         own ? b.reps : p.reps ?? (warm ? 10 : b.reps),
         own ? b.weight : weightFor(p, b, warm),
@@ -300,12 +303,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     return out;
   }
 
-  List<SessionSet> _openingSets(String id, {int? count, List<PlannedSet>? planned, int nth = 0}) =>
-      _withSides(id, _openingSetsRaw(id, count: count, planned: planned, nth: nth));
+  List<SessionSet> _openingSets(String id,
+          {int? count, List<PlannedSet>? planned, int nth = 0, bool exact = false}) =>
+      _withSides(id, _openingSetsRaw(id, count: count, planned: planned, nth: nth, exact: exact));
 
-  List<SessionSet> _openingSetsRaw(String id, {int? count, List<PlannedSet>? planned, int nth = 0}) {
-    if (planned != null && planned.isNotEmpty) return _fromPlan(id, planned, nth);
-    final sets = _workingOpeners(id, count: count, nth: nth);
+  List<SessionSet> _openingSetsRaw(String id,
+      {int? count, List<PlannedSet>? planned, int nth = 0, bool exact = false}) {
+    if (planned != null && planned.isNotEmpty) return _fromPlan(id, planned, nth, exact);
+    final sets = _workingOpeners(id, count: count, nth: nth, exact: exact);
     if (!warmsUp(id) || isRepsOnly(id) || modeOf(id).isNotEmpty) return sets;
     return [..._warmupFor(sets, id), ...sets];
   }
@@ -427,23 +432,24 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     return [for (var i = 0; i < kDefaultRoutineSets; i++) SessionSet(0, 0, false, sec: 30)];
   }
 
-  List<SessionSet> _workingOpeners(String id, {int? count, int nth = 0}) {
+  List<SessionSet> _workingOpeners(String id, {int? count, int nth = 0, bool exact = false}) {
+    final driven = !exact && hasProgress(id);
     final last = lastSetsFor(id, nth).where((l) => l.counts).toList();
     final mode = modeOf(id);
     final List<SessionSet> base;
     if (mode.isNotEmpty) {
-      base = _modeOpeners(mode, last, id, nth);
-    } else if (last.isNotEmpty || (hasProgress(id) && _waving(id) && waveState(id) != null)) {
-      final plan = hasProgress(id) ? _nextPlan(id, nth) : null;
+      base = _modeOpeners(mode, last, exact ? null : id, nth);
+    } else if (last.isNotEmpty || (driven && _waving(id) && waveState(id) != null)) {
+      final plan = driven ? _nextPlan(id, nth) : null;
       base = plan?.sets ?? last.map((l) => SessionSet(l.reps, l.weight, false)).toList();
       if (plan != null && count != null && count > 0 && count != base.length && _schemed(id)) {
         return schemeSets(id, base.first.weight, base.first.reps, count);
       }
     } else {
-      final w = isRepsOnly(id) ? 0.0 : 20.0;
+      final w = exact || isRepsOnly(id) ? 0.0 : 20.0;
       base = [for (var i = 0; i < kDefaultRoutineSets; i++) SessionSet(10, w, false)];
     }
-    if (count == null || count == base.length || _drivesSets(id)) return base;
+    if (count == null || count == base.length || (driven && _drivesSets(id))) return base;
     if (count < base.length) return base.take(count).toList();
     final fill = base.last;
     return [
@@ -819,6 +825,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     logDay = null;
     final seen = <String, int>{};
     final sides = routineId == null ? null : routineById(routineId)?.sides;
+    final coached = isCoachRoutineId(routineId);
     s.exercises = [];
     for (final (i, ex) in exs.indexed) {
       final key = slots?[i] ?? ex.id;
@@ -830,13 +837,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         ex.name,
         ex.primary,
         _pickingSided(reps ? (sides?[key] ?? isSidedReps(ex.id)) : null,
-            () => _openingSets(ex.id, count: plan?[key], planned: planned[key], nth: nth)),
+            () => _openingSets(ex.id, count: plan?[key], planned: planned[key], nth: nth, exact: coached)),
         linkedNext: chained.contains(key),
         jumpNext: jumped.contains(key),
         slot: slots?[i],
       ));
     }
-    if (deloadWeek && !s.manual) _lighten(s);
+    // The coach already plans its own light weeks.
+    if (deloadWeek && !s.manual && !coached) _lighten(s);
     _restTimer?.cancel();
     _elapsedBefore = 0;
     sessionPaused = false;
@@ -890,7 +898,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       final fresh = _pickingSided(
           sidedRepsIn(e),
           () => _openingSets(e.id,
-              count: routineSets(r, slot), planned: hasPlan(r, slot) ? plannedSets(r, slot) : null, nth: nthInSession(e)));
+              count: routineSets(r, slot),
+              planned: hasPlan(r, slot) ? plannedSets(r, slot) : null,
+              nth: nthInSession(e),
+              exact: isCoachRoutineId(r.id)));
       e.sets
         ..clear()
         ..addAll(fresh);
@@ -2254,6 +2265,17 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     return [for (final r in ranked.take(n)) r.ex];
   }
 
+  /// The coach's own sets when [toId] is what the coach planned in the place of [from], else null.
+  /// [count] keeps the last ones only.
+  List<SessionSet>? _coachSetsFor(SessionExercise from, String toId, int? count, {required bool warmups}) {
+    final r = sessionRoutine;
+    final slot = from.routineSlot;
+    if (r == null || !isCoachRoutineId(r.id) || slotExercise(slot) != toId || !hasPlan(r, slot)) return null;
+    final working = [for (final p in plannedSets(r, slot)) if (p.kind != SetKind.warmup) p];
+    final planned = warmups ? plannedSets(r, slot) : working.sublist(math.max(0, working.length - (count ?? working.length)));
+    return planned.isEmpty ? null : _openingSets(toId, planned: planned, exact: true);
+  }
+
   void swapSessionExercise(int exIdx, String toId) {
     final s = session;
     final to = exerciseById(toId);
@@ -2262,8 +2284,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final left = from.sets.where((st) => !st.done && st.counts).length;
     final started = from.sets.any((st) => st.done);
     final count = left > 0 ? left : null;
+    final coached = _coachSetsFor(from, toId, started ? count : null, warmups: !started);
     final next = SessionExercise(to.id, to.name, to.primary,
-        started ? _withSides(toId, _workingOpeners(toId, count: count)) : _openingSets(toId, count: count),
+        coached ?? (started ? _withSides(toId, _workingOpeners(toId, count: count)) : _openingSets(toId, count: count)),
         linkedNext: from.linkedNext,
         jumpNext: from.jumpNext,
         swappedFrom: from.swappedFrom ?? from.id,
@@ -2358,7 +2381,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
           logged.add(LoggedExercise(e.id, e.name, e.primary, doneSets, incline: lastIncline(e.id)));
         }
       }
-      final entry = LoggedSession(s.loggedAt ?? DateTime.now(), s.summaryDuration ?? 0, logged, routineId: s.routineId, name: s.name, deload: s.deload);
+      // The coach rewrites its routines every week: keep the name this workout had.
+      final from = isCoachRoutineId(s.routineId) ? routineById(s.routineId!) : null;
+      final name = s.name ?? (from == null ? null : routineTitle(from));
+      final entry = LoggedSession(s.loggedAt ?? DateTime.now(), s.summaryDuration ?? 0, logged, routineId: s.routineId, name: name, deload: s.deload);
       final rated = _checkInBefore;
       if (rated != null) {
         entry.sleep = rated.sleep;

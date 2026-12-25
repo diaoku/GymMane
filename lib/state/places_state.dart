@@ -83,6 +83,28 @@ mixin PlacesState on FitCore, LibraryState {
     notifyListeners();
   }
 
+  /// Adds [p] or replaces the place with its id. [replacing] is the old id of the same place.
+  void upsertPlace(GymPlace p, {String? replacing}) {
+    if (p.id.isEmpty || p.name.trim().isEmpty) return;
+    final from = replacing != null && replacing != p.id && places.any((x) => x.id == replacing) ? replacing : p.id;
+    final i = places.indexWhere((x) => x.id == from);
+    if (i >= 0 && from == p.id && jsonEncode(places[i].toJson()) == jsonEncode(p.toJson())) return;
+    if (i < 0) {
+      places.add(p);
+    } else {
+      places[i] = p;
+    }
+    if (from != p.id) {
+      for (var k = places.length - 1; k >= 0; k--) {
+        if (places[k].id == p.id && !identical(places[k], p)) places.removeAt(k);
+      }
+      if (activePlaceId == from) activePlaceId = p.id;
+      exPins = {for (final k in exPins) k == 'place:$from' ? 'place:${p.id}' : k}.toList();
+    }
+    _persist();
+    notifyListeners();
+  }
+
   void deletePlace(String id) {
     places.removeWhere((p) => p.id == id);
     if (activePlaceId == id) activePlaceId = '';

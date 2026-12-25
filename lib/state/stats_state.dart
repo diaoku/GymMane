@@ -53,6 +53,28 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     notifyListeners();
   }
 
+  /// Keeps one weight for [day]: a second value the same day replaces the first.
+  void setBodyweightOn(DateTime day, double kg) {
+    if (kg <= 0) return;
+    final value = _round3(kg);
+    final key = _dayKey(day);
+    BodyweightEntry? old;
+    for (final e in bodyweight) {
+      if (_dayKey(e.date) == key && (old == null || e.date.isAfter(old.date))) old = e;
+    }
+    if (old?.kg == value) return;
+    if (old != null) {
+      bodyweight[bodyweight.indexOf(old)] = BodyweightEntry(old.date, value, note: old.note);
+    } else {
+      final now = DateTime.now();
+      bodyweight.add(BodyweightEntry(key == _dayKey(now) ? now : atClock(key, 12, 0), value));
+    }
+    profile.weightKg = latestBodyweight!.kg;
+    _seedCalculatorsFromProfile();
+    _persist();
+    notifyListeners();
+  }
+
   int get todayIndex => (todayDate().weekday - weekStartDay + 7) % 7;
 
   int weekdayAt(int i) => (weekStartDay - 1 + i) % 7 + 1;
@@ -757,9 +779,20 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     if (days.isEmpty) return 0;
     final first = days.reduce((a, b) => a.isBefore(b) ? a : b);
     if (streakByGoal) return _goalStreak(days, first);
-    final loose = rotating;
-    bool rest(DateTime d) =>
-        daysOff.containsKey(_dayId(d)) || (!loose && weeklyPlan.isNotEmpty && !weeklyPlan.containsKey(d.weekday));
+    final loose = rotating || coachDays.isNotEmpty;
+    // Coach days are kept for two weeks: older days take the rest days of the oldest ones still known.
+    final todayKey = RoutinesState._moveKey(todayDate());
+    final coachRest = <int, bool>{};
+    for (final k in coachDays.keys.where((k) => k.compareTo(todayKey) <= 0).toList()..sort()) {
+      coachRest.putIfAbsent(DateTime.parse(k).weekday, () => coachDays[k]!.isEmpty);
+    }
+    bool rest(DateTime d) {
+      if (daysOff.containsKey(_dayId(d))) return true;
+      if (coachDays[RoutinesState._moveKey(d)] case final coached?) return coached.isEmpty;
+      return (coachRest[d.weekday] ?? false) ||
+          (!rotating && weeklyPlan.isNotEmpty && !weeklyPlan.containsKey(d.weekday));
+    }
+
     var cursor = todayDate();
     if (!days.contains(cursor)) cursor = shiftDays(cursor, -1);
     var n = 0, gap = 0;

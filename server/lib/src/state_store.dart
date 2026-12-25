@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 class Snapshot {
   const Snapshot(this.rev, this.text, this.savedAt, this.source);
@@ -33,8 +34,17 @@ class StateStore {
   Future<void> open() async {
     await Directory(dir).create(recursive: true);
     await _history.create(recursive: true);
-    _cache = await _readDisk();
+    final found = _cache = await _readDisk();
+    _branch = found.text == null ? 0 : 1 + Random().nextInt(_step - 1);
   }
+
+  /// Revisions count up in steps; the rest of the number belongs to this start of the server. When an older backup is
+  /// put back, its next revisions are still lower than those the phones know, and never the same number for
+  /// another state.
+  static const _step = 1000000;
+  int _branch = 0;
+
+  int _next(int rev) => _branch == 0 ? rev + 1 : ((rev < _step ? rev : rev ~/ _step) + 1) * _step + _branch;
 
   Snapshot get current => _cache ?? const Snapshot(0, null, null, 'none');
 
@@ -63,14 +73,25 @@ class StateStore {
     }
   }
 
-  Future<WriteResult> write(String text, {int? baseRev, String source = 'web'}) async {
+  Future<void> _turn = Future.value();
+
+  /// One write at a time: two devices that send at once from the same revision must not both get through.
+  Future<WriteResult> write(String text, {int? baseRev, String source = 'web'}) {
+    final result = _turn.then((_) => _write(text, baseRev, source));
+    _turn = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  Future<WriteResult> _write(String text, int? baseRev, String source) async {
     final now = current;
+    if (now.text == text) return WriteResult.ok(now.rev);
     if (baseRev != null && now.rev != 0 && baseRev != now.rev) return WriteResult.conflict(now.rev);
-    final rev = now.rev + 1;
+    final rev = _next(now.rev);
     final at = DateTime.now().toUtc();
     await _keepHistory(now);
-    await _atomic(_state, text);
+    // The number first: after a crash in between, a new state under the old number would stay unseen by the others.
     await _atomic(_meta, jsonEncode({'rev': rev, 'savedAt': at.toIso8601String(), 'source': source}));
+    await _atomic(_state, text);
     _cache = Snapshot(rev, text, at, source);
     return WriteResult.ok(rev);
   }

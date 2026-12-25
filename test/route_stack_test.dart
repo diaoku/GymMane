@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymmane/services/local_store.dart';
+import 'package:gymmane/services/server/server_link.dart';
 import 'package:gymmane/state/fit_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -126,5 +127,80 @@ void main() {
   test('back from home is the only one that leaves the app', () {
     fit.goHome();
     expect(fit.handleBack(), isFalse);
+  });
+
+  test('without a server the bar stays on the original four tabs', () {
+    expect(fit.coachNav, isFalse);
+    for (final open in [fit.goHome, fit.goProgress, fit.goExercises, fit.goSettings]) {
+      open();
+      expect((fit.showNav, fit.routeDepth), (true, 0));
+    }
+    for (final open in [fit.goNutrition, fit.goCoach]) {
+      fit.goHome();
+      open();
+      expect(fit.showNav, isFalse, reason: fit.route);
+    }
+  });
+
+  group('with a coach server', () {
+    setUp(() => ServerLink.instance.available = true);
+    tearDown(() {
+      ServerLink.instance.available = false;
+      fit.nutritionBeta = true;
+      fit.goHome();
+    });
+
+    test('progress and exercises open over the tab they came from', () {
+      fit.goSettings();
+      fit.goProgress();
+      expect((fit.route, fit.showNav), ('progress', true));
+      fit.handleBack();
+      expect(fit.route, 'settings');
+      fit.goTraining();
+      fit.goExercises();
+      fit.openExercise(exId());
+      expect(fit.showNav, isFalse);
+      fit.handleBack();
+      expect((fit.route, fit.showNav), ('exercises', true));
+      fit.handleBack();
+      expect((fit.route, fit.routeDepth), ('training', 0));
+      fit.handleBack();
+      expect(fit.route, 'home');
+    });
+
+    test('progress and exercises opened on their own still have a way back', () {
+      fit.resetRoute('progress');
+      fit.handleBack();
+      expect(fit.route, 'settings');
+      fit.resetRoute('exercises');
+      fit.handleBack();
+      expect(fit.route, 'training');
+    });
+
+    test('coach pages keep the bar, except the chat and the questionnaire', () {
+      fit.goSettings();
+      fit.goCoachPage('body');
+      fit.goCoachPage('tests');
+      expect((fit.route, fit.showNav), ('coach/tests', true));
+      fit.handleBack();
+      expect(fit.route, 'coach/body');
+      fit.handleBack();
+      expect(fit.route, 'settings');
+      for (final id in ['chat', 'intake']) {
+        fit.goCoachPage(id);
+        expect(fit.showNav, isFalse, reason: id);
+        fit.handleBack();
+        expect(fit.route, 'settings');
+      }
+    });
+
+    test('food is a tab, also when nutrition is switched off', () {
+      fit.nutritionBeta = false;
+      fit.goSettings();
+      fit.goNutrition();
+      expect((fit.route, fit.routeDepth, fit.showNav), ('nutrition', 0, true));
+      fit.handleBack();
+      expect(fit.route, 'home');
+    });
   });
 }

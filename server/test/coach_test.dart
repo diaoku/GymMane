@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:gymmane_server/gymmane_server.dart';
+import 'package:gymmane_server/src/coach/context.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -10,16 +12,28 @@ void main() {
   late MediaFiles media;
   late FakeProvider fake;
 
-  Coach make({CoachKeys keys = const CoachKeys(anthropic: 'test-key'), PartnerNotes? partner, String person = 'Ali', String? dir}) =>
-      Coach(
-        store: CoachStore(dir ?? tmp.path),
-        state: state,
-        media: media,
-        env: keys,
-        partnerNotes: partner,
-        person: person,
-        providerFor: (_, _) => fake,
-      );
+  /// The coach of the admin, with a monthly cap: without one no call is made (see ai_access_test).
+  Coach make({CoachKeys keys = const CoachKeys(anthropic: 'test-key'), PartnerNotes? partner, String person = 'Ali', String? dir}) {
+    dir ??= tmp.path;
+    final file = File('$dir/ai.json');
+    if (!file.existsSync()) {
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(jsonEncode({
+        'people': {
+          AiAccess.solo: {'cap': 1000000, 'currency': keys.anthropic == null ? 'IRT' : 'USD'},
+        },
+      }));
+    }
+    return Coach(
+      store: CoachStore(dir),
+      state: state,
+      media: media,
+      access: AiSeat(AiAccess(dir, keys), AiAccess.solo),
+      partnerNotes: partner,
+      person: person,
+      providerFor: (_, _) => fake,
+    );
+  }
 
   setUp(() async {
     tmp = await Directory.systemTemp.createTemp('coach');
@@ -376,6 +390,170 @@ void main() {
     expect(fake.seen.last.messages.last.text, contains('Reza — this week'));
   });
 
+  test('allergies and notes from the health page reach the AI', () async {
+    final coach = make();
+    await coach.open();
+    await coach.updateHealth({'allergies': 'بادام‌زمینی', 'notes': 'فشار خون پایین'});
+    await coach.chat('شام چی بخورم؟');
+    final text = fake.seen.last.messages.last.text;
+    expect(text, contains('Allergies and intolerances (never suggest these foods or supplements): بادام‌زمینی'));
+    expect(text, contains('Health notes: فشار خون پایین'));
+  });
+
+  test('requests without the full context still carry the allergies', () async {
+    final coach = make();
+    await coach.open();
+    await coach.mealText('یک کاسه ماست');
+    expect(fake.seen.last.messages.last.text, isNot(contains('Allergies')));
+    await coach.updateHealth({'allergies': 'بادام'});
+    await coach.craving(level: 7);
+    expect(fake.seen.last.messages.last.text, contains('never suggest these foods or supplements): بادام'));
+    await coach.bloodTest(text: 'Ferritin 12');
+    expect(fake.seen.last.messages.last.text, contains('بادام'));
+  });
+
+  test('morning and evening adjusted at the same time are both kept', () async {
+    final gates = {'am': Completer<String>(), 'pm': Completer<String>()};
+    fake = FakeProvider((r) => gates[r.messages.last.text.contains('Use slot "am"') ? 'am' : 'pm']!.future);
+    final coach = make();
+    await coach.open();
+    final am = coach.adjustToday(slot: 'am'), pm = coach.adjustToday(slot: 'pm');
+    // The price of each call is written to the disk before it starts, so count time, not turns of the event loop.
+    for (var i = 0; i < 1000 && fake.seen.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    expect(fake.seen.length, 2);
+    gates['pm']!.complete('{"day":{"title":"pm"}}');
+    await pm;
+    gates['am']!.complete('{"day":{"title":"am"}}');
+    final out = await am;
+    expect(((out['today'] as Map)['sessions'] as Map).keys, unorderedEquals(['am', 'pm']));
+    expect((((await coach.plans())['today'] as Map)['sessions'] as Map).keys, unorderedEquals(['am', 'pm']));
+  });
+
+  test('several weighings on one day are one point of the trend', () {
+    CoachContext ctx(List<(String, double)> weights) => CoachContext(
+          state: {
+            'bodyweight': [for (final (d, kg) in weights) {'d': d, 'kg': kg}],
+          },
+          checkins: const [],
+          health: const {},
+          plans: const {},
+          now: DateTime(2026, 12, 22, 22),
+        );
+    const today = [('2026-12-22T08:00:00', 80.0), ('2026-12-22T08:10:00', 80.0), ('2026-12-22T20:00:00', 81.0), ('2026-12-22T21:00:00', 81.0)];
+    expect(ctx(today).weightRate(), isNull);
+    // The newest one of the day counts, in whatever order they are stored.
+    const before = [('2026-12-01T23:00:00', 79.0), ('2026-12-08T20:00:00', 80.0), ('2026-12-15T20:00:00', 81.0)];
+    expect(ctx([...before, ('2026-12-22T20:00:00', 82.0), ('2026-12-22T07:00:00', 75.0)]).weightRate(), closeTo(1, 0.02));
+  });
+
+  test('food after midnight belongs to the day of the app in the AI context too', () {
+    final text = CoachContext(
+      state: {
+        'dayCutoff': 4,
+        'nutrition': {
+          'log': [
+            {'at': '2026-12-21T20:00:00.000', 'ml': 'dinner', 'n': 'rice', 'm': {'k': 300}},
+            {'at': '2026-12-22T00:30:00.000', 'ml': 'snacks', 'n': 'milk', 'm': {'k': 150}},
+          ],
+          'water': [
+            {'at': '2026-12-22T00:40:00.000', 'ml': 500},
+          ],
+        },
+      },
+      checkins: const [],
+      health: const {},
+      plans: const {},
+      now: DateTime(2026, 12, 21, 23, 59),
+    ).render(full: false);
+    expect(text, contains('- 2026-12-21: 450 kcal'));
+    expect(text, contains('water 0.5 L'));
+    expect(text, contains('00:30 milk'));
+    expect(text, isNot(contains('- 2026-12-22:')));
+
+    // A chat at 00:50 sends no date: the evening is still listed, under its own date.
+    final chat = CoachContext(
+      state: {
+        'dayCutoff': 4,
+        'nutrition': {
+          'log': [
+            {'at': '2026-12-22T00:30:00.000', 'ml': 'snacks', 'n': 'milk', 'm': {'k': 150}},
+          ],
+        },
+      },
+      checkins: const [],
+      health: const {},
+      plans: const {},
+      now: DateTime(2026, 12, 22, 0, 50),
+    ).render(full: false);
+    expect(chat, contains('2026-12-21, item by item: 00:30 milk'));
+    expect(chat, contains('before 04:00 count for the day before'));
+  });
+
+  test('a weighing saved in the app and in the check-in counts once', () {
+    final now = DateTime(2026, 12, 22, 9);
+    String day(int ago) => DateTime(2026, 12, 22 - ago).toIso8601String().substring(0, 10);
+    CoachContext ctx(List<Object?> checkins, {int cutoff = 0, String clock = '08:00:00'}) => CoachContext(
+          state: {
+            'dayCutoff': cutoff,
+            'bodyweight': [
+              for (final (ago, kg) in [(14, 80.0), (7, 81.0), (0, 82.0)]) {'d': '${day(ago)}T$clock', 'kg': kg},
+            ],
+          },
+          checkins: checkins,
+          health: const {},
+          plans: const {},
+          now: now,
+        );
+    final same = [for (final (ago, kg) in [(14, 80.0), (7, 81.0), (0, 82.0)]) {'date': day(ago), 'weight': kg}];
+    expect(ctx(same).weightRate(), isNull, reason: 'three weighings are too few, however often they are stored');
+    expect(ctx([...same, {'date': day(10), 'weight': 80.6}]).weightRate(), closeTo(1, 0.05));
+    // Weighed at 01:00 with the day starting at 04:00: the check-in carries the day before.
+    final late = [for (final (ago, kg) in [(15, 80.0), (8, 81.0), (1, 82.0)]) {'date': day(ago), 'weight': kg}];
+    expect(ctx(late, cutoff: 4, clock: '01:00:00').weightRate(), isNull);
+  });
+
+  test('readiness of an earlier day uses only the days before it as baseline', () {
+    final checkins = [
+      for (var d = 10; d <= 14; d++) {'date': '2026-12-$d', 'rhr': 50},
+      {'date': '2026-12-15', 'rhr': 60},
+      {'date': '2026-12-16', 'rhr': 90},
+    ];
+    Map<String, Object?> on(int d) => CoachContext(
+        state: const {}, checkins: checkins, health: const {}, plans: const {}, now: DateTime(2026, 12, d, 12)).readiness();
+    expect(on(15)['score'], 85, reason: '10 beats above the usual 50');
+    expect(on(17), isEmpty);
+  });
+
+  test("today's adjustment follows the athlete's date", () async {
+    final coach = make();
+    await coach.open();
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final key = yesterday.toIso8601String().substring(0, 10);
+    await coach.store.write('plans', <String, Object?>{
+      'week': {
+        'days': [
+          for (var w = 1; w <= 7; w++) {'weekday': w, 'title': 'day-$w', 'type': 'strength'},
+        ],
+      },
+    });
+    await coach.checkin({'date': key, 'energy': 3});
+    var out = await coach.adjustToday(date: key);
+    expect((out['today'] as Map)['date'], key);
+    var text = fake.seen.last.messages.last.text;
+    expect(text, contains('# Today: $key'));
+    expect(text, contains('"title":"day-${yesterday.weekday}"'));
+    expect(text, isNot(contains('No check-in today.')));
+
+    out = await coach.adjustToday();
+    final now = DateTime.now();
+    expect((out['today'] as Map)['date'], now.toIso8601String().substring(0, 10));
+    text = fake.seen.last.messages.last.text;
+    expect(text, contains('"title":"day-${now.weekday}"'));
+    expect(text, contains('No check-in today.'));
+  });
+
   test('server routes /api/coach for a signed-in person', () async {
     final server = GymManeServer(Config(
       port: 0,
@@ -395,8 +573,76 @@ void main() {
       expect(res.statusCode, 200);
       expect((body['settings'] as Map)['provider'], 'jarvis');
       expect(((body['settings'] as Map)['models'] as Map)['review'], 'GEMINI_4_NEON');
+
+      Future<Map> call(String method, String path, [Object? send]) async {
+        final req = await client.openUrl(method, Uri.parse('http://127.0.0.1:${server.port}/api/coach/$path'));
+        if (send != null) {
+          req.headers.contentType = ContentType.json;
+          req.write(jsonEncode(send));
+        }
+        final res = await req.close();
+        expect(res.statusCode, 200, reason: path);
+        return jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+      }
+
+      final now = DateTime.now();
+      final today = now.toIso8601String().substring(0, 10);
+      final yesterday = now.subtract(const Duration(days: 1)).toIso8601String().substring(0, 10);
+      await call('POST', 'checkin', {'date': yesterday, 'energy': 2});
+      expect((await call('GET', 'status'))['checkin'], isNull);
+      final before = await call('GET', 'status?date=$yesterday');
+      expect((before['checkin'] as Map)['energy'], 2);
+      expect((before['readiness'] as Map)['score'], isNotNull);
+      expect((await call('POST', 'checkin', {'energy': 8}))['date'], today, reason: 'an old client sends no date');
+      expect((await call('POST', 'checkin', {'date': 'x', 'energy': 8}))['date'], today);
+      for (final q in ['', '?date=', '?date=soon', '?date=2026-02-31', '?date=$today']) {
+        expect(((await call('GET', 'status$q'))['checkin'] as Map)['energy'], 8, reason: 'status$q');
+      }
+
+      await call('PUT', 'health', {'allergies': 'میگو'});
+      expect((await call('GET', 'health'))['allergies'], 'میگو');
+
       client.close();
     } finally {
+      await server.stop();
+    }
+  });
+
+  test('a steps challenge waits for the morning check-in before it breaks the streak', () async {
+    final server = GymManeServer(Config(
+        port: 0, host: '127.0.0.1', dataDir: tmp.path, webDir: tmp.path, syncDir: null, password: null, keepDays: 3, people: Config.parsePeople('ana')));
+    await server.start();
+    final client = HttpClient();
+    try {
+      Future<Map> call(String method, String path, [Object? send]) async {
+        final req = await client.openUrl(method, Uri.parse('http://127.0.0.1:${server.port}/ana/api/coach/$path'));
+        if (send != null) {
+          req.headers.contentType = ContentType.json;
+          req.write(jsonEncode(send));
+        }
+        final res = await req.close();
+        expect(res.statusCode, 200, reason: path);
+        return jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+      }
+
+      final now = DateTime.now();
+      String day(int ago) => DateTime(now.year, now.month, now.day - ago).toIso8601String().substring(0, 10);
+      Future<(Object?, Object?)> standing() async {
+        final c = ((await call('GET', 'challenges'))['list'] as List).single as Map;
+        final me = (c['standings'] as List).single as Map;
+        return (me['done'], me['streak']);
+      }
+
+      await call('POST', 'checkin', {'date': day(2), 'steps': 9000});
+      await call('POST', 'checkin', {'date': day(1), 'steps': 9000});
+      await call('POST', 'challenges', {'kind': 'steps', 'target': 8000, 'days': 10, 'start': day(3)});
+      expect(await standing(), (2, 2), reason: "yesterday's steps are not known yet");
+      await call('POST', 'checkin', {'date': day(0), 'steps': 9000});
+      expect(await standing(), (3, 3));
+      await call('POST', 'checkin', {'date': day(0), 'steps': 100});
+      expect(await standing(), (2, 0));
+    } finally {
+      client.close();
       await server.stop();
     }
   });

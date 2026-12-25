@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../ai_access.dart';
+import '../app_data.dart';
 import '../media_store.dart';
 import '../state_store.dart';
 import 'coach_store.dart';
@@ -10,122 +12,34 @@ import 'memory.dart';
 import 'prompts.dart';
 import 'push.dart';
 
-/// API keys and defaults that come from the server environment.
-class CoachKeys {
-  const CoachKeys({this.jarvis, this.anthropic, this.openai, this.gemini, this.provider, this.budgetUsd, this.budgetToman});
+export '../ai_access.dart' show CoachError, CoachKeys, CoachTask;
 
-  final String? jarvis;
-  final String? anthropic;
-  final String? openai;
-  final String? gemini;
-  final String? provider;
-  final double? budgetUsd;
-  final double? budgetToman;
-
-  factory CoachKeys.fromEnvironment(Map<String, String> env) {
-    String? read(String k) {
-      final v = env[k]?.trim();
-      return v == null || v.isEmpty ? null : v;
-    }
-
-    return CoachKeys(
-      jarvis: read('GYMMANE_AI_KEY_JARVIS') ?? read('JARVIS_API_KEY'),
-      anthropic: read('GYMMANE_AI_KEY_ANTHROPIC') ?? read('ANTHROPIC_API_KEY'),
-      openai: read('GYMMANE_AI_KEY_OPENAI') ?? read('OPENAI_API_KEY'),
-      gemini: read('GYMMANE_AI_KEY_GEMINI') ?? read('GEMINI_API_KEY'),
-      provider: read('GYMMANE_AI_PROVIDER'),
-      budgetUsd: double.tryParse(read('GYMMANE_AI_BUDGET_USD') ?? ''),
-      budgetToman: double.tryParse(read('GYMMANE_AI_BUDGET_TOMAN') ?? ''),
-    );
-  }
-
-  String? of(String provider) => switch (provider) {
-        'jarvis' => jarvis,
-        'anthropic' => anthropic,
-        'openai' => openai,
-        'gemini' => gemini,
-        _ => null,
-      };
-}
-
-class CoachError implements Exception {
-  CoachError(this.code, this.message, {this.status = 400});
-
-  final String code;
-  final String message;
-  final int status;
-}
-
-/// Per-person settings, kept in `coach/settings.json`.
+/// What one person chose for themselves (`coach/settings.json`), beside the account shared by everybody.
 class CoachSettings {
-  CoachSettings(this.raw);
+  CoachSettings(this.raw, this.access);
 
+  /// May still hold a key, provider or budget from an older version. Those are ignored: see [AiAccess].
   final Map<String, Object?> raw;
-
-  String get provider => '${raw['provider'] ?? ''}';
-
-  String model(String task) {
-    final models = (raw['models'] as Map?) ?? const {};
-    final list = providerModels[provider] ?? const <String>[];
-    final m = '${models[task] ?? ''}';
-    if (m.isNotEmpty) return m;
-    final d = taskDefaults[provider]?[task];
-    if (d != null) return d;
-    return list.isEmpty ? '' : list.first;
-  }
-
-  /// Monthly spending limit in USD (Claude, OpenAI, Gemini), 0 = no limit.
-  double get budgetUsd => (raw['budgetUsd'] as num?)?.toDouble() ?? 0;
-
-  /// Monthly spending limit in toman (Jarvis), 0 = no limit.
-  double get budgetToman => (raw['budgetToman'] as num?)?.toDouble() ?? 0;
-
-  /// Toman per million tokens on Jarvis (plans differ).
-  double get tomanPerMillion => (raw['tomanPerMillion'] as num?)?.toDouble() ?? jarvisTomanPerMillion;
-
-  /// A second model checks week plans and meal plans before they are saved.
-  bool get review => raw['review'] != false;
+  final AiSeat access;
 
   bool get sharePartner => raw['sharePartner'] == true;
 
-  String? storedKey(String provider) {
-    final keys = raw['keys'];
-    final k = keys is Map ? keys[provider] : null;
-    return k is String && k.isNotEmpty ? k : null;
-  }
-
   /// What the browser may see: never the keys themselves.
-  Map<String, Object?> public(CoachKeys env) {
-    final keys = (raw['keys'] as Map?) ?? const {};
+  Map<String, Object?> get public {
+    final ai = access.ai;
+    final cap = access.cap ?? 0;
     return {
-      'provider': provider,
-      'models': {for (final t in CoachTask.all) t: model(t)},
-      'budgetUsd': budgetUsd,
-      'budgetToman': budgetToman,
-      'tomanPerMillion': tomanPerMillion,
-      'review': review,
+      ...ai.public(forAdmin: access.isAdmin),
+      // The names the app has always read, now with the cap set by the admin.
+      'budgetUsd': ai.currency == 'USD' ? cap : 0,
+      'budgetToman': ai.currency == 'IRT' ? cap : 0,
       'sharePartner': sharePartner,
-      'labels': modelLabels,
-      'providers': {
-        for (final p in providerModels.keys)
-          p: {
-            'models': providerModels[p],
-            'currency': p == 'jarvis' ? 'IRT' : 'USD',
-            'hasKey': env.of(p) != null || (keys[p] is String && (keys[p] as String).isNotEmpty),
-            'fromServer': env.of(p) != null,
-          },
-      },
+      'admin': access.isAdmin,
+      'aiOn': access.person.on,
+      'cap': access.cap,
+      'oldKey': (raw['keys'] as Map?)?.isNotEmpty ?? false,
     };
   }
-}
-
-abstract final class CoachTask {
-  static const plan = 'plan'; // week plan, day adjust, report
-  static const meals = 'meals'; // meal plans and macros
-  static const chat = 'chat'; // chat and quick answers
-  static const vision = 'vision'; // body photos and blood test photos
-  static const review = 'review'; // second opinion on plans and meals
-  static const all = [plan, meals, chat, vision, review];
 }
 
 /// Another person on the same server whose coach may share a short note.
@@ -140,110 +54,126 @@ class Coach {
     required this.store,
     required this.state,
     required this.media,
-    required this.env,
+    CoachKeys env = const CoachKeys(),
+    AiSeat? access,
     this.partnerNotes,
     this.partnerBoard,
     this.providerFor,
     this.person = '',
-  });
+  }) : access = access ?? AiSeat(AiAccess.none(env), AiAccess.solo);
 
   final PartnerBoard? partnerBoard;
 
   final CoachStore store;
   final StateStore state;
   final MediaFiles media;
-  final CoachKeys env;
+
+  /// Key, model, cap and whether this person may use the AI now. Without it every AI call is refused.
+  final AiSeat access;
   final PartnerNotes? partnerNotes;
   final String person;
 
   /// Lets tests swap the network provider.
   final LlmProvider Function(String provider, String key)? providerFor;
 
-  Future<void> open() => store.open();
+  Future<void> open() async {
+    await access.ai.open();
+    await store.open();
+  }
 
   /// Set by the server once its VAPID keys are loaded.
   WebPush? push;
 
   // ---------- settings and usage ----------
 
-  Future<CoachSettings> settings() async {
-    final raw = await store.readMap('settings');
-    if ('${raw['provider'] ?? ''}'.isEmpty) {
-      raw['provider'] = env.provider ??
-          (env.jarvis != null
-              ? 'jarvis'
-              : env.anthropic != null
-                  ? 'anthropic'
-                  : env.openai != null
-                      ? 'openai'
-                      : env.gemini != null
-                          ? 'gemini'
-                          : 'jarvis');
+  Future<CoachSettings> settings() async => CoachSettings(await store.readMap('settings'), access);
+
+  /// Personal choices. Provider, models, price, review, key and cap belong to the admin: from anybody else they
+  /// are refused and nothing of the request is saved.
+  Future<Map<String, Object?>> updateSettings(Map<String, Object?> body) async {
+    final shared = {for (final e in body.entries) if (AiAccess.adminFields.contains(e.key)) e.key: e.value};
+    if (shared.isNotEmpty) {
+      if (!access.isAdmin) {
+        throw CoachError('admin_only', 'سرویس، مدل، کلید و سقف هزینه را فقط مدیر تغییر می‌دهد.', status: 403);
+      }
+      // The admin's own cap under its old name, checked before anything is saved. The app sends 0 for an empty
+      // field: that is not a cap.
+      final next = body['provider'];
+      final provider = next is String ? next : access.ai.provider;
+      final currency = AiAccess.currencyOf(provider);
+      final budget = body[currency == 'IRT' ? 'budgetToman' : 'budgetUsd'];
+      final cap = budget is num && budget > 0 ? access.ai.checkCap(budget, currency, provider: provider) : null;
+      await access.ai.change(shared);
+      if (cap != null) await setCap(cap: cap);
     }
-    if (raw['budgetUsd'] == null && env.budgetUsd != null) raw['budgetUsd'] = env.budgetUsd;
-    if (raw['budgetToman'] == null && env.budgetToman != null) raw['budgetToman'] = env.budgetToman;
-    return CoachSettings(raw);
+    if (body['sharePartner'] is bool || body['forgetOldKey'] == true) {
+      await store.update('settings', (raw) {
+        if (body['sharePartner'] is bool) raw['sharePartner'] = body['sharePartner'];
+        if (body['forgetOldKey'] == true) raw.remove('keys');
+      });
+    }
+    return (await settings()).public;
   }
 
-  Future<Map<String, Object?>> updateSettings(Map<String, Object?> body) async {
-    final s = await settings();
-    final raw = Map<String, Object?>.of(s.raw);
-    if (body['provider'] is String && providerModels.containsKey(body['provider'])) raw['provider'] = body['provider'];
-    if (body['models'] is Map) {
-      final models = Map<String, Object?>.of((raw['models'] as Map?)?.cast<String, Object?>() ?? {});
-      (body['models'] as Map).forEach((k, v) {
-        if (CoachTask.all.contains(k) && v is String && v.length < 80) models['$k'] = v.trim();
-      });
-      raw['models'] = models;
+  /// The admin's decision about this person's cap and switches. A new cap also starts a new list of costs when
+  /// the old one cannot be read; that one is kept beside it.
+  Future<void> setCap({double? cap, bool? on, bool? friday}) => saveCap(access.ai, access.name, store, cap: cap, on: on, friday: friday);
+
+  static Future<void> saveCap(AiAccess ai, String name, CoachStore store, {double? cap, bool? on, bool? friday}) async {
+    await ai.setPerson(name, cap: cap, on: on, friday: friday);
+    if (cap == null) return;
+    await store.read('usage');
+    if (store.damaged('usage')) await store.updateList('usage', (list) => list);
+  }
+
+  static String _month() => DateTime.now().toUtc().toIso8601String().substring(0, 7);
+
+  /// This month's cost in [currency], calls that are still running included.
+  static double _spent(List<Object?> usage, String currency) {
+    final month = _month();
+    var sum = 0.0;
+    for (final u in usage) {
+      if (u is Map && '${u['at']}'.startsWith(month)) sum += (u[currency == 'IRT' ? 'toman' : 'usd'] as num?)?.toDouble() ?? 0;
     }
-    if (body['budgetUsd'] is num) raw['budgetUsd'] = (body['budgetUsd'] as num).toDouble().clamp(0, 10000);
-    if (body['budgetToman'] is num) raw['budgetToman'] = (body['budgetToman'] as num).toDouble().clamp(0, 1e10);
-    if (body['tomanPerMillion'] is num && (body['tomanPerMillion'] as num) > 0) {
-      raw['tomanPerMillion'] = (body['tomanPerMillion'] as num).toDouble();
-    }
-    if (body['review'] is bool) raw['review'] = body['review'];
-    if (body['sharePartner'] is bool) raw['sharePartner'] = body['sharePartner'];
-    if (body['keys'] is Map) {
-      final keys = Map<String, Object?>.of((raw['keys'] as Map?)?.cast<String, Object?>() ?? {});
-      (body['keys'] as Map).forEach((k, v) {
-        if (!providerModels.containsKey(k) || v is! String) return;
-        if (v.trim().isEmpty) {
-          keys.remove(k);
-        } else {
-          keys['$k'] = v.trim();
-        }
-      });
-      raw['keys'] = keys;
-    }
-    await store.write('settings', raw);
-    return CoachSettings(raw).public(env);
+    return sum;
   }
 
   Future<Map<String, Object?>> usage() async {
-    final list = (await store.readList('usage')).whereType<Map>().toList();
-    final month = DateTime.now().toUtc().toIso8601String().substring(0, 7);
-    var spent = 0.0, toman = 0.0, calls = 0, tokens = 0;
+    final list = await store.readList('usage');
+    return usageOf(list, access, damaged: store.damaged('usage'));
+  }
+
+  /// Use of this month, the cap and, in `blocked`, why the AI cannot be used now (null when it can).
+  static Map<String, Object?> usageOf(List<Object?> list, AiSeat access, {bool damaged = false}) {
+    final month = _month();
+    var calls = 0, tokens = 0, estimated = 0;
     final byOp = <String, int>{};
     for (final u in list) {
-      if (!'${u['at']}'.startsWith(month)) continue;
-      spent += (u['usd'] as num?)?.toDouble() ?? 0;
-      toman += (u['toman'] as num?)?.toDouble() ?? 0;
+      if (u is! Map || !'${u['at']}'.startsWith(month)) continue;
       final t = ((u['in'] as num?) ?? 0) + ((u['out'] as num?) ?? 0) + ((u['cr'] as num?) ?? 0) + ((u['cw'] as num?) ?? 0);
       tokens += t.toInt();
       calls++;
+      if (u['est'] == true) estimated++;
       byOp['${u['op']}'] = (byOp['${u['op']}'] ?? 0) + t.toInt();
     }
-    final s = await settings();
+    final currency = access.ai.currency;
+    final spent = _spent(list, currency), cap = access.cap;
+    final no = access.refusal(damaged ? null : spent);
     return {
       'month': month,
-      'usd': spent,
-      'toman': toman,
+      'usd': _spent(list, 'USD'),
+      'toman': _spent(list, 'IRT'),
       'tokens': tokens,
       'calls': calls,
+      'estimated': estimated,
       'byOp': byOp,
-      'budgetUsd': s.budgetUsd,
-      'budgetToman': s.budgetToman,
-      'currency': s.provider == 'jarvis' ? 'IRT' : 'USD',
+      'budgetUsd': currency == 'USD' ? cap ?? 0 : 0,
+      'budgetToman': currency == 'IRT' ? cap ?? 0 : 0,
+      'currency': currency,
+      'cap': cap,
+      'left': cap == null ? null : max(0.0, cap - spent),
+      'blocked': no?.code,
+      'message': no?.message,
     };
   }
 
@@ -262,19 +192,15 @@ class Coach {
     bool remember = true,
     String system = coachSystem,
   }) async {
-    final s = await settings();
-    final provider = s.provider;
-    final key = env.of(provider) ?? s.storedKey(provider);
-    if (key == null) {
-      throw CoachError('no_key', 'هنوز کلید API برای $provider تنظیم نشده. از تنظیمات مربی کلید را وارد کنید.', status: 412);
-    }
-    final u = await usage();
-    if (provider == 'jarvis' && s.budgetToman > 0 && (u['toman'] as double) >= s.budgetToman) {
-      throw CoachError('budget', 'سقف هزینه‌ی این ماه (${s.budgetToman.toStringAsFixed(0)} تومان) پر شده است.', status: 402);
-    }
-    if (provider != 'jarvis' && s.budgetUsd > 0 && (u['usd'] as double) >= s.budgetUsd) {
-      throw CoachError('budget', 'سقف هزینه‌ی این ماه (${s.budgetUsd} دلار) پر شده است.', status: 402);
-    }
+    // Before anything is read or sent; checked again together with the reservation.
+    final ai = access.ai;
+    final used = await store.readList('usage');
+    final no = access.refusal(store.damaged('usage') ? null : _spent(used, ai.currency));
+    if (no != null) throw no;
+    final provider = ai.provider;
+    final key = ai.keyOf(provider)!;
+    final model = ai.model(task);
+    final price = priceOf(model, provider: provider, tomanPerMillion: ai.tomanPerMillion);
     final memory = await CoachMemory.load(store);
     final gyms = await Gym.load(store);
     final llm = providerFor?.call(provider, key) ??
@@ -284,7 +210,8 @@ class Coach {
           'gemini' => GeminiProvider(key),
           _ => AnthropicProvider(key),
         };
-    final model = s.model(task);
+    // The full context has the allergies already; the short requests must know them too.
+    if (context.isEmpty) context = CoachContext.allergyRule(await store.readMap('health'));
     final request = LlmRequest(
       model: model,
       system: system,
@@ -295,31 +222,81 @@ class Coach {
       ],
       schema: schema,
       effort: effort,
-      maxTokens: 32000,
+      maxTokens: outputLimit(op),
     );
-    final reply = await llm.complete(request);
-    final price = priceOf(model, provider: provider, tomanPerMillion: s.tomanPerMillion);
-    await store.append('usage', {
-      'at': DateTime.now().toUtc().toIso8601String(),
-      'op': op,
-      'model': reply.model.isEmpty ? model : reply.model,
-      ...reply.usage.toJson(),
-      if (price.currency == 'IRT') 'toman': price.cost(reply.usage) else 'usd': price.cost(reply.usage),
-    }, keep: 5000);
+    final reply = await _paid(op, llm, request, price);
     if (reply.refused) throw CoachError('refused', 'مدل به این درخواست پاسخ نداد. لطفاً متن را تغییر دهید.', status: 422);
     final json = reply.json;
     if (json is! Map<String, Object?>) throw CoachError('bad_answer', 'پاسخ مدل قابل خواندن نبود؛ دوباره امتحان کنید.', status: 502);
     if (!remember) return (json, <MemoryChange>[]);
-    final changes = [
-      ...memory.apply(json['memory'], src: op),
-      ...Gym.apply(gyms, json['gyms']),
-    ];
-    if (changes.any((c) => c.kind != 'gym')) await memory.save(store);
-    if (changes.any((c) => c.kind == 'gym')) await Gym.save(store, gyms);
+    // On what is stored now: the person may have edited it while the AI was answering.
+    final changes = <MemoryChange>[];
+    if (json['memory'] is Map) await CoachMemory.edit(store, (m) => changes.addAll(m.apply(json['memory'], src: op)));
+    final gymOps = json['gyms'];
+    if (gymOps is List && gymOps.isNotEmpty) await Gym.edit(store, (list) => changes.addAll(Gym.apply(list, gymOps)));
     return (json, changes);
   }
 
-  Future<CoachContext> _context() async {
+  /// The most tokens one answer may have, hidden reasoning included. It is reserved before the call, and an
+  /// answer that is cut off is paid for and useless, so long plans keep the full room.
+  static int outputLimit(String op) => switch (op) {
+        'set' || 'craving' => 4000,
+        'chat' || 'smoking' || 'food' || 'fold' => 8000,
+        'today' || 'blood' || 'week-review' || 'meals-review' || 'block-review' => 12000,
+        'body' || 'report' || 'month' || 'quit' => 16000,
+        _ => 32000,
+      };
+
+  /// Every call to a model goes through here. Its highest price is written to the usage list first, in the same
+  /// step as the check of the cap, and replaced by the real one afterwards. What is not known to be free stays
+  /// counted at that price: a timeout, a crash of the server, an answer without token counts.
+  Future<LlmReply> _paid(String op, LlmProvider llm, LlmRequest request, Price price) async {
+    final id = CoachStore.newId();
+    final money = price.currency == 'IRT' ? 'toman' : 'usd';
+    final held = <String, Object?>{
+      'id': id,
+      'at': '',
+      'op': op,
+      'model': request.model,
+      'in': request.inputEstimate,
+      'out': request.maxTokens,
+      'cr': 0,
+      'cw': 0,
+      money: price.highest(request.inputEstimate, request.maxTokens),
+      'est': true,
+    };
+    await store.updateList('usage', (list) {
+      final no = access.refusal(store.damaged('usage') ? null : _spent(list, price.currency));
+      if (no != null) throw no;
+      // The month it is checked in, also when it had to wait here over midnight.
+      held['at'] = DateTime.now().toUtc().toIso8601String();
+      list.add(held);
+      // Old months may go, this month decides about the cap.
+      final month = _month();
+      var extra = list.length - 5000;
+      return extra <= 0 ? list : [for (final u in list) if (extra <= 0 || (u is Map && '${u['at']}'.startsWith(month)) || extra-- <= 0) u];
+    });
+    final LlmReply reply;
+    try {
+      reply = await llm.complete(request);
+    } on LlmException catch (e) {
+      if (e.free) await store.updateList('usage', (list) => [for (final u in list) if (u is! Map || u['id'] != id) u]);
+      rethrow;
+    }
+    if (reply.usage.total == 0) return reply;
+    final paid = {
+      ...held,
+      'model': reply.model.isEmpty ? request.model : reply.model,
+      ...reply.usage.toJson(),
+      // A provider may answer with another model than the one asked for.
+      money: (price.currency == 'USD' ? prices[reply.model] ?? price : price).cost(reply.usage),
+    }..remove('est');
+    await store.updateList('usage', (list) => [for (final u in list) u is Map && u['id'] == id ? paid : u]);
+    return reply;
+  }
+
+  /// [date] is the athlete's own day ('YYYY-MM-DD'); it can differ from the server's around midnight.
+  Future<CoachContext> _context({String? date}) async {
     final text = state.current.text;
     Map<String, dynamic> map = {};
     if (text != null) {
@@ -336,10 +313,11 @@ class Coach {
       habits: await store.readMap('habits'),
       tests: ((await store.readMap('reports'))['tests'] as List?) ?? const [],
       partnerNote: s.sharePartner && partnerNotes != null ? await partnerNotes!(person) : '',
+      now: date == null || date == _day(DateTime.now()) ? null : DateTime.parse('${date}T23:59:00'),
     );
   }
 
-  static String _day(DateTime d) => d.toIso8601String().substring(0, 10);
+  static String _day(DateTime d) => dayKey(d);
 
   // ---------- check-in ----------
 
@@ -353,7 +331,7 @@ class Coach {
     }
 
     final entry = <String, Object?>{
-      'date': '${body['date'] ?? _day(DateTime.now())}'.substring(0, 10),
+      'date': parseDayKey(body['date']) ?? _day(DateTime.now()),
       'at': DateTime.now().toUtc().toIso8601String(),
       'weight': ?n('weight', 25, 350),
       'sleepH': ?n('sleepH', 0, 24),
@@ -374,13 +352,15 @@ class Coach {
       'note': '${body['note'] ?? ''}'.trim(),
       'shots': [for (final s in (body['shots'] as List?) ?? const []) if (MediaFiles.validName('$s')) '$s'],
     };
-    final list = (await store.readList('checkins')).whereType<Map>().where((c) => c['date'] != entry['date']).toList();
-    await store.write('checkins', [...list, entry]..sort((a, b) => '${a['date']}'.compareTo('${b['date']}')));
+    await store.updateList('checkins', (now) {
+      final list = now.whereType<Map>().where((c) => c['date'] != entry['date']).toList();
+      return <Map>[...list, entry]..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
+    });
     return entry;
   }
 
-  Future<Map<String, Object?>?> todayCheckin() async {
-    final today = _day(DateTime.now());
+  Future<Map<String, Object?>?> todayCheckin({String? date}) async {
+    final today = date ?? _day(DateTime.now());
     return (await store.readList('checkins')).whereType<Map<String, Object?>>().where((c) => c['date'] == today).firstOrNull;
   }
 
@@ -397,8 +377,7 @@ class Coach {
     required String task,
     String? gymId,
   }) async {
-    final s = await settings();
-    if (!s.review) return (draft, null);
+    if (!access.ai.review) return (draft, null);
     Map<String, Object?> review;
     try {
       (review, _) = await _ask(
@@ -417,21 +396,25 @@ The $what (JSON):
 ${jsonEncode(_withoutOps(draft))}''',
         schema: reviewSchema,
       );
-    } on CoachError {
-      rethrow;
+    } on CoachError catch (e) {
+      // The draft is paid for: a review that is refused or cannot be read must not cost it.
+      if (e.code == 'blocked') rethrow;
+      return (draft, null);
     } catch (_) {
       return (draft, null);
     }
     final fixes = [for (final f in (review['must_fix'] as List?) ?? const []) '$f'];
     if (review['approved'] == true || fixes.isEmpty) return (draft, review);
-    final (fixed, _) = await _ask(
-      op: '$op-fix',
-      task: task,
-      effort: 'high',
-      gymId: gymId,
-      remember: false,
-      context: context,
-      instruction: '''
+    final Map<String, Object?> fixed;
+    try {
+      (fixed, _) = await _ask(
+        op: '$op-fix',
+        task: task,
+        effort: 'high',
+        gymId: gymId,
+        remember: false,
+        context: context,
+        instruction: '''
 $instruction
 
 You already wrote the draft below. A second senior coach reviewed it and asks for these fixes:
@@ -440,8 +423,14 @@ Return the complete corrected $what (same schema). Keep everything that was not 
 
 Draft:
 ${jsonEncode(_withoutOps(draft))}''',
-      schema: schema,
-    );
+        schema: schema,
+      );
+    } catch (e) {
+      if (e is CoachError && e.code == 'blocked') rethrow;
+      // The paid draft is kept, with what the reviewer asked for. Not as `review`: the app shows that as approved.
+      draft['reviewOpen'] = review;
+      return (draft, null);
+    }
     fixed['memory'] = draft['memory'];
     if (draft.containsKey('gyms')) fixed['gyms'] = draft['gyms'];
     return (fixed, {...review, 'fixed': true});
@@ -499,32 +488,33 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       gymId: checkin?['gymId'] as String?,
     );
     if (review != null) json['review'] = review;
-    final plans = await store.readMap('plans');
-    final history = [...((plans['history'] as List?) ?? const []), if (plans['week'] != null) {'at': plans['weekAt'], 'week': plans['week']}];
-    plans
-      ..['week'] = json
-      ..['weekAt'] = DateTime.now().toUtc().toIso8601String()
-      ..['history'] = history.length > 12 ? history.sublist(history.length - 12) : history
-      ..remove('today');
-    await store.write('plans', plans);
+    await store.update('plans', (plans) {
+      final history = [...((plans['history'] as List?) ?? const []), if (plans['week'] != null) {'at': plans['weekAt'], 'week': plans['week']}];
+      plans
+        ..['week'] = json
+        ..['weekAt'] = DateTime.now().toUtc().toIso8601String()
+        ..['history'] = history.length > 12 ? history.sublist(history.length - 12) : history
+        ..remove('today');
+    });
     return {'plan': json, 'memory': [for (final c in changes) c.toJson()]};
   }
 
   /// Adjusts one of today's sessions ([slot]: single, am or pm) to the check-in, the gym and the athlete's words.
-  Future<Map<String, Object?>> adjustToday({String note = '', String? gymId, String slot = 'single'}) async {
+  Future<Map<String, Object?>> adjustToday({String note = '', String? gymId, String slot = 'single', String? date}) async {
     if (!const {'single', 'am', 'pm'}.contains(slot)) slot = 'single';
-    final ctx = await _context();
-    final checkin = await todayCheckin();
+    final today = date ?? _day(DateTime.now());
+    final ctx = await _context(date: today);
+    final checkin = await todayCheckin(date: today);
     final plans = await store.readMap('plans');
-    final weekday = DateTime.now().weekday;
+    final weekday = DateTime.parse(today).weekday;
     final days = ((plans['week'] as Map?)?['days'] as List?)?.whereType<Map>().where((d) => d['weekday'] == weekday).toList() ?? [];
     final planned = days.where((d) => (d['slot'] ?? 'single') == slot).firstOrNull ?? (slot == 'single' ? days.firstOrNull : null);
-    final today = _day(DateTime.now());
-    final current = plans['today'] is Map && (plans['today'] as Map)['date'] == today
-        ? Map<String, Object?>.of(plans['today'] as Map<String, Object?>)
-        : <String, Object?>{'date': today, 'sessions': <String, Object?>{}};
-    final sessions = Map<String, Object?>.of((current['sessions'] as Map?)?.cast<String, Object?>() ?? {});
-    final other = sessions.entries.where((e) => e.key != slot).map((e) => '${e.key}: ${jsonEncode((e.value as Map?)?['day'])}').join('\n');
+    Map<String, Object?> decided(Map<String, Object?> plans) {
+      final t = plans['today'];
+      return t is Map && t['date'] == today && t['sessions'] is Map ? {...(t['sessions'] as Map).cast<String, Object?>()} : {};
+    }
+
+    final other = decided(plans).entries.where((e) => e.key != slot).map((e) => '${e.key}: ${jsonEncode((e.value as Map?)?['day'])}').join('\n');
     final label = switch (slot) { 'am' => 'the first (morning) session', 'pm' => 'the second (evening) session', _ => "today's session" };
     final (json, changes) = await _ask(
       op: 'today',
@@ -540,10 +530,11 @@ equipment) and to the athlete's words. Keep it as planned when nothing calls for
 ${checkin == null ? 'No check-in today.' : ''}${note.isEmpty ? '' : '\nThe athlete says: "$note"'}''',
       schema: dayAdjustSchema,
     );
-    sessions[slot] = json;
-    current['sessions'] = sessions;
-    plans['today'] = current;
-    await store.write('plans', plans);
+    // From what is stored now: the other session may have been decided while the AI was answering.
+    late final Map<String, Object?> current;
+    await store.update('plans', (fresh) {
+      fresh['today'] = current = <String, Object?>{'date': today, 'sessions': {...decided(fresh), slot: json}};
+    });
     return {'today': current, 'memory': [for (final c in changes) c.toJson()]};
   }
 
@@ -579,11 +570,11 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       task: CoachTask.meals,
     );
     if (review != null) json['review'] = review;
-    final meals = await store.readMap('meals');
-    meals
-      ..['week'] = json
-      ..['at'] = DateTime.now().toUtc().toIso8601String();
-    await store.write('meals', meals);
+    await store.update('meals', (meals) {
+      meals
+        ..['week'] = json
+        ..['at'] = DateTime.now().toUtc().toIso8601String();
+    });
     return {'meals': json, 'memory': [for (final c in changes) c.toJson()]};
   }
 
@@ -596,12 +587,23 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
   static const _keepMessages = 24;
   static const _foldAt = 40;
 
+  static List<Map<String, Object?>> _threadsIn(Map<String, Object?> doc) =>
+      [for (final t in (doc['threads'] as List?) ?? const []) if (t is Map<String, Object?>) t];
+
   Future<List<Map<String, Object?>>> _threads() async {
     final doc = await store.readMap('threads');
-    var list = [for (final t in (doc['threads'] as List?) ?? const []) if (t is Map<String, Object?>) t];
-    if (list.isEmpty) {
-      final old = (await store.readList('chat')).whereType<Map<String, Object?>>().toList();
-      if (old.isNotEmpty) {
+    final list = _threadsIn(doc);
+    if (list.isNotEmpty || doc['moved'] == true || (await store.readList('chat')).isEmpty) return list;
+    return _editThreads((list) => list);
+  }
+
+  /// Changes the stored conversations in one step; [change] returns the new list.
+  Future<List<Map<String, Object?>>> _editThreads(
+      List<Map<String, Object?>> Function(List<Map<String, Object?>> list) change) async {
+    final old = (await store.readList('chat')).whereType<Map<String, Object?>>().toList();
+    return _threadsIn(await store.update('threads', (doc) {
+      var list = _threadsIn(doc);
+      if (list.isEmpty && old.isNotEmpty && doc['moved'] != true) {
         list = [
           {
             'id': CoachStore.newId(),
@@ -612,13 +614,11 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
             'messages': old,
           },
         ];
-        await _saveThreads(list);
       }
-    }
-    return list;
+      doc['threads'] = change(list);
+      doc['moved'] = true; // the old single chat must not come back when the last conversation is deleted
+    }));
   }
-
-  Future<void> _saveThreads(List<Map<String, Object?>> list) => store.write('threads', {'threads': list});
 
   /// Conversations without their messages, newest first.
   Future<List<Map<String, Object?>>> threads() async {
@@ -638,7 +638,6 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
   }
 
   Future<Map<String, Object?>> newThread({String title = '', String topic = ''}) async {
-    final list = await _threads();
     final now = DateTime.now().toUtc().toIso8601String();
     final t = <String, Object?>{
       'id': CoachStore.newId(),
@@ -649,7 +648,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       if (topic.isNotEmpty) 'topic': topic,
       'messages': <Object?>[],
     };
-    await _saveThreads([...list, t]);
+    await _editThreads((list) => [...list, t]);
     return t;
   }
 
@@ -660,15 +659,12 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
   }
 
   Future<void> renameThread(String id, String title) async {
-    final list = await _threads();
-    for (final t in list) {
-      if (t['id'] == id && title.trim().isNotEmpty) t['title'] = title.trim();
-    }
-    await _saveThreads(list);
+    if (title.trim().isEmpty) return;
+    await _editThreads((list) => [for (final t in list) t['id'] == id ? {...t, 'title': title.trim()} : t]);
   }
 
   Future<void> deleteThread(String id) async {
-    await _saveThreads([for (final t in await _threads()) if (t['id'] != id) t]);
+    await _editThreads((list) => [for (final t in list) if (t['id'] != id) t]);
   }
 
   /// Old single-chat API: the newest conversation.
@@ -749,23 +745,35 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       schema: chatSchema,
     );
     final now = DateTime.now().toUtc().toIso8601String();
-    msgs.add({'role': 'me', 'text': text.trim(), 'at': now, if (photos.isNotEmpty) 'photos': photos});
-    msgs.add({
-      'role': 'coach',
-      'text': '${json['reply_fa'] ?? ''}',
-      'at': now,
-      if ('${json['red_flag'] ?? ''}'.isNotEmpty) 'redFlag': json['red_flag'],
-      'memory': [for (final c in changes) c.toJson()],
+    var title = thread['title'];
+    var count = 0;
+    // Added to the conversation as it is now: another message may have been answered in between.
+    await _editThreads((list) {
+      final t = list.where((x) => x['id'] == thread['id']).firstOrNull;
+      if (t == null) return list; // deleted while the AI was answering
+      final all = [
+        ...(t['messages'] as List?) ?? const [],
+        {'role': 'me', 'text': text.trim(), 'at': now, if (photos.isNotEmpty) 'photos': photos},
+        {
+          'role': 'coach',
+          'text': '${json['reply_fa'] ?? ''}',
+          'at': now,
+          if ('${json['red_flag'] ?? ''}'.isNotEmpty) 'redFlag': json['red_flag'],
+          'memory': [for (final c in changes) c.toJson()],
+        },
+      ];
+      count = all.length;
+      t['messages'] = all;
+      t['updated'] = now;
+      if (count == 2 && (t['title'] == 'گفتگوی جدید' || '${t['title']}'.isEmpty)) {
+        final words = text.trim().split(RegExp(r'\s+'));
+        t['title'] = words.take(6).join(' ') + (words.length > 6 ? '…' : '');
+      }
+      title = t['title'];
+      return list;
     });
-    thread['messages'] = msgs;
-    thread['updated'] = now;
-    if (msgs.length == 2 && (thread['title'] == 'گفتگوی جدید' || '${thread['title']}'.isEmpty)) {
-      final words = text.trim().split(RegExp(r'\s+'));
-      thread['title'] = words.take(6).join(' ') + (words.length > 6 ? '…' : '');
-    }
-    await _saveThreads(list);
-    if (msgs.length > _foldAt) await _fold('${thread['id']}');
-    return {...json, 'threadId': thread['id'], 'title': thread['title'], 'memory': [for (final c in changes) c.toJson()]};
+    if (count > _foldAt) await _fold('${thread['id']}');
+    return {...json, 'threadId': thread['id'], 'title': title, 'memory': [for (final c in changes) c.toJson()]};
   }
 
   /// Folds the older messages of a long conversation into its summary (and memory), keeping the newest ones.
@@ -786,16 +794,16 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
             '${old.map((m) => '${m['role'] == 'coach' ? 'coach' : 'athlete'}: ${m['text']}').join('\n')}',
         schema: threadSummarySchema,
       );
-      final fresh = await _threads();
-      final ft = fresh.where((x) => x['id'] == id).firstOrNull;
-      if (ft == null) return;
-      final now = [for (final m in (ft['messages'] as List?) ?? const []) if (m is Map) m];
-      final cut = now.length - _keepMessages;
-      if (cut <= 0) return;
-      ft['summary'] = '${json['summary_fa'] ?? ft['summary'] ?? ''}';
-      ft['archived'] = [...((ft['archived'] as List?) ?? const []), ...now.sublist(0, cut)];
-      ft['messages'] = now.sublist(cut);
-      await _saveThreads(fresh);
+      await _editThreads((list) {
+        final ft = list.where((x) => x['id'] == id).firstOrNull;
+        final now = (ft?['messages'] as List?) ?? const [];
+        // Only the messages that are in the summary, and only if nobody folded them meanwhile.
+        if (ft == null || now.length < old.length || jsonEncode(now.sublist(0, old.length)) != jsonEncode(old)) return list;
+        ft['summary'] = '${json['summary_fa'] ?? ft['summary'] ?? ''}';
+        ft['archived'] = [...((ft['archived'] as List?) ?? const []), ...now.sublist(0, old.length)];
+        ft['messages'] = now.sublist(old.length);
+        return list;
+      });
     } catch (_) {}
   }
 
@@ -848,10 +856,9 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       task: CoachTask.plan,
     );
     if (review != null) json['review'] = review;
-    final plans = await store.readMap('plans');
-    plans['block'] = {...json, 'start': _day(DateTime.now())};
-    await store.write('plans', plans);
-    return {'block': plans['block'], 'memory': [for (final c in changes) c.toJson()]};
+    final block = {...json, 'start': _day(DateTime.now())};
+    await store.update('plans', (plans) => plans['block'] = block);
+    return {'block': block, 'memory': [for (final c in changes) c.toJson()]};
   }
 
   /// Which week of the current block today is in (1-based), or null when there is none or it ended.
@@ -938,32 +945,29 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
   Future<Map<String, Object?>> habits() async => store.readMap('habits');
 
   /// Adds to today's counters, e.g. `{"cig": 1}` or `{"caffeine": 1}`; negative values undo.
-  Future<Map<String, Object?>> logHabit(Map<String, Object?> body) async {
-    final h = await store.readMap('habits');
-    final days = Map<String, Object?>.of((h['days'] as Map?)?.cast<String, Object?>() ?? {});
-    final date = '${body['date'] ?? _day(DateTime.now())}'.substring(0, 10);
-    final day = Map<String, Object?>.of((days[date] as Map?)?.cast<String, Object?>() ?? {});
-    for (final k in const ['cig', 'caffeine', 'alcohol', 'sugar', 'fastfood']) {
-      final v = body[k];
-      if (v is num) {
-        final next = (((day[k] as num?) ?? 0) + v).clamp(0, 200);
-        day[k] = next;
-        if (k == 'cig' && v > 0) {
-          day['lastCig'] = DateTime.now().toUtc().toIso8601String();
-          h['lastCig'] = day['lastCig'];
+  Future<Map<String, Object?>> logHabit(Map<String, Object?> body) => store.update('habits', (h) {
+        final days = Map<String, Object?>.of((h['days'] as Map?)?.cast<String, Object?>() ?? {});
+        final date = '${body['date'] ?? _day(DateTime.now())}'.substring(0, 10);
+        final day = Map<String, Object?>.of((days[date] as Map?)?.cast<String, Object?>() ?? {});
+        for (final k in const ['cig', 'caffeine', 'alcohol', 'sugar', 'fastfood']) {
+          final v = body[k];
+          if (v is num) {
+            final next = (((day[k] as num?) ?? 0) + v).clamp(0, 200);
+            day[k] = next;
+            if (k == 'cig' && v > 0) {
+              day['lastCig'] = DateTime.now().toUtc().toIso8601String();
+              h['lastCig'] = day['lastCig'];
+            }
+          }
         }
-      }
-    }
-    if (body['note'] is String && (body['note'] as String).trim().isNotEmpty) day['note'] = (body['note'] as String).trim();
-    days[date] = day;
-    final keys = days.keys.toList()..sort();
-    for (final k in keys.take(keys.length > 400 ? keys.length - 400 : 0)) {
-      days.remove(k);
-    }
-    h['days'] = days;
-    await store.write('habits', h);
-    return h;
-  }
+        if (body['note'] is String && (body['note'] as String).trim().isNotEmpty) day['note'] = (body['note'] as String).trim();
+        days[date] = day;
+        final keys = days.keys.toList()..sort();
+        for (final k in keys.take(keys.length > 400 ? keys.length - 400 : 0)) {
+          days.remove(k);
+        }
+        h['days'] = days;
+      });
 
   static const quitMethods = {
     'cold': 'stop completely on the quit date (cold turkey), with preparation days before it',
@@ -1014,9 +1018,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       schema: quitPlanSchema,
     );
     quit['plan'] = plan;
-    final h = await store.readMap('habits');
-    h['quit'] = quit;
-    await store.write('habits', h);
+    await store.update('habits', (h) => h['quit'] = quit);
     return {'quit': quit, 'memory': [for (final c in changes) c.toJson()]};
   }
 
@@ -1042,26 +1044,23 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     };
   }
 
-  Future<Map<String, Object?>> stopQuit() async {
-    final h = await store.readMap('habits');
-    final q = (h['quit'] as Map?)?.cast<String, Object?>();
-    if (q != null) q['active'] = false;
-    await store.write('habits', h);
-    return h;
-  }
+  Future<Map<String, Object?>> stopQuit() => store.update('habits', (h) {
+        if (h['quit'] is Map) h['quit'] = {...h['quit'] as Map, 'active': false};
+      });
 
   /// A craving right now: logs it and answers with what to do in the next minutes.
   Future<Map<String, Object?>> craving({int level = 5, String trigger = '', String note = '', bool smoked = false}) async {
-    final h = await store.readMap('habits');
-    final days = Map<String, Object?>.of((h['days'] as Map?)?.cast<String, Object?>() ?? {});
-    final date = _day(DateTime.now());
-    final day = Map<String, Object?>.of((days[date] as Map?)?.cast<String, Object?>() ?? {});
-    final cravings = [...((day['cravings'] as List?) ?? const [])];
-    cravings.add({'at': DateTime.now().toUtc().toIso8601String(), 'level': level.clamp(1, 10), 'trigger': trigger, 'smoked': smoked});
-    day['cravings'] = cravings;
-    days[date] = day;
-    h['days'] = days;
-    await store.write('habits', h);
+    var day = <String, Object?>{};
+    final h = await store.update('habits', (h) {
+      final date = _day(DateTime.now());
+      final days = {...(h['days'] as Map?) ?? const {}};
+      day = {...((days[date] as Map?) ?? const {}).cast<String, Object?>()};
+      day['cravings'] = [
+        ...(day['cravings'] as List?) ?? const [],
+        {'at': DateTime.now().toUtc().toIso8601String(), 'level': level.clamp(1, 10), 'trigger': trigger, 'smoked': smoked},
+      ];
+      h['days'] = {...days, date: day};
+    });
     final quit = h['quit'];
     final (json, _) = await _ask(
       op: 'craving',
@@ -1132,22 +1131,23 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
   /// Saves the questionnaire: answers go to the memory profile; places, health and habits to their documents.
   Future<Map<String, Object?>> intake(Map<String, Object?> body) async {
     final answers = (body['answers'] as Map?)?.cast<String, Object?>() ?? {};
-    final m = await CoachMemory.load(store);
-    answers.forEach((k, v) {
-      if (v == null || '$v'.trim().isEmpty) return;
-      m.profile[k] = v is List ? v.join('، ') : v;
+    final m = await CoachMemory.edit(store, (m) {
+      answers.forEach((k, v) {
+        if (v == null || '$v'.trim().isEmpty) return;
+        m.profile[k] = v is List ? v.join('، ') : v;
+      });
     });
-    await m.save(store);
     if (body['gyms'] is List) {
-      final existing = await Gym.load(store);
       final add = [for (final g in body['gyms'] as List) ?Gym.fromJson(g)];
-      await Gym.save(store, [...existing.where((e) => !add.any((a) => a.name == e.name)), ...add]);
+      await Gym.edit(store, (list) => list
+        ..removeWhere((e) => add.any((a) => a.name == e.name))
+        ..addAll(add));
     }
     if (body['health'] is Map) await updateHealth((body['health'] as Map).cast<String, Object?>());
-    final s = await settings();
-    final raw = Map<String, Object?>.of(s.raw)..['onboarded'] = true;
-    if (body['sharePartner'] is bool) raw['sharePartner'] = body['sharePartner'];
-    await store.write('settings', raw);
+    await store.update('settings', (raw) {
+      raw['onboarded'] = true;
+      if (body['sharePartner'] is bool) raw['sharePartner'] = body['sharePartner'];
+    });
     return {'onboarded': true, 'memory': m.toJson()};
   }
 
@@ -1176,26 +1176,31 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
           {'key': i['key'], 'name': i['name'], 'value': i['value'], 'unit': i['unit'] ?? ''},
     ];
     if (items.isEmpty) throw CoachError('empty', 'حداقل یک نتیجه وارد کنید.');
-    final reports = await store.readMap('reports');
-    final list = [...((reports['tests'] as List?) ?? const []), {'date': _day(DateTime.now()), 'items': items}];
-    reports['tests'] = list;
-    await store.write('reports', reports);
-    return list;
+    final reports = await store.update('reports', (reports) {
+      reports['tests'] = [...(reports['tests'] as List?) ?? const [], {'date': _day(DateTime.now()), 'items': items}];
+    });
+    return reports['tests'] as List<Object?>;
   }
 
   // ---------- readiness and calories ----------
 
-  Future<Map<String, Object?>> readiness() async => (await _context()).readiness();
+  Future<Map<String, Object?>> readiness({String? date}) async => (await _context(date: date)).readiness();
 
   /// Compares the weight trend of the last 3 weeks with the wanted weekly change and corrects the daily
   /// calories of the current week (half of the gap, at most 300 kcal, carbs first, then fat).
   Future<Map<String, Object?>?> checkCalories() async {
-    final ctx = await _context();
-    final rate = ctx.weightRate();
-    final plans = await store.readMap('plans');
+    final rate = (await _context()).weightRate();
+    final memory = await CoachMemory.load(store);
+    if (_correctCalories(await store.readMap('plans'), memory, rate) == null) return null;
+    Map<String, Object?>? adjust;
+    await store.update('plans', (plans) => adjust = _correctCalories(plans, memory, rate));
+    return adjust;
+  }
+
+  /// Corrects the targets in [plans] when it is needed; null when nothing changes.
+  static Map<String, Object?>? _correctCalories(Map<String, Object?> plans, CoachMemory m, double? rate) {
     final nutrition = (plans['week'] as Map?)?['nutrition'] as Map?;
     if (rate == null || nutrition == null || nutrition['kcal'] is! num) return null;
-    final m = await CoachMemory.load(store);
     var raw = '${m.profile['تغییر وزن هفتگی (کیلو)'] ?? m.profile['weeklyChange'] ?? ''}';
     const fa = '۰۱۲۳۴۵۶۷۸۹';
     raw = raw.split('').map((c) => fa.contains(c) ? '${fa.indexOf(c)}' : c == '٫' ? '.' : c).join();
@@ -1210,7 +1215,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
     final carbs = ((nutrition['carbs_g'] as num?) ?? 0).round();
     final fat = ((nutrition['fat_g'] as num?) ?? 0).round();
     final carbStep = (delta * 0.7 / 4).round(), fatStep = (delta * 0.3 / 9).round();
-    final adjust = {
+    final adjust = <String, Object?>{
       'at': DateTime.now().toUtc().toIso8601String(),
       'rate': rate,
       'wanted': wanted,
@@ -1226,9 +1231,23 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
       ..['carbs_g'] = adjust['carbs']
       ..['fat_g'] = adjust['fat'];
     plans['calorieAdjust'] = adjust;
-    await store.write('plans', plans);
     return adjust;
   }
+
+  /// The app has taken over the last correction.
+  Future<void> caloriesApplied() async {
+    if ((await store.readMap('plans'))['calorieAdjust'] is! Map) return;
+    await store.update('plans', (plans) {
+      final adjust = plans['calorieAdjust'];
+      if (adjust is Map) adjust['applied'] = true;
+    });
+  }
+
+  /// Adds a dated report to the list [kind], keeping the newest [keep].
+  Future<void> _addReport(String kind, Map<String, Object?> report, int keep) => store.update('reports', (reports) {
+        final list = [...(reports[kind] as List?) ?? const [], {'at': DateTime.now().toUtc().toIso8601String(), ...report}];
+        reports[kind] = list.length > keep ? list.sublist(list.length - keep) : list;
+      });
 
   // ---------- printable pages (save as PDF from the browser) ----------
 
@@ -1245,10 +1264,7 @@ ${note.isEmpty ? '' : 'The athlete says: "$note"'}''';
           'problems and the plan for next month. In `week_memory` write 2-3 sentences worth remembering long term.',
       schema: reportSchema,
     );
-    final reports = await store.readMap('reports');
-    final list = [...((reports['monthly'] as List?) ?? const []), {'at': DateTime.now().toUtc().toIso8601String(), ...json}];
-    reports['monthly'] = list.length > 24 ? list.sublist(list.length - 24) : list;
-    await store.write('reports', reports);
+    await _addReport('monthly', json, 24);
     return {...json, 'memory': [for (final c in changes) c.toJson()]};
   }
 
@@ -1438,9 +1454,7 @@ $summary
 ${note.isEmpty ? '' : 'The athlete says: "$note"'}''',
       schema: bodySchema,
     );
-    final list = [...past, {'at': DateTime.now().toUtc().toIso8601String(), 'photos': current, ...json}];
-    reports['body'] = list.length > 60 ? list.sublist(list.length - 60) : list;
-    await store.write('reports', reports);
+    await _addReport('body', {'photos': current, ...json}, 60);
     return {...json, 'memory': [for (final c in changes) c.toJson()]};
   }
 
@@ -1467,22 +1481,19 @@ diagnose: point anything abnormal to a doctor.
 ${text.trim().isEmpty ? '' : 'Values typed by the athlete:\n${text.trim()}'}''',
       schema: bloodTestSchema,
     );
-    final health = await store.readMap('health');
-    health['blood'] = [...((health['blood'] as List?) ?? const []), {'at': DateTime.now().toUtc().toIso8601String(), ...json}];
-    await store.write('health', health);
+    await store.update('health', (health) {
+      health['blood'] = [...(health['blood'] as List?) ?? const [], {'at': DateTime.now().toUtc().toIso8601String(), ...json}];
+    });
     return {...json, 'memory': [for (final c in changes) c.toJson()]};
   }
 
   Future<Map<String, Object?>> health() async => store.readMap('health');
 
-  Future<Map<String, Object?>> updateHealth(Map<String, Object?> body) async {
-    final health = await store.readMap('health');
-    for (final k in const ['history', 'medication', 'allergies', 'notes']) {
-      if (body[k] is String) health[k] = (body[k] as String).trim();
-    }
-    await store.write('health', health);
-    return health;
-  }
+  Future<Map<String, Object?>> updateHealth(Map<String, Object?> body) => store.update('health', (health) {
+        for (final k in const ['history', 'medication', 'allergies', 'notes']) {
+          if (body[k] is String) health[k] = (body[k] as String).trim();
+        }
+      });
 
   Future<Map<String, Object?>> weeklyReport() async {
     final ctx = await _context();
@@ -1500,17 +1511,12 @@ remember about this week for the long term.
 ${meals['week'] == null ? '' : 'There is a meal plan for this week.'}''',
       schema: reportSchema,
     );
-    final memory = await CoachMemory.load(store);
     final monday = DateTime.now().subtract(Duration(days: DateTime.now().weekday - 1));
     final week = _day(monday);
     if ('${json['week_memory'] ?? ''}'.isNotEmpty) {
-      memory.putWeek(week, '${json['week_memory']}');
-      await memory.save(store);
+      await CoachMemory.edit(store, (m) => m.putWeek(week, '${json['week_memory']}'));
     }
-    final reports = await store.readMap('reports');
-    final list = [...((reports['weekly'] as List?) ?? const []), {'at': DateTime.now().toUtc().toIso8601String(), 'week': week, ...json}];
-    reports['weekly'] = list.length > 52 ? list.sublist(list.length - 52) : list;
-    await store.write('reports', reports);
+    await _addReport('weekly', {'week': week, ...json}, 52);
     return {...json, 'memory': [for (final c in changes) c.toJson()]};
   }
 
@@ -1537,28 +1543,28 @@ Give the load and reps for the next set and one short sentence.''',
 
   /// Edits from the memory screen: `{add:[{cat,text}], update:[{id,text}], remove:[id], pin:[id], unpin:[id], profile:{...}}`.
   Future<Map<String, Object?>> editMemory(Map<String, Object?> body) async {
-    final m = await CoachMemory.load(store);
-    m.apply(body, src: 'user');
-    for (final id in (body['pin'] as List?) ?? const []) {
-      m.facts.where((f) => f.id == id).firstOrNull?.pinned = true;
-    }
-    for (final id in (body['unpin'] as List?) ?? const []) {
-      m.facts.where((f) => f.id == id).firstOrNull?.pinned = false;
-    }
-    for (final id in (body['forceRemove'] as List?) ?? const []) {
-      m.facts.removeWhere((f) => f.id == id);
-    }
-    if (body['profile'] is Map) {
-      (body['profile'] as Map).forEach((k, v) {
-        if (v == null || '$v'.trim().isEmpty) {
-          m.profile.remove('$k');
-        } else {
-          m.profile['$k'] = v;
-        }
-      });
-    }
-    await m.save(store);
-    return m.toJson();
+    final now = await CoachMemory.edit(store, (m) {
+      m.apply(body, src: 'user');
+      for (final id in (body['pin'] as List?) ?? const []) {
+        m.facts.where((f) => f.id == id).firstOrNull?.pinned = true;
+      }
+      for (final id in (body['unpin'] as List?) ?? const []) {
+        m.facts.where((f) => f.id == id).firstOrNull?.pinned = false;
+      }
+      for (final id in (body['forceRemove'] as List?) ?? const []) {
+        m.facts.removeWhere((f) => f.id == id);
+      }
+      if (body['profile'] is Map) {
+        (body['profile'] as Map).forEach((k, v) {
+          if (v == null || '$v'.trim().isEmpty) {
+            m.profile.remove('$k');
+          } else {
+            m.profile['$k'] = v;
+          }
+        });
+      }
+    });
+    return now.toJson();
   }
 
   Future<List<Object?>> gyms() async => [for (final g in await Gym.load(store)) g.toJson()];
@@ -1614,20 +1620,20 @@ Give the load and reps for the next set and one short sentence.''',
   }
 
   Future<Map<String, Object?>> saveReminders(Map<String, Object?> body) async {
-    final p = await store.readMap('push');
-    final r = {...await reminders()};
-    for (final k in defaultReminders.keys) {
-      final v = body[k];
-      if (v == null) continue;
-      final d = defaultReminders[k];
-      if ((d is String && v is String && (v.isEmpty || RegExp(r'^\d{1,2}:\d{2}$').hasMatch(v) || k == 'supplements')) ||
-          (d is bool && v is bool) ||
-          (d is int && v is num)) {
-        r[k] = d is int ? (v as num).toInt() : v;
+    await store.update('push', (p) {
+      final r = <String, Object?>{...defaultReminders, ...((p['reminders'] as Map?)?.cast<String, Object?>() ?? {})};
+      for (final k in defaultReminders.keys) {
+        final v = body[k];
+        if (v == null) continue;
+        final d = defaultReminders[k];
+        if ((d is String && v is String && (v.isEmpty || RegExp(r'^\d{1,2}:\d{2}$').hasMatch(v) || k == 'supplements')) ||
+            (d is bool && v is bool) ||
+            (d is int && v is num)) {
+          r[k] = d is int ? (v as num).toInt() : v;
+        }
       }
-    }
-    p['reminders'] = r;
-    await store.write('push', p);
+      p['reminders'] = r;
+    });
     return pushStatus();
   }
 
@@ -1637,18 +1643,19 @@ Give the load and reps for the next set and one short sentence.''',
     if (!endpoint.startsWith('https://') || keys is! Map || keys['p256dh'] == null || keys['auth'] == null) {
       throw CoachError('bad_subscription', 'اشتراک نوتیف نامعتبر است.');
     }
-    final p = await store.readMap('push');
-    final subs = [for (final x in (p['subs'] as List?) ?? const []) if (x is Map && x['endpoint'] != endpoint) x];
-    subs.add({'endpoint': endpoint, 'keys': {'p256dh': keys['p256dh'], 'auth': keys['auth']}, 'at': DateTime.now().toUtc().toIso8601String()});
-    p['subs'] = subs;
-    await store.write('push', p);
+    await store.update('push', (p) {
+      p['subs'] = [
+        for (final x in (p['subs'] as List?) ?? const []) if (x is Map && x['endpoint'] != endpoint) x,
+        {'endpoint': endpoint, 'keys': {'p256dh': keys['p256dh'], 'auth': keys['auth']}, 'at': DateTime.now().toUtc().toIso8601String()},
+      ];
+    });
     return pushStatus();
   }
 
   Future<Map<String, Object?>> unsubscribe(String endpoint) async {
-    final p = await store.readMap('push');
-    p['subs'] = [for (final x in (p['subs'] as List?) ?? const []) if (x is Map && x['endpoint'] != endpoint) x];
-    await store.write('push', p);
+    await store.update('push', (p) {
+      p['subs'] = [for (final x in (p['subs'] as List?) ?? const []) if (x is Map && x['endpoint'] != endpoint) x];
+    });
     return pushStatus();
   }
 
@@ -1660,22 +1667,28 @@ Give the load and reps for the next set and one short sentence.''',
     final subs = [for (final x in (p['subs'] as List?) ?? const []) if (x is Map) x];
     if (subs.isEmpty) return 0;
     var sent = 0;
-    final keep = <Map>[];
+    final gone = <Object?>{};
     for (final sub in subs) {
-      final code = await wp.send(sub, {'title': title, 'body': body, 'tag': tag, 'url': url});
-      if (code == 404 || code == 410) continue;
-      keep.add(sub);
+      var code = 0;
+      try {
+        code = await wp
+            .send(sub, {'title': title, 'body': body, 'tag': tag, 'url': url})
+            .timeout(const Duration(seconds: 30), onTimeout: () => 0);
+      } catch (_) {} // one broken subscription must not stop the others
+      if (code == 404 || code == 410) gone.add(sub['endpoint']);
       if (code >= 200 && code < 300) sent++;
     }
-    if (keep.length != subs.length) {
-      p['subs'] = keep;
-      await store.write('push', p);
+    if (gone.isNotEmpty) {
+      // From the list as it is now: a device may have been added while sending.
+      await store.update('push', (now) {
+        now['subs'] = [for (final x in (now['subs'] as List?) ?? const []) if (x is Map && !gone.contains(x['endpoint'])) x];
+      });
     }
     return sent;
   }
 
   static int? _minutes(Object? hm) {
-    final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch('${hm ?? ''}');
+    final m = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(latinDigits('${hm ?? ''}'));
     if (m == null) return null;
     final h = int.parse(m.group(1)!), mi = int.parse(m.group(2)!);
     return h < 24 && mi < 60 ? h * 60 + mi : null;
@@ -1690,9 +1703,13 @@ Give the load and reps for the next set and one short sentence.''',
     final local = nowUtc.add(Duration(minutes: (r['tz'] as num?)?.toInt() ?? 210));
     final date = _day(local);
     final minute = local.hour * 60 + local.minute;
+    final app = _appState();
+    // The app's own day: shortly after midnight it can still be the day before.
+    final now = local.hour < dayCutoffOf(app) ? local.subtract(const Duration(days: 1)) : local;
+    final day = _day(now);
     final sentMap = (p['sent'] as Map?)?.cast<String, Object?>() ?? {};
     final sent = {...((sentMap[date] as List?) ?? const []).map((e) => '$e')};
-    final due = <(String, String, String)>[]; // key, title, body
+    final due = <(String, String, String, String)>[]; // key, title, body, page to open
 
     bool at(Object? hm, [int grace = 10]) {
       final t = _minutes(hm);
@@ -1700,40 +1717,44 @@ Give the load and reps for the next set and one short sentence.''',
     }
 
     final checkins = await store.readList('checkins');
-    final checkedIn = checkins.whereType<Map>().any((c) => c['date'] == date);
+    final checkedIn = checkins.whereType<Map>().any((c) => c['date'] == day);
     if (!checkedIn && at(r['checkin'])) {
-      due.add(('checkin', 'چک‌این امروز', 'وزن صبح، خواب و حالت رو ثبت کن تا برنامه‌ی امروز رو برات تنظیم کنم.'));
+      due.add(('checkin', 'چک‌این امروز', 'وزن صبح، خواب و حالت رو ثبت کن تا برنامه‌ی امروز رو برات تنظیم کنم.', 'today'));
     }
 
     final plans = await store.readMap('plans');
     final days = [
       for (final d in ((plans['week'] as Map?)?['days'] as List?) ?? const [])
-        if (d is Map && d['weekday'] == local.weekday && d['type'] != 'rest') d,
+        if (d is Map && d['weekday'] == now.weekday && d['type'] != 'rest') d,
     ];
     final double = days.any((d) => d['slot'] == 'am' || d['slot'] == 'pm');
     for (final slot in const ['am', 'pm']) {
-      final day = days.where((d) => (d['slot'] ?? 'single') == slot).firstOrNull ??
+      final session = days.where((d) => (d['slot'] ?? 'single') == slot).firstOrNull ??
           (!double && slot == 'pm' ? days.firstOrNull : null);
-      if (day == null || !at(r[slot])) continue;
-      final mins = (day['duration_min'] as num?)?.toInt();
+      if (session == null || !at(r[slot])) continue;
+      final mins = (session['duration_min'] as num?)?.toInt();
       due.add((
         'train_$slot',
         double ? (slot == 'am' ? 'تمرین صبح' : 'تمرین عصر') : 'وقت تمرین',
-        '${day['title'] ?? 'تمرین امروز'}${mins == null || mins == 0 ? '' : ' · حدود $mins دقیقه'}',
+        '${session['title'] ?? 'تمرین امروز'}${mins == null || mins == 0 ? '' : ' · حدود $mins دقیقه'}',
+        'today',
       ));
     }
 
     if (r['meals'] == true) {
       final week = (await store.readMap('meals'))['week'];
-      final day = week is Map
-          ? ((week['days'] as List?) ?? const []).whereType<Map>().where((d) => d['weekday'] == local.weekday).firstOrNull
+      final menu = week is Map
+          ? ((week['days'] as List?) ?? const []).whereType<Map>().where((d) => d['weekday'] == now.weekday).firstOrNull
           : null;
-      for (final m in (day?['meals'] as List?) ?? const []) {
+      late final logged = mealsLoggedOn(app, day);
+      for (final m in (menu?['meals'] as List?) ?? const []) {
         if (m is! Map) continue;
         final t = _minutes(m['time']);
         if (t == null || minute < t || minute >= t + 10) continue;
+        // The app's own name for the snack slot is 'snacks'; the other names are the same.
+        if (logged.contains(m['slot'] == 'snack' ? 'snacks' : m['slot'])) continue;
         final items = ((m['items'] as List?) ?? const []).whereType<Map>().map((i) => '${i['name_fa']} ${i['grams']}g').take(4).join('، ');
-        due.add(('meal_${m['slot']}_$t', '${m['title_fa'] ?? 'وعده'} · ${m['time']}', items));
+        due.add(('meal_${m['slot']}_$t', '${m['title_fa'] ?? 'وعده'} · ${m['time']}', items, 'today'));
       }
     }
 
@@ -1741,19 +1762,27 @@ Give the load and reps for the next set and one short sentence.''',
     final from = _minutes(r['waterFrom']), to = _minutes(r['waterTo']);
     if (every > 0 && from != null && to != null && minute >= from && minute <= to && (minute - from) % (every * 60) < 10) {
       final slot = (minute - from) ~/ (every * 60);
-      due.add(('water_$slot', 'آب', 'یک لیوان آب بخور 💧'));
+      due.add(('water_$slot', 'آب', 'یک لیوان آب بخور 💧', 'today'));
     }
 
-    final supps = '${r['supplements'] ?? ''}';
-    for (final part in supps.split(RegExp(r'[,،\n]'))) {
+    // One notification per minute, from the app's supplements and the free text of the reminders page.
+    final supps = <int, List<String>>{};
+    final fromApp = [for (final s in supplementsDue(app, now)) if (minute >= s.at && minute < s.at + 10) s];
+    for (final s in fromApp) {
+      if (!s.taken) (supps[s.at] ??= []).add(s.label);
+    }
+    for (final part in '${r['supplements'] ?? ''}'.split(RegExp(r'[,،\n]'))) {
       final t = _minutes(part);
       if (t == null || minute < t || minute >= t + 10) continue;
-      final what = part.replaceAll(RegExp(r'\d{1,2}:\d{2}'), '').trim();
-      due.add(('supp_$t', 'مکمل', what.isEmpty ? 'وقت مکمل‌هاست.' : what));
+      final what = part.replaceAll(RegExp('[0-9۰-۹٠-٩]{1,2}:[0-9۰-۹٠-٩]{2}'), '').trim();
+      if (fromApp.any((s) => s.at == t && _sameSupplement(what, s.name))) continue;
+      final names = supps[t] ??= [];
+      if (what.isNotEmpty) names.add(what);
     }
+    supps.forEach((t, names) => due.add(('supp_$t', 'مکمل', names.isEmpty ? 'وقت مکمل‌هاست.' : names.join('، '), 'food')));
 
-    if (at(r['missed'], 15) && days.isNotEmpty && !_trainedOn(date)) {
-      due.add(('missed', 'تمرین امروز هنوز ثبت نشده', 'اگه تمرین کردی ثبتش کن؛ اگه نشد بگو تا برنامه‌ی فردا رو تنظیم کنم.'));
+    if (at(r['missed'], 15) && days.isNotEmpty && !_trainedOn(app, day) && !_trainingNow(app, local)) {
+      due.add(('missed', 'تمرین امروز هنوز ثبت نشده', 'اگه تمرین کردی ثبتش کن؛ اگه نشد بگو تا برنامه‌ی فردا رو تنظیم کنم.', 'today'));
     }
     final months = (r['bloodMonths'] as num?)?.toInt() ?? 3;
     if (months > 0 && local.weekday == 6 && at('10:00')) {
@@ -1770,49 +1799,75 @@ Give the load and reps for the next set and one short sentence.''',
           last == null
               ? 'هنوز آزمایشی ثبت نکردی. یک آزمایش کامل بده و نتیجه رو برام بفرست.'
               : 'از آخرین آزمایش خونت بیش از $months ماه گذشته. وقتشه دوباره بدی.',
+          'coach/health',
         ));
       }
     }
     final habitDoc = await store.readMap('habits');
     if ((habitDoc['quit'] as Map?)?['active'] == true && at('22:00')) {
       final st = quitStats(habitDoc, nowUtc);
-      due.add(('quit', 'ترک سیگار', 'سیگارهای امروز رو ثبت کن. تا امروز ${st['avoided']} سیگار نکشیدی 💪'));
+      due.add(('quit', 'ترک سیگار', 'سیگارهای امروز رو ثبت کن. تا امروز ${st['avoided']} سیگار نکشیدی 💪', 'coach/habits'));
     }
     if (local.weekday == 5 && at('20:00')) {
       final adj = await checkCalories();
-      if (adj != null) due.add(('calories', 'تنظیم کالری', '${adj['reason_fa']}'));
+      if (adj != null) due.add(('calories', 'تنظیم کالری', '${adj['reason_fa']}', 'food'));
     }
     final testsList = ((await store.readMap('reports'))['tests'] as List?) ?? const [];
     final lastTest = testsList.whereType<Map>().map((t) => DateTime.tryParse('${t['date']}')).whereType<DateTime>().fold<DateTime?>(
         null, (a, b) => a == null || b.isAfter(a) ? b : a);
     if (local.weekday == 6 && at('11:00') && (lastTest == null || nowUtc.difference(lastTest).inDays >= 42)) {
-      due.add(('tests', 'تست‌های دوره‌ای', 'وقت تست‌های ۶ هفته‌ایه: قدرت، کوپر، انعطاف و ضربان. نتایج رو در اپ ثبت کن.'));
+      due.add(('tests', 'تست‌های دوره‌ای', 'وقت تست‌های ۶ هفته‌ایه: قدرت، کوپر، انعطاف و ضربان. نتایج رو در اپ ثبت کن.', 'coach/tests'));
     }
-    if (at(r['bedtime'])) due.add(('bed', 'وقت خواب', 'خواب خوب نصف ریکاوریه. گوشی رو بذار کنار 😴'));
+    if (at(r['bedtime'])) due.add(('bed', 'وقت خواب', 'خواب خوب نصف ریکاوریه. گوشی رو بذار کنار 😴', 'today'));
     if (local.weekday == ((r['reportDay'] as num?)?.toInt() ?? 5) && at(r['reportAt'])) {
-      due.add(('report', 'گزارش هفتگی', 'بیا گزارش این هفته رو بگیریم و برنامه‌ی هفته‌ی بعد رو بچینیم.'));
+      due.add(('report', 'گزارش هفتگی', 'بیا گزارش این هفته رو بگیریم و برنامه‌ی هفته‌ی بعد رو بچینیم.', 'coach/report'));
     }
 
-    final fresh = [for (final d in due) if (!sent.contains(d.$1)) d];
-    if (fresh.isEmpty) return;
+    if (due.every((d) => sent.contains(d.$1))) return;
+    // Marked before sending: the next tick can start while a slow device is still being served.
+    final fresh = <(String, String, String, String)>[];
+    await store.update('push', (p) {
+      final before = ((p['sent'] as Map?)?[date] as List?) ?? const [];
+      fresh.addAll(due.where((d) => !before.contains(d.$1)));
+      p['sent'] = {date: [...before, for (final d in fresh) d.$1]};
+    });
     for (final d in fresh) {
-      await notify(d.$2, d.$3, tag: d.$1);
-      sent.add(d.$1);
+      await notify(d.$2, d.$3, tag: d.$1, url: './?open=${d.$4}');
     }
-    final p2 = await store.readMap('push');
-    p2['sent'] = {date: sent.toList()};
-    await store.write('push', p2);
   }
 
-  bool _trainedOn(String date) {
-    final text = state.current.text;
-    if (text == null) return false;
+  /// Whether the free text [what] names the app's supplement [name], alone or with a dose («کراتین ۵ گرم»).
+  static bool _sameSupplement(String what, String name) {
+    final a = latinDigits(what).toLowerCase(), b = latinDigits(name).toLowerCase();
+    return a == b || (a.startsWith('$b ') && RegExp(r'^(\d|(نیم|نصف|یک|دو|سه)(\s|$))').hasMatch(a.substring(b.length).trim()));
+  }
+
+  Snapshot? _appSnapshot;
+  Map<String, dynamic> _app = const {};
+
+  /// The app state for [tick], decoded again only after a new save. Do not change the returned map.
+  Map<String, dynamic> _appState() {
+    final now = state.current;
+    if (identical(now, _appSnapshot)) return _app;
+    Object? map;
     try {
-      final map = jsonDecode(text) as Map;
-      return ((map['sessions'] as List?) ?? const []).whereType<Map>().any((s) => '${s['d']}'.startsWith(date));
-    } catch (_) {
-      return false;
-    }
+      map = jsonDecode(now.text ?? '{}');
+    } catch (_) {}
+    _appSnapshot = now;
+    return _app = map is Map<String, dynamic> ? map : const {};
+  }
+
+  static bool _trainedOn(Map app, String day) {
+    final sessions = app['sessions'];
+    return sessions is List && sessions.any((s) => s is Map && sessionDayKey(s, app) == day);
+  }
+
+  /// A workout is open and running. After six hours the app too treats it as forgotten.
+  static bool _trainingNow(Map app, DateTime local) {
+    final d = app['live'] is Map ? DateTime.tryParse('${app['liveStart']}') : null;
+    if (d == null) return false;
+    final ago = local.difference(DateTime.utc(d.year, d.month, d.day, d.hour, d.minute));
+    return ago.inMinutes >= -5 && ago.inHours < 6;
   }
 }
 

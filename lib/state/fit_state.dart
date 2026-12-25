@@ -30,6 +30,7 @@ import '../models/recovery.dart';
 import '../models/workout.dart';
 import '../services/alarm_store.dart';
 import '../services/beeper.dart';
+import '../services/coach_plan.dart';
 import '../services/device_kind.dart';
 import '../services/exercise_match.dart';
 import '../services/food_library.dart';
@@ -42,6 +43,7 @@ import '../services/notif_sound.dart';
 import '../services/progress_reminder.dart';
 import '../services/plan_share.dart';
 import '../services/rest_alarm.dart';
+import '../services/server/server_link.dart';
 import '../services/supplement_reminder.dart';
 import '../services/train_reminder.dart';
 import '../services/voice_coach.dart';
@@ -52,6 +54,7 @@ export '../models/day_clock.dart';
 
 part 'awards_state.dart';
 part 'circuit_state.dart';
+part 'coach_link.dart';
 part 'detailed_muscle_state.dart';
 part 'fit_core.dart';
 part 'gym_pass_state.dart';
@@ -222,11 +225,23 @@ class FitState extends FitCore
     _stampMemberSince();
     _seedCalculatorsFromProfile();
     _loading = false;
+    noteAdopted();
     finishStaleRecovery();
     refreshAwards(silent: true);
     pendingAwards.clear();
     if (gamification) pendingAwards.addAll(unseenAwards);
     notifyListeners();
+  }
+
+  /// Tells the phone's copy how the state it handed out looks when this app writes it.
+  void noteAdopted() {
+    if (!Store.instance.linked) return;
+    _storing = {};
+    try {
+      Store.instance.adopted(toJson(), raw: _storing!);
+    } finally {
+      _storing = null;
+    }
   }
 
   void _stampMemberSince() {
@@ -433,6 +448,10 @@ class FitState extends FitCore
     planMoves
       ..clear()
       ..addAll(((data['planMoves'] as Map?) ?? const {})
+          .map((k, v) => MapEntry(k as String, (v as List).cast<String>().toList())));
+    coachDays
+      ..clear()
+      ..addAll(((data['coachDays'] as Map?) ?? const {})
           .map((k, v) => MapEntry(k as String, (v as List).cast<String>().toList())));
   }
 
@@ -748,6 +767,7 @@ class FitState extends FitCore
         if (rotationNextId.isNotEmpty) 'rotationNext': rotationNextId,
         if (rotationRestDay != null) 'rotationRest': RoutinesState._moveKey(rotationRestDay!),
         if (planMoves.isNotEmpty) 'planMoves': planMoves,
+        if (coachDays.isNotEmpty) 'coachDays': coachDays,
         'custom': customExercises.map((e) => e.toJson()).toList(),
         if (_detailedMuscles.isNotEmpty) detailedMusclesKey: _detailedMuscles.toJson(),
         'media': exerciseMedia,
@@ -888,6 +908,7 @@ class FitState extends FitCore
     rotationNextId = '';
     rotationRestDay = null;
     planMoves.clear();
+    coachDays.clear();
     customExercises.clear();
     _detailedMuscles.load(null);
     exerciseMedia.clear();
@@ -1161,8 +1182,15 @@ class FitState extends FitCore
       weekdays: reminderWeekdays,
       skipToday: trainedToday,
       againMinutes: trainAgainMin,
-      restOn: (day) => daysOff.containsKey(dayIdOf(day)) || (rotating && rotationRestOn(day)),
+      restOn: (day) => daysOff.containsKey(dayIdOf(day)) || _noReminderOn(day),
     );
+  }
+
+  bool _noReminderOn(DateTime day) {
+    if (coachDays.isEmpty) return rotating && rotationRestOn(day);
+    if (coachPlansOn(day) || rotating) return restOn(day);
+    if (smartReminder && usualWeekdays.isNotEmpty) return false;
+    return weeklyPlan.isNotEmpty && !weeklyPlan.containsKey(day.weekday);
   }
 
   int get reminderMinute =>
@@ -1173,7 +1201,8 @@ class FitState extends FitCore
       final days = usualWeekdays;
       if (days.isNotEmpty) return days.toSet();
     }
-    if (rotating) return const {};
+    // Coach days belong to dates, not weekdays: [_noReminderOn] decides those.
+    if (rotating || coachDays.isNotEmpty) return const {};
     return weeklyPlan.keys.toSet();
   }
 
@@ -1676,7 +1705,9 @@ class FitState extends FitCore
       case 'ai-plan':
         backFromAiPlan();
       case 'progress':
+        coachNav ? popRoute(fallback: 'settings') : goHome();
       case 'exercises':
+        coachNav ? popRoute(fallback: 'training') : goHome();
       case 'settings':
         goHome();
       case 'home':

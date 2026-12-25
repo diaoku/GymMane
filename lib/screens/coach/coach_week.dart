@@ -6,6 +6,8 @@ import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui_kit.dart';
+import 'coach_meals.dart' show askNewMenu;
+import 'coach_page.dart';
 import 'coach_screen.dart';
 
 class CoachWeek extends StatelessWidget {
@@ -18,13 +20,18 @@ class CoachWeek extends StatelessWidget {
     final days = [for (final d in (week?['days'] as List?) ?? const []) if (d is Map<String, dynamic>) d]
       ..sort((a, b) => _order(a['weekday']).compareTo(_order(b['weekday'])));
     final n = week?['nutrition'] as Map<String, dynamic>?;
+    final goals = fit.activeGoals;
+    final age = weekAge;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
       children: [
         BlockCard(),
         if (coach.stalled.isNotEmpty) StallCard(),
         const SizedBox(height: 12),
-        if (week == null)
+        GoalProposalCard(),
+        if (week == null && FirstPlanCard.shown)
+          FirstPlanCard()
+        else if (week == null)
           SoftCard(
             child: Text(
                 'مربی با توجه به تمرین‌های ثبت‌شده، اهداف، آسیب‌ها، باشگاه‌ها و هر چیزی که در حافظه‌اش هست، برنامه‌ی ۷ روز آینده را می‌سازد.',
@@ -40,6 +47,14 @@ class CoachWeek extends StatelessWidget {
                 if (week['deload'] == true)
                   Pill(label: 'هفته‌ی دیلود', bg: gc.sageSoft, fg: gc.text, onTap: () {}, fontSize: 11.5),
               ]),
+              if (age != null)
+                Text(
+                    age <= 0
+                        ? 'امروز ساخته شده'
+                        : age < 7
+                            ? '${faNum(age)} روز پیش ساخته شده'
+                            : '${faNum(age)} روز پیش ساخته شده؛ وقت برنامه‌ی تازه است',
+                    style: AppTheme.f(12, weight: FontWeight.w600, color: age < 7 ? gc.textTertiary : gc.brass)),
               const SizedBox(height: 8),
               Text('${week['summary_fa'] ?? ''}', style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.text, height: 1.7)),
               if ('${week['focus_fa'] ?? ''}'.isNotEmpty) ...[
@@ -52,43 +67,20 @@ class CoachWeek extends StatelessWidget {
           if (week['review'] is Map) ReviewNote(review: week['review'] as Map),
           if (n != null) ...[
             const CoachSection('هدف تغذیه‌ی روزانه'),
-            MacroRow(kcal: n['kcal'], protein: n['protein_g'], carbs: n['carbs_g'], fat: n['fat_g'], water: n['water_l']),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                onPressed: () {
-                  int v(Object? x, int d) => x is num && x > 0 ? x.round() : d;
-                  final g = fit.activeGoals;
-                  fit.setNutritionGoals(g.copyWith(
-                    kcal: v(n['kcal'], g.kcal),
-                    protein: v(n['protein_g'], g.protein),
-                    carbs: v(n['carbs_g'], g.carbs),
-                    fat: v(n['fat_g'], g.fat),
-                    waterMl: n['water_l'] is num && (n['water_l'] as num) > 0 ? ((n['water_l'] as num) * 1000).round() : g.waterMl,
-                  ));
-                  ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
-                      content: Text('هدف‌های کالری، ماکرو و آب اپ به‌روز شد.', textDirection: TextDirection.rtl)));
-                },
-                child: Text('اعمال این هدف‌ها به بخش تغذیه‌ی اپ', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.ember)),
-              ),
-            ),
+            // The app's own goals: the week can hold numbers nobody agreed to yet.
+            MacroRow(
+                kcal: goals.kcal, protein: goals.protein, carbs: goals.carbs, fat: goals.fat, water: goals.waterMl / 1000),
             if ('${n['notes_fa'] ?? ''}'.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text('${n['notes_fa']}', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
               ),
           ],
-          CoachSection('روزهای هفته', action: 'افزودن همه به روتین‌ها', onAction: () {
-            final r = coach.applyToRoutines();
-            ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-                content: Text(
-                    r == null ? 'چیزی برای افزودن نبود.' : '${r.routines} روتین با ${r.added} حرکت ساخته و زمان‌بندی شد.',
-                    textDirection: TextDirection.rtl)));
-          }),
+          const CoachSection('روزهای هفته'),
           for (final d in days) _DayCard(day: d),
         ],
         const SizedBox(height: 14),
-        CoachButton(
+        if (week != null || !FirstPlanCard.shown) CoachButton(
           label: week == null ? 'برنامه‌ی هفته را بساز' : 'برنامه‌ی هفته‌ی جدید',
           busyKey: 'week',
           onTap: () async {
@@ -100,6 +92,12 @@ class CoachWeek extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// Days since the week plan was written, or null when that is not known.
+  static int? get weekAge {
+    final at = DateTime.tryParse('${coach.plans['weekAt']}')?.toLocal();
+    return at == null ? null : daysBetween(at, todayDate());
   }
 
   /// Saturday first, the Iranian week.
@@ -125,7 +123,7 @@ class _DayCardState extends State<_DayCard> {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final d = widget.day;
-    final isToday = d['weekday'] == DateTime.now().weekday;
+    final isToday = d['weekday'] == todayDate().weekday;
     final type = switch (d['type']) {
       'strength' => 'قدرتی',
       'cardio' => 'هوازی',
@@ -318,6 +316,77 @@ class MacroRow extends StatelessWidget {
   }
 }
 
+/// New daily targets wait for a yes; the reason and both numbers are shown. Empty without a proposal.
+class GoalProposalCard extends StatelessWidget {
+  const GoalProposalCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    final p = coach.goalProposal;
+    if (p == null) return _menuOffer(context);
+    final rows = [
+      ('کالری', p.from.kcal, p.to.kcal, ''),
+      ('پروتئین', p.from.protein, p.to.protein, ' گرم'),
+      ('کربوهیدرات', p.from.carbs, p.to.carbs, ' گرم'),
+      ('چربی', p.from.fat, p.to.fat, ' گرم'),
+      ('آب', p.from.waterMl / 1000, p.to.waterMl / 1000, ' لیتر'),
+    ];
+    return _card(
+      gc,
+      title: p.from.kcal == p.to.kcal ? 'هدف تغذیه عوض شود؟' : 'هدف کالری عوض شود؟',
+      lines: [
+        p.reason.isEmpty ? 'مربی این عددها را برای برنامه‌ی تازه‌ی هفته پیشنهاد می‌کند.' : p.reason,
+        for (final (name, from, to, unit) in rows)
+          if (from != to) '$name: از ${faNum(from)} به ${faNum(to)}$unit',
+      ],
+      yes: 'بله، عوض کن',
+      onYes: coach.acceptGoals,
+      no: 'نه، همین بماند',
+      onNo: coach.declineGoals,
+    );
+  }
+
+  Widget _menuOffer(BuildContext context) {
+    if (!coach.menuOutdated || coach.busy.contains('meals')) return const SizedBox.shrink();
+    return _card(
+      context.gc,
+      title: 'منو هم به‌روز شود؟',
+      lines: const ['منوی فعلی با هدف قبلی نوشته شده.'],
+      yes: 'منوی تازه بساز',
+      onYes: () => askNewMenu(context),
+      no: 'همین منو بماند',
+      onNo: coach.keepMenu,
+    );
+  }
+
+  Widget _card(GymColors gc,
+          {required String title,
+          required List<String> lines,
+          required String yes,
+          required VoidCallback onYes,
+          required String no,
+          required VoidCallback onNo}) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: SoftCard(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: AppTheme.f(15.5, weight: FontWeight.w800, color: gc.text)),
+            const SizedBox(height: 6),
+            for (final line in lines)
+              Text(line, style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.textSecondary, height: 1.7)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: PrimaryButton(label: yes, onTap: onYes)),
+              const SizedBox(width: 8),
+              Expanded(child: PrimaryButton(label: no, bg: gc.bgRaised2, fg: gc.text, onTap: onNo)),
+            ]),
+          ]),
+        ),
+      );
+}
+
 /// What the second model said about a plan.
 class ReviewNote extends StatelessWidget {
   const ReviewNote({super.key, required this.review});
@@ -460,12 +529,12 @@ class _BlockCardState extends State<BlockCard> {
     );
   }
 
-  Widget _line(GymColors gc, String label, Object? v) => '${v ?? ''}'.isEmpty
+  Widget _line(GymColors gc, String name, Object? v) => '${v ?? ''}'.isEmpty
       ? const SizedBox.shrink()
       : Padding(
           padding: const EdgeInsets.only(top: 3),
           child: Text.rich(TextSpan(children: [
-            TextSpan(text: '$label: ', style: AppTheme.f(12.5, weight: FontWeight.w800, color: gc.text)),
+            TextSpan(text: '$name: ', style: AppTheme.f(12.5, weight: FontWeight.w800, color: gc.text)),
             TextSpan(text: '$v', style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
           ]), style: const TextStyle(height: 1.6)),
         );
@@ -490,13 +559,29 @@ class StallCard extends StatelessWidget {
             Text('پیشرفت متوقف شده', style: AppTheme.f(14.5, weight: FontWeight.w800, color: gc.text)),
           ]),
           const SizedBox(height: 6),
-          for (final x in coach.stalled)
-            Text(
-                '• ${x['name']}: بهترین ${faNum((x['best'] as num?) ?? 0)} کیلو (۱RM تخمینی)، ${faNum((x['weeks'] as num?) ?? 0)} هفته بدون رکورد جدید',
-                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+          for (final x in coach.stalled) _lift(gc, x),
           const SizedBox(height: 6),
           Text('مربی در برنامه‌ی هفته‌ی بعد برای هر کدام واریاسیون، رنج تکرار یا دیلود جدید می‌گذارد.',
               style: AppTheme.f(12, weight: FontWeight.w600, color: gc.ember, height: 1.6)),
+        ]),
+      ),
+    );
+  }
+
+  /// One lift; a tap opens its history when the app knows the exercise.
+  Widget _lift(GymColors gc, Map<String, dynamic> x) {
+    final exercise = fit.matchExerciseByName('${x['name']}');
+    return Pressable(
+      onTap: exercise == null ? null : () => fit.openExercise(exercise.id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Expanded(
+            child: Text(
+                '${x['name']}: بهترین ${faNum((x['best'] as num?) ?? 0)} کیلو (۱RM تخمینی)، ${faNum((x['weeks'] as num?) ?? 0)} هفته بدون رکورد جدید',
+                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
+          ),
+          if (exercise != null) Icon(PhosphorIconsRegular.caretLeft, size: 14, color: gc.textTertiary),
         ]),
       ),
     );

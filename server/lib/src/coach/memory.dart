@@ -98,6 +98,17 @@ class CoachMemory {
 
   Future<void> save(CoachStore store) => store.write('memory', toJson());
 
+  /// Changes the stored memory in one step, so edits made at the same time are all kept.
+  static Future<CoachMemory> edit(CoachStore store, void Function(CoachMemory memory) change) async {
+    late CoachMemory memory;
+    await store.update('memory', (doc) {
+      memory = fromJson(doc);
+      change(memory);
+      doc.addAll(memory.toJson());
+    });
+    return memory;
+  }
+
   MemoryFact add(String cat, String text, {String src = 'chat', bool pinned = false}) {
     final clean = text.trim();
     final same = facts.where((f) => f.text == clean).firstOrNull;
@@ -216,6 +227,12 @@ class Gym {
       [for (final g in await store.readList('gyms')) ?Gym.fromJson(g)];
 
   static Future<void> save(CoachStore store, List<Gym> gyms) => store.write('gyms', [for (final g in gyms) g.toJson()]);
+
+  static Future<void> edit(CoachStore store, void Function(List<Gym> gyms) change) => store.updateList('gyms', (list) {
+        final gyms = [for (final g in list) ?fromJson(g)];
+        change(gyms);
+        return [for (final g in gyms) g.toJson()];
+      });
 
   static String render(List<Gym> gyms, String? todayId) {
     if (gyms.isEmpty) return '# Gyms\nNo gym saved yet: assume a fully equipped commercial gym.';

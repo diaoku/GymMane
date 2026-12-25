@@ -74,8 +74,8 @@
 پیش‌نیاز: یک سرور لینوکسی (Ubuntu) با Docker و ۲ گیگ رم (چون ایمیج روی GitHub ساخته می‌شود)، و یک دامنه که رکورد A آن به IP سرور اشاره کند.
 
 ```sh
-git clone https://github.com/diaoku/GymMane.git
-cd GymMane/deploy
+git clone https://github.com/diaoku/Morabitam.git
+cd Morabitam/deploy
 cp .env.example .env
 nano .env          # دامنه، نام و رمز مدیر، کلید API، رمز پشتیبان
 docker compose pull

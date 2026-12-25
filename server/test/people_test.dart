@@ -71,7 +71,26 @@ void main() {
     final (other, _) = await post('/$name/api/admin/people/approve', jsonEncode({'name': name}), type: 'application/json', auth: '$name:secret12');
     expect(other, isNot(200));
 
-    final (ok, _) = await post('/ali/api/admin/people/approve', jsonEncode({'name': name}), type: 'application/json', auth: 'ali:adminpass');
+    // Not without the monthly cap and the AI switch: the person stays pending.
+    for (final body in [
+      {'name': name},
+      {'name': name, 'ai': true},
+      {'name': name, 'cap': 500000, 'currency': 'IRT'},
+      {'name': name, 'cap': 0, 'currency': 'IRT', 'ai': true},
+      {'name': name, 'cap': '500000', 'currency': 'IRT', 'ai': true},
+      {'name': name, 'cap': 20, 'currency': 'USD', 'ai': true},
+      {'name': name, 'cap': 500000, 'ai': true},
+    ]) {
+      for (final how in ['approve', 'enable']) {
+        final (no, _) = await post('/ali/api/admin/people/$how', jsonEncode(body), type: 'application/json', auth: 'ali:adminpass');
+        expect(no, 400, reason: '$how $body');
+      }
+    }
+    expect(server.people.byName(name)!.status, 'pending');
+    expect((await get('/$name/api/info', auth: '$name:secret12')).$1, isNot(200));
+
+    final (ok, _) = await post('/ali/api/admin/people/approve',
+        jsonEncode({'name': name, 'cap': 500000, 'currency': 'IRT', 'ai': true}), type: 'application/json', auth: 'ali:adminpass');
     expect(ok, 200);
     expect((await get('/$name/api/info', auth: '$name:secret12')).$1, 200);
     expect((await get('/')).$2, contains('رضا'));

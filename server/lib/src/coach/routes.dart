@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../app_data.dart';
 import 'coach.dart';
 import 'llm.dart';
 
@@ -45,18 +46,19 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
     switch ((method, route)) {
       case ('GET', 'status'):
         final s = await coach.settings();
+        final date = parseDayKey(req.uri.queryParameters['date']);
         return send({
           'onboarded': s.raw['onboarded'] == true,
-          'readiness': await coach.readiness(),
+          'readiness': await coach.readiness(date: date),
           'person': coach.person,
-          'settings': s.public(coach.env),
+          'settings': s.public,
           'usage': await coach.usage(),
-          'checkin': await coach.todayCheckin(),
+          'checkin': await coach.todayCheckin(date: date),
           'plans': await coach.plans(),
           'gyms': await coach.gyms(),
         });
       case ('GET', 'settings'):
-        return send((await coach.settings()).public(coach.env));
+        return send((await coach.settings()).public);
       case ('PUT', 'settings'):
         return send(await coach.updateSettings(await body()));
       case ('GET', 'usage'):
@@ -71,7 +73,8 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
         return send(await coach.newWeek(note: str(await body(), 'note')));
       case ('POST', 'plan/today'):
         final b = await body();
-        return send(await coach.adjustToday(note: str(b, 'note'), gymId: b['gymId'] as String?, slot: str(b, 'slot')));
+        return send(await coach.adjustToday(
+            note: str(b, 'note'), gymId: b['gymId'] as String?, slot: str(b, 'slot'), date: parseDayKey(b['date'])));
       case ('GET', 'meals'):
         return send(await coach.meals());
       case ('POST', 'meals/week'):
@@ -99,12 +102,7 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
       case ('GET', 'readiness'):
         return send(await coach.readiness());
       case ('POST', 'calories/applied'):
-        final plans = await coach.plans();
-        final adj = plans['calorieAdjust'];
-        if (adj is Map) {
-          adj['applied'] = true;
-          await coach.store.write('plans', plans);
-        }
+        await coach.caloriesApplied();
         return send({'ok': true});
       case ('POST', 'calories/check'):
         return send({'adjust': await coach.checkCalories()});
@@ -179,7 +177,7 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
       case ('POST', 'push/unsubscribe'):
         return send(await coach.unsubscribe(str(await body(), 'endpoint')));
       case ('POST', 'push/test'):
-        final n = await coach.notify('مربی هوشمند', 'نوتیف‌ها کار می‌کنند ✅', tag: 'test');
+        final n = await coach.notify('مربی هوشمند', 'نوتیف‌ها کار می‌کنند ✅', tag: 'test', url: './?open=coach/notify');
         return send({'sent': n});
       case ('GET', 'gyms'):
         return send(await coach.gyms());
@@ -204,11 +202,15 @@ Future<void> handleCoach(HttpRequest req, Coach coach, String route) async {
   } on CoachError catch (e) {
     send({'error': e.code, 'message': e.message}, status: e.status);
   } on LlmException catch (e) {
+    // Not the provider's own text: it can quote the key or the person's message.
     final auth = e.status == 401 || e.status == 403;
+    final admin = coach.access.isAdmin;
     send({
       'error': auth ? 'bad_key' : 'ai_error',
-      'message': auth ? 'کلید API معتبر نیست.' : 'ارتباط با سرویس هوش مصنوعی برقرار نشد. دوباره امتحان کنید.',
-      'detail': e.message,
+      'message': auth
+          ? (admin ? 'کلید هوش مصنوعی معتبر نیست.' : 'هوش مصنوعی فعلاً در دسترس نیست؛ به مدیر بگویید.')
+          : 'ارتباط با سرویس هوش مصنوعی برقرار نشد. دوباره امتحان کنید.',
+      if (admin && e.status != null) 'detail': 'HTTP ${e.status}',
     }, status: auth ? 412 : 502);
   } on FormatException {
     send({'error': 'bad_json'}, status: HttpStatus.badRequest);
