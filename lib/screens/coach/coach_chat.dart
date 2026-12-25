@@ -19,6 +19,12 @@ class CoachChat extends StatefulWidget {
   State<CoachChat> createState() => _CoachChatState();
 }
 
+/// What was typed but not sent when the page was left, by conversation (null: one that is not started yet).
+final Map<String?, String> _typed = {};
+
+@visibleForTesting
+void forgetTypedMessages() => _typed.clear();
+
 class _CoachChatState extends State<CoachChat> {
   @override
   void initState() {
@@ -27,7 +33,7 @@ class _CoachChatState extends State<CoachChat> {
   }
 
   /// A conversation is open although nothing was sent in it yet, for a text that waits to be sent.
-  bool _writing = false;
+  bool _writing = _typed.containsKey(null);
 
   @override
   Widget build(BuildContext context) {
@@ -123,10 +129,15 @@ class _ConversationState extends State<_Conversation> {
   final _scroll = ScrollController();
   final List<String> _photos = [];
   bool _picking = false;
+  String? _thread = coach.threadId;
+
+  /// The prepared text as it came. Unchanged it is not kept, or the next one would be put after it.
+  String _prepared = '';
 
   @override
   void initState() {
     super.initState();
+    _text.text = _typed.remove(_thread) ?? '';
     _takeDraft();
     _toEnd();
   }
@@ -144,10 +155,12 @@ class _ConversationState extends State<_Conversation> {
     coach.draft = null;
     final typed = _text.text.trim();
     _text.text = typed.isEmpty ? draft : '$typed\n$draft';
+    if (typed.isEmpty) _prepared = draft;
   }
 
   @override
   void dispose() {
+    if (_text.text.trim().isNotEmpty && _text.text != _prepared) _typed[_thread] = _text.text;
     _text.dispose();
     _scroll.dispose();
     super.dispose();
@@ -212,6 +225,8 @@ class _ConversationState extends State<_Conversation> {
 
   @override
   Widget build(BuildContext context) {
+    // A new conversation gets its name with the first message.
+    _thread = coach.threadId ?? _thread;
     final gc = context.gc;
     final msgs = coach.chat;
     return Column(children: [

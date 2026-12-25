@@ -1,12 +1,12 @@
 {
-  "name": "GymMane",
-  "short_name": "GymMane",
+  "name": "مربیتم",
+  "short_name": "مربیتم",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
   "background_color": "#0A0A0A",
   "theme_color": "#0A0A0A",
-  "description": "Free, private gym tracker on your own server.",
+  "description": "مربی تمرین و تغذیه روی سرور خودت.",
   "orientation": "any",
   "prefer_related_applications": false,
   "icons": [

@@ -9,6 +9,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app/desktop.dart';
+import '../app/page_bits.dart' show PageChatButton;
 import '../l10n/l10n.dart';
 import '../models/nutrition.dart';
 import '../services/food_library.dart';
@@ -35,6 +36,7 @@ import '../widgets/when_row.dart';
 import '../services/file_share.dart';
 import '../services/health_steps.dart';
 import '../services/community_apps.dart';
+import 'nutrition/coach_row.dart';
 import 'plan_import_sheet.dart' show pickTextFile;
 import 'progress_screen.dart' show showBodyweightSheet;
 
@@ -202,11 +204,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
       if (on(Tracker.week)) _WeekTile(),
       if (on(Tracker.weight)) _WeightTile(),
     ];
-    final header = ScreenHeader(
-      title: t.nutrition,
-      subtitle: _dayLabel,
-      onBack: fit.backFromNutrition,
-      actions: [
+    final actions = <Widget>[
         RoundAction(
           label: t.nutritionCopyDay,
           onTap: () => _copyDay(context),
@@ -224,8 +222,25 @@ class _NutritionScreenState extends State<NutritionScreen> {
           onTap: () => showGoalsSheet(context),
           child: Icon(PhosphorIconsRegular.target, size: 17, color: gc.textSecondary),
         ),
-      ],
-    );
+      ];
+    // With a server food is one of the four places: nothing to go back to, and the chat is here too.
+    final coachNav = fit.coachNav;
+    final header = coachNav
+        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ScreenTitle(appLanguage == 'fa' ? 'غذا' : t.nutrition),
+                  Text(_dayLabel, style: AppTheme.f(13, weight: FontWeight.w400, color: gc.textSecondary)),
+                ]),
+              ),
+              ...actions,
+              const SizedBox(width: 8),
+              const PageChatButton(size: 40),
+            ]),
+            const CoachFoodRow(),
+          ])
+        : ScreenHeader(title: t.nutrition, subtitle: _dayLabel, onBack: fit.backFromNutrition, actions: actions);
     if (DesktopScope.of(context)) {
       Widget stack(List<Widget> ws, {double gap = 12}) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -292,7 +307,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
       child: ListView(
         clipBehavior: Clip.none,
         cacheExtent: 600,
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+        padding: EdgeInsets.fromLTRB(20, 12, 20, coachNav ? 120 : 40),
         children: [
           for (final w in <Widget>[
             header,

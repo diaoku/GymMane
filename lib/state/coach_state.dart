@@ -12,6 +12,7 @@ import '../services/coach_api.dart';
 import '../services/coach_menu.dart';
 import '../services/fa_number.dart';
 import '../services/local_store.dart';
+import '../services/server/server_link.dart';
 import 'fit_state.dart';
 
 /// New daily targets that wait for the person's yes.
@@ -135,6 +136,10 @@ class CoachState extends ChangeNotifier {
     return providers is Map && providers[p] is Map && providers[p]['hasKey'] == true;
   }
 
+  /// Why the AI cannot be used now (cap reached, switched off for this person...), in the server's words.
+  /// Null when it can. Everything else of the app goes on.
+  String? get aiBlocked => usage['blocked'] == null ? null : '${usage['message'] ?? 'هوش مصنوعی فعلاً در دسترس نیست.'}';
+
   static String _day(DateTime d) => d.toIso8601String().substring(0, 10);
 
   /// The app's own day: it can start later than midnight.
@@ -153,6 +158,9 @@ class CoachState extends ChangeNotifier {
     try {
       return await job();
     } on CoachFailure catch (e) {
+      if (const {'budget', 'ai_off', 'no_cap'}.contains(e.code)) {
+        usage = {...usage, 'blocked': e.code, 'message': e.message};
+      }
       if (!quiet) error = e.message;
       return null;
     } catch (e) {
@@ -243,6 +251,7 @@ class CoachState extends ChangeNotifier {
         }
         syncPlan();
         _loadTargets();
+        _watchOrder();
       }, quiet: quiet);
       if (!answered) return;
       await Future.wait([
@@ -257,6 +266,7 @@ class CoachState extends ChangeNotifier {
         _quietly(_loadMeals),
         _quietly(() async => stalled = _maps(await api.stalls())),
         _quietly(mergePlaces),
+        if (_habitsDay.isNotEmpty && _habitsDay != _today) _quietly(_readHabits),
       ]);
       notifyListeners();
     } finally {
@@ -275,6 +285,7 @@ class CoachState extends ChangeNotifier {
   /// again changes nothing. A day moved by hand stays, unless [force] (a new week).
   void syncPlan({bool force = false}) {
     if (!available) return;
+    _keepSessions();
     // Also with [force] only the routine of the open workout waits; the days themselves are already written.
     final done = fit.writeCoachDays(_datedSessions(), force: force);
     if (done) {
@@ -285,6 +296,56 @@ class CoachState extends ChangeNotifier {
       if (!_waiting) fit.addListener(_afterWorkout);
       _waiting = true;
     }
+  }
+
+  /// The coach's own description of a session in the app's plan, or null while it is not loaded.
+  Map<String, dynamic>? sessionDay(String routineId) {
+    for (final list in _datedSessions().values) {
+      for (final s in list) {
+        if (s.id == routineId) return s.day;
+      }
+    }
+    return null;
+  }
+
+  // One browser can hold several people, and the app opens offline before the server says who this is.
+  static String get _sessionsNote => 'coach_sessions:${ServerLink.person ?? ''}';
+
+  static List<String> _namesIn(Map<String, dynamic> day) => [
+        for (final key in const ['exercises', 'cardio'])
+          for (final e in _maps(day[key]))
+            if ('${e['name_fa'] ?? ''}'.trim() case final name when name.isNotEmpty) name,
+      ];
+
+  /// Title, minutes and Persian exercise names of the sessions, which a routine has no place for, so they are there offline too.
+  void _keepSessions() {
+    final all = {
+      for (final list in _datedSessions().values)
+        for (final s in list) s.id: ['${s.day['title'] ?? ''}'.trim(), (s.day['duration_min'] as num?)?.round() ?? 0, _namesIn(s.day)],
+    };
+    if (all.isNotEmpty) Store.instance.setNote(_sessionsNote, jsonEncode(all));
+  }
+
+  /// Title, planned minutes and Persian exercise names of a coach session; empty and 0 when they are not known.
+  ({String title, int minutes, List<String> names}) sessionFacts(String routineId) {
+    if (sessionDay(routineId) case final day?) {
+      return (title: '${day['title'] ?? ''}'.trim(), minutes: (day['duration_min'] as num?)?.round() ?? 0, names: _namesIn(day));
+    }
+    try {
+      final kept = (jsonDecode(Store.instance.note(_sessionsNote) ?? '{}') as Map)[routineId];
+      if (kept case [final String title, final int minutes, final List names]) {
+        return (title: title, minutes: minutes, names: [for (final n in names) '$n']);
+      }
+    } catch (_) {}
+    return (title: '', minutes: 0, names: const []);
+  }
+
+  /// The coach turned today's planned session into rest: its words about it (can be empty), else null.
+  String? get restAdvice {
+    for (final s in todaySessions.values) {
+      if (s is Map && s['verdict'] == 'rest') return '${s['message_fa'] ?? ''}'.trim();
+    }
+    return null;
   }
 
   bool _retrying = false;
@@ -673,9 +734,20 @@ class CoachState extends ChangeNotifier {
 
   Map<String, dynamic> habits = {};
 
+  /// The app's day the server's [habits] are for, since its 'today' belongs to one day.
+  String _habitsDay = '';
+
   /// False until this person finished the first questionnaire.
   bool onboarded = true;
-  Map<String, dynamic> readiness = {};
+  Map<String, dynamic> _readiness = {};
+  String _readinessDay = '';
+
+  /// Today's readiness. Empty on a new day until the server answered.
+  Map<String, dynamic> get readiness => _readinessDay == _today ? _readiness : const {};
+  set readiness(Map<String, dynamic> v) {
+    _readiness = v;
+    _readinessDay = _today;
+  }
   String person = '';
   bool admin = false;
 
@@ -729,8 +801,51 @@ class CoachState extends ChangeNotifier {
 
   bool _building = false;
 
+  // When the first plan was ordered. Kept on the phone, because the server goes on when the app is closed.
+  static String get _orderNote => 'coach_first_plan:${ServerLink.person ?? ''}';
+
+  /// Longer than any build takes. After that the person can order again.
+  static const _orderPatience = Duration(minutes: 10);
+
+  /// This app ordered it and knows how it ended.
+  bool _ordered = false;
+  Timer? _orderCheck;
+
+  /// The first plan was ordered before the app was closed, and the server can still be writing it.
+  bool get _orderRuns {
+    if (_ordered || !loaded || !onboarded || week != null) return false;
+    final at = DateTime.tryParse(Store.instance.note(_orderNote) ?? '');
+    return at != null && DateTime.now().difference(at).abs() < _orderPatience;
+  }
+
+  void _watchOrder() {
+    _orderCheck?.cancel();
+    _orderCheck = null;
+    // Nothing runs here, so an order without an answer is one the server may still be writing.
+    if (!_building) _ordered = false;
+    if (week != null && (Store.instance.note(_orderNote) ?? '').isNotEmpty) {
+      Store.instance.setNote(_orderNote, '');
+      // The app was closed before it could ask for the menu, which comes after the week.
+      if (!_ordered) unawaited(buildFirstPlan());
+      return;
+    }
+    if (!_orderRuns) return;
+    _orderCheck = Timer(const Duration(seconds: 30), () async {
+      if (!available) return;
+      await load(quiet: true);
+      _watchOrder();
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _orderCheck?.cancel();
+    super.dispose();
+  }
+
   /// True from saving the questionnaire until the first week and menu are written.
-  bool get buildingFirstPlan => _building || _finishing;
+  bool get buildingFirstPlan => _building || _finishing || _orderRuns;
 
   /// The questionnaire is done but there is no week plan yet: show a button for [buildFirstPlan].
   bool get needsFirstPlan => loaded && onboarded && week == null && !buildingFirstPlan;
@@ -740,7 +855,7 @@ class CoachState extends ChangeNotifier {
 
   /// Builds what is still missing of the first week and menu, so trying again does not pay twice.
   Future<void> buildFirstPlan() async {
-    if (_building || !loaded || !onboarded) return;
+    if (_building || _orderRuns || !loaded || !onboarded) return;
     if (!hasKey) return notifyListeners();
     _building = true;
     notifyListeners();
@@ -749,8 +864,20 @@ class CoachState extends ChangeNotifier {
       if (loadedAt == null) {
         await load();
         if (loadedAt == null) return;
+        if (week == null) {
+          _ordered = false;
+          _watchOrder();
+          if (_orderCheck != null) return;
+        }
       }
-      if (week == null && !await _newWeek('اولین برنامه بعد از پرسشنامه')) return;
+      if (week == null) {
+        _ordered = true;
+        Store.instance.setNote(_orderNote, DateTime.now().toIso8601String());
+        final done = await _newWeek('اولین برنامه بعد از پرسشنامه');
+        // Without an answer the server can still be writing: the note stays for the next start.
+        if (loadedAt != null) Store.instance.setNote(_orderNote, '');
+        if (!done) return;
+      }
       if (!_mealsLoaded) await _quietly(_loadMeals);
       // Unknown is not the same as none: a menu that exists is not written again.
       if (_mealsLoaded && !hasMenu) await _newMeals('اولین منو بعد از پرسشنامه');
@@ -768,7 +895,7 @@ class CoachState extends ChangeNotifier {
   /// Counts the taps the server answered, so a list that was read before one does not undo it.
   int _tapped = 0;
 
-  Future<void> loadHabits() => _run('habits', _readHabits);
+  Future<void> loadHabits({bool quiet = false}) => _run('habits', _readHabits, quiet: quiet);
 
   Future<void> _readHabits() async {
     late Map<String, dynamic> h;
@@ -781,6 +908,7 @@ class CoachState extends ChangeNotifier {
   }
 
   void _setHabits(Map<String, dynamic> doc) {
+    _habitsDay = _today;
     _habitBase = doc;
     _showHabits();
   }

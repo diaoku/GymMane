@@ -145,13 +145,14 @@ class _DayCardState extends State<_DayCard> {
               Pill(label: type, bg: gc.bgRaised2, fg: gc.textSecondary, onTap: () => setState(() => _open = !_open), fontSize: 11),
               const SizedBox(width: 8),
               Expanded(
-                child: Text('${d['title'] ?? ''}',
+                child: Text(
+                    ['${d['title'] ?? ''}', if ((d['duration_min'] as num? ?? 0) > 0) '${faNum(d['duration_min'] as num)} دقیقه']
+                        .where((x) => x.isNotEmpty)
+                        .join('، '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)),
               ),
-              if ((d['duration_min'] as num? ?? 0) > 0)
-                Text('${faNum(d['duration_min'] as num)} دقیقه', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textTertiary)),
               Icon(_open ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown, size: 16, color: gc.textSecondary),
             ]),
           ),
@@ -581,7 +582,7 @@ class StallCard extends StatelessWidget {
                 '${x['name']}: بهترین ${faNum((x['best'] as num?) ?? 0)} کیلو (۱RM تخمینی)، ${faNum((x['weeks'] as num?) ?? 0)} هفته بدون رکورد جدید',
                 style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.6)),
           ),
-          if (exercise != null) Icon(PhosphorIconsRegular.caretLeft, size: 14, color: gc.textTertiary),
+          if (exercise != null) Icon(PhosphorIconsRegular.caretLeft, size: 14, color: gc.textTertiary, textDirection: TextDirection.ltr),
         ]),
       ),
     );

@@ -7,6 +7,7 @@ import '../../services/fa_number.dart';
 import '../../services/photo_upload.dart';
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
+import '../../state/today_plan.dart' show sessionSlot, sessionsLeft;
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass.dart';
@@ -370,7 +371,11 @@ class _CheckinCardState extends State<CheckinCard> {
     if (gym != null && gym != fit.activePlaceId && fit.places.any((p) => p.id == gym)) fit.setActivePlace(gym);
     if (mounted) setState(() => _open = false);
     done?.call();
-    if (coach.hasKey) await coach.adjustToday(note: note);
+    if (!coach.hasKey || coach.aiBlocked != null) return;
+    // The session that is still to come, not one that is done or was moved to another day.
+    final slot = [for (final r in sessionsLeft) ?sessionSlot(r)].firstOrNull;
+    final over = fit.movedOn(todayDate()) || fit.routinesOn(todayDate()).any((r) => sessionSlot(r) != null);
+    if (slot != null || !over) await coach.adjustToday(note: note, forceSlot: slot);
   }
 
   @override

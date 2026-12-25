@@ -700,7 +700,7 @@ class _DayCard extends StatelessWidget {
               style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text, height: 1.6),
             ),
           ),
-          Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary),
+          Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary, textDirection: TextDirection.ltr),
         ]),
       ),
     );

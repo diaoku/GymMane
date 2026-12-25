@@ -133,7 +133,15 @@ class _Draft {
 _Draft? _draft;
 
 @visibleForTesting
-void forgetIntakeDraft() => _draft = null;
+void forgetIntakeDraft() {
+  _draft = null;
+  _editTyped.clear();
+  _editPicked.clear();
+}
+
+/// Answers that were changed on the profile page but not saved when it was left.
+final Map<String, String> _editTyped = {};
+final Map<String, Object> _editPicked = {};
 
 /// The answers the health record is made of.
 Map<String, String> _healthOf(Map a) => {
@@ -206,6 +214,12 @@ class _CoachIntakeState extends State<CoachIntake> {
 
   @override
   void dispose() {
+    if (widget.edit && _ready) {
+      String text(Object? v) => (v is List ? v.join('، ') : '${v ?? ''}').trim();
+      bool changed(MapEntry<String, Object> e) => text(e.value) != text(_saved[e.key]);
+      _editTyped.addEntries(_d.typed.entries.where(changed));
+      _editPicked.addEntries(_d.picked.entries.where(changed));
+    }
     for (final c in _c.values) {
       c.dispose();
     }
@@ -336,6 +350,10 @@ class _CoachIntakeState extends State<CoachIntake> {
           _d.typed[key] = value;
       }
     }
+    _d.typed.addAll(_editTyped);
+    _d.picked.addAll(_editPicked);
+    _editTyped.clear();
+    _editPicked.clear();
     setState(() => _ready = true);
   }
 

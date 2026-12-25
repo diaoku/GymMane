@@ -116,7 +116,7 @@ class CoachMore extends StatelessWidget {
                       Text(about, style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
                     ]),
                   ),
-                  Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary),
+                  Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary, textDirection: TextDirection.ltr),
                 ]),
               ),
             ),
@@ -415,6 +415,12 @@ class _BodyPageState extends State<_BodyPage> {
 
 // ---------------- health ----------------
 
+/// What was typed on the health page but not saved when it was left, by field.
+final Map<String, String> _healthTyped = {};
+
+@visibleForTesting
+void forgetTypedHealth() => _healthTyped.clear();
+
 class _HealthPage extends StatefulWidget {
   const _HealthPage();
 
@@ -427,6 +433,7 @@ class _HealthPageState extends State<_HealthPage> {
   final _meds = TextEditingController();
   final _allergies = TextEditingController();
   final _blood = TextEditingController();
+  late final _fields = {'history': _history, 'medication': _meds, 'allergies': _allergies, 'blood_text': _blood};
   final List<String> _photos = [];
 
   /// False until the saved record is in the fields, because saving empty fields would erase it.
@@ -445,6 +452,9 @@ class _HealthPageState extends State<_HealthPage> {
       _history.text = '${coach.health['history'] ?? ''}';
       _meds.text = '${coach.health['medication'] ?? ''}';
       _allergies.text = '${coach.health['allergies'] ?? ''}';
+      for (final MapEntry(:key, value: c) in _fields.entries) {
+        if (_healthTyped.remove(key) case final typed?) c.text = typed;
+      }
       _ready = true;
     }
     setState(() {});
@@ -452,6 +462,11 @@ class _HealthPageState extends State<_HealthPage> {
 
   @override
   void dispose() {
+    if (_ready) {
+      for (final MapEntry(:key, value: c) in _fields.entries) {
+        if (c.text != '${coach.health[key] ?? ''}') _healthTyped[key] = c.text;
+      }
+    }
     _history.dispose();
     _meds.dispose();
     _allergies.dispose();

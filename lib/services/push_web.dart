@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
+import 'push_links.dart';
+
 bool get pushSupported =>
     globalContext.has('PushManager') && web.window.navigator.has('serviceWorker') && globalContext.has('Notification');
 
@@ -34,11 +36,14 @@ Future<Object> subscribePush(String serverKey) async {
   return jsonDecode(json.toDart) as Map<String, dynamic>;
 }
 
+/// Switches notifications off for the person of this page. Others in the same browser have pages, and so
+/// registrations, of their own and keep theirs.
 Future<String?> unsubscribePush() async {
   if (!pushSupported) return null;
   final regs = await web.window.navigator.serviceWorker.getRegistrations().toDart;
   String? endpoint;
   for (final reg in regs.toDart) {
+    if (!isOwnScope(reg.scope, web.document.baseURI)) continue;
     final sub = await reg.pushManager.getSubscription().toDart;
     if (sub != null) {
       endpoint = sub.endpoint;
@@ -46,4 +51,27 @@ Future<String?> unsubscribePush() async {
     }
   }
   return endpoint;
+}
+
+/// The page a notification asked for in the address (`?open=`). It is taken out of the address, so loading
+/// the page again does not open it twice.
+String? takeOpen() {
+  final link = openIn(Uri.parse(web.window.location.href));
+  if (link == null) return null;
+  web.window.history.replaceState(web.window.history.state, '', link.rest);
+  return link.page;
+}
+
+/// Pages asked for by a notification while the app is already open.
+void listenOpen(void Function(String page) open) {
+  if (!web.window.navigator.has('serviceWorker')) return;
+  final container = web.window.navigator.serviceWorker;
+  container.addEventListener(
+    'message',
+    ((web.MessageEvent e) {
+      final data = e.data.dartify();
+      if (data is Map && data['open'] is String) open(data['open'] as String);
+    }).toJS,
+  );
+  container.startMessages();
 }

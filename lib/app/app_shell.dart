@@ -10,7 +10,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
 import '../screens/about_screen.dart';
-import '../screens/coach/coach_screen.dart';
+import '../screens/coach/coach_page.dart';
 import '../screens/ai_plan_screen.dart';
 import '../screens/compare_screen.dart';
 import '../screens/exercise_detail_screen.dart';
@@ -37,9 +37,11 @@ import '../screens/moments_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/timeline_screen.dart';
+import '../screens/today_screen.dart';
 import '../screens/tool_detail_screen.dart';
 import '../screens/tools_screen.dart';
 import '../screens/train_screen.dart';
+import '../screens/training_screen.dart';
 import '../screens/workout_view_screen.dart';
 import '../widgets/timer_panel.dart' show clockLabel;
 import '../services/auto_backup.dart';
@@ -50,8 +52,11 @@ import '../services/meal_ai.dart';
 import '../services/nutrition_widgets.dart';
 import '../services/local_store.dart';
 import '../services/server/server_link.dart';
+import '../services/push_stub.dart' if (dart.library.js_interop) '../services/push_web.dart' as push;
 import '../services/supplement_reminder.dart';
+import '../state/coach_state.dart';
 import '../state/fit_state.dart';
+import '../state/today_plan.dart' show startNow;
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/nfc_sheet.dart';
@@ -67,7 +72,10 @@ import '../widgets/health_cards.dart';
 import '../widgets/liquid_notch.dart';
 import '../widgets/start_countdown.dart';
 import '../widgets/ui_kit.dart';
+import 'coach_bar.dart';
 import 'desktop.dart';
+import 'nav.dart';
+import 'page_bits.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -90,6 +98,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     'tools-detail',
     'health',
     'nutrition',
+    'training',
   };
 
   static const _pillSpace = 68.0;
@@ -112,6 +121,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   ui.Image? _blurred;
   bool _blurQueued = false;
   bool _changedUnder = false;
+  bool _coachNav = fit.coachNav;
+  bool _online = ServerLink.instance.online;
+  bool _knownPerson = fit.onboarded;
+  SyncNote? _note = currentSyncNote;
+  Timer? _newDay;
+  String _errorRoute = fit.route;
 
   @override
   void initState() {
@@ -126,6 +141,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     fit.addListener(_queueCelebration);
     fit.addListener(_offerIncoming);
     fit.addListener(_restOver);
+    ServerLink.instance.addListener(_linkChanged);
+    push.listenOpen(openCoachLink);
+    _awaitNewDay();
     _queueCelebration();
     IncomingShare.listen(_receive);
     NutritionWidgets.listenOpen(_openFromWidget);
@@ -140,6 +158,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     fit.refreshSteps();
     fit.refreshHealth();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _refreshCoach();
+      if (push.takeOpen() case final page?) openCoachLink(page);
       _resumeRecovery();
       final text = await IncomingShare.take();
       if (text != null) _receive(text);
@@ -153,6 +173,49 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
       await fit.readDisplay();
       await _offerLiteMode();
     });
+  }
+
+  /// Asks the coach again when its answers are old. It keeps what it has while the server is away.
+  void _refreshCoach() {
+    if (mounted && fit.coachNav && fit.onboarded && ServerLink.instance.online) unawaited(coach.refresh());
+  }
+
+  /// An app that stays open over midnight shows the new day by itself.
+  void _awaitNewDay() {
+    _newDay?.cancel();
+    final now = DateTime.now(), next = shiftDays(todayDate(), 1);
+    final start = DateTime(next.year, next.month, next.day, dayCutoffHour);
+    _newDay = Timer(start.difference(now) + const Duration(seconds: 1), () {
+      if (fit.coachNav) fit.rollNutritionDay();
+      _refreshCoach();
+      _awaitNewDay();
+    });
+  }
+
+  void _linkChanged() {
+    final link = ServerLink.instance;
+    final back = link.online && !_online;
+    _online = link.online;
+    final note = currentSyncNote;
+    // The live workout has no line for this, and closing the app now would lose sets.
+    if (note != _note && note == SyncNote.notSaved && fit.route == 'session') {
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        showNotchToast(context, 'ست آخر هنوز ذخیره نشده',
+            subtitle: note!.text, icon: PhosphorIconsFill.warningCircle, accent: context.gc.danger, sound: false);
+      });
+    }
+    _note = note;
+    final changed = fit.coachNav != _coachNav;
+    _coachNav = fit.coachNav;
+    // The link can speak up while the first frame is being built.
+    if (changed || back) {
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        if (changed) setState(() {});
+        _refreshCoach();
+      });
+    }
   }
 
   void _openFromWidget(String route) {
@@ -285,6 +348,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   }
 
   void _fitChanged() {
+    if (fit.route != _errorRoute) {
+      final coachPage = _errorRoute.startsWith('coach/') || fit.route.startsWith('coach/');
+      _errorRoute = fit.route;
+      // A message belongs to the page it came up on.
+      if (coachPage && coach.error != null) scheduleMicrotask(coach.clearError);
+    }
+    if (fit.onboarded != _knownPerson) {
+      _knownPerson = fit.onboarded;
+      _refreshCoach();
+    }
     if (_snap.allowSnapshotting) _changedUnder = true;
     _syncSnap();
     if (_blurred != null) {
@@ -384,6 +457,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     fit.removeListener(_fitChanged);
     _snap.dispose();
     _collapse.dispose();
+    _newDay?.cancel();
+    ServerLink.instance.removeListener(_linkChanged);
     fit.removeListener(_restOver);
     fit.removeListener(_offerIncoming);
     fit.removeListener(_queueCelebration);
@@ -398,6 +473,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
 
   Rect _snowBar(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
+    if (fit.coachNav) {
+      final floor = size.height - MediaQuery.viewPaddingOf(context).bottom;
+      return Rect.fromLTRB(0, floor - CoachBar.height, size.width, floor);
+    }
     final bottom = size.height - 18 - MediaQuery.viewPaddingOf(context).bottom;
     return Rect.fromLTRB(24, bottom - _NavBarState.height, size.width - 24, bottom);
   }
@@ -438,6 +517,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     if (state == AppLifecycleState.resumed) {
       AutoBackup.instance.onBack();
       fit.rollNutritionDay();
+      _awaitNewDay();
       NutritionWidgets.takePending();
       SupplementReminder.instance.takePending();
       fit.refreshAlarmPermission();
@@ -445,6 +525,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
       fit.refreshWidgets();
       fit.refreshSteps();
       fit.refreshHealth();
+      _refreshCoach();
     }
   }
 
@@ -457,7 +538,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
           return const OnboardingScreen();
         }
         final wide = DesktopScope.wideFor(MediaQuery.sizeOf(context).width);
-        final parked = fit.sessionParked && fit.showNav && !wide;
+        final coachNav = fit.coachNav;
+        // Today itself shows the open workout in its big card.
+        final parked = fit.sessionParked && fit.showNav && !wide && !(coachNav && fit.route == 'home');
 
         return PopScope(
           canPop: false,
@@ -468,7 +551,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
               return;
             }
             if (fit.isSessionActive) {
-              if (await _confirmDiscard(context)) fit.discardSession();
+              await _leaveSession(context);
               return;
             }
             if (fit.isSessionComplete) {
@@ -539,7 +622,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                       ? _CollapsedBar(progress: _collapse, title: _compactTitle())
                       : const SizedBox.shrink(),
                 ),
-                if (fit.showNav && !wide)
+                if (fit.showNav && !wide && !coachNav)
                   Positioned(
                     left: 0,
                     right: 0,
@@ -549,19 +632,33 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                   ),
                 if (!wide) Positioned.fill(child: IgnorePointer(child: SnowLayer(active: _snowing(context), still: _still(context), bar: _snowBar(context), front: false))),
                 if (fit.showNav && !wide && MediaQuery.viewInsetsOf(context).bottom < 60) ...[
-                  Positioned(
-                    left: 24,
-                    right: 24,
-                    bottom: 18 + MediaQuery.viewPaddingOf(context).bottom,
-                    child: RepaintBoundary(
-                      child: Directionality(textDirection: TextDirection.ltr, child: _NavBar()),
+                  if (coachNav)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: RepaintBoundary(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: CoachBar(onPlay: () => playWorkout(context), onHold: () => showStartSheet(context)),
+                        ),
+                      ),
+                    )
+                  else
+                    Positioned(
+                      left: 24,
+                      right: 24,
+                      bottom: 18 + MediaQuery.viewPaddingOf(context).bottom,
+                      child: RepaintBoundary(
+                        child: Directionality(textDirection: TextDirection.ltr, child: _NavBar()),
+                      ),
                     ),
-                  ),
                   Positioned.fill(child: SnowSweeper(child: IgnorePointer(child: SnowLayer(active: _snowing(context), still: _still(context), bar: _snowBar(context), front: true)))),
                   Positioned(
                     left: 24,
                     right: 24,
-                    bottom: 18 + _NavBarState.height + 10 + MediaQuery.viewPaddingOf(context).bottom,
+                    bottom: (coachNav ? CoachBar.height + CoachBar.lift + 4 : 18 + _NavBarState.height + 10) +
+                        MediaQuery.viewPaddingOf(context).bottom,
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 320),
                       switchInCurve: Curves.easeOutCubic,
@@ -647,15 +744,42 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         confirmLabel: t.discard,
       );
 
+  /// Back during a workout. With a server it first offers to step out and keep it open.
+  Future<void> _leaveSession(BuildContext context) async {
+    if (fit.coachNav) {
+      final gc = context.gc;
+      final pause = await showAppSheet<bool>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        builder: (sheet) => AppSheet(children: [
+          PrimaryButton(label: t.stepOutOfWorkout, onTap: () => Navigator.of(sheet).pop(true)),
+          const SizedBox(height: 10),
+          PrimaryButton(
+              label: t.keepTraining, bg: gc.bgRaised2, fg: gc.text, onTap: () => Navigator.of(sheet).pop()),
+          const SizedBox(height: 10),
+          PrimaryButton(
+              label: t.discard, bg: gc.bgRaised2, fg: gc.danger, onTap: () => Navigator.of(sheet).pop(false)),
+        ]),
+      );
+      // The workout can end meanwhile, for example from the watch.
+      if (pause == null || !fit.isSessionActive) return;
+      if (pause) return fit.parkSession();
+      if (!context.mounted) return;
+    }
+    if (await _confirmDiscard(context)) fit.discardSession();
+  }
+
   Widget _animatedScreen() {
     final route = fit.route;
     if (route != _lastRoute) {
       _collapsed = false;
       _collapse.value = 0;
-      final from = _NavBarState._routes.indexOf(_lastRoute);
-      final to = _NavBarState._routes.indexOf(route);
+      final tabs = [for (final d in navDests()) d.route];
+      final from = tabs.indexOf(_lastRoute);
+      final to = tabs.indexOf(route);
       _sideways = from >= 0 && to >= 0;
-      _forward = _sideways ? to > from : fit.routeDepth >= _lastDepth;
+      // The original bar runs left to right in every language, the coach's follows the text.
+      _forward = _sideways ? (to > from) != (fit.coachNav && isRtlLanguage) : fit.routeDepth >= _lastDepth;
       _lastRoute = route;
       _lastDepth = fit.routeDepth;
     }
@@ -701,7 +825,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   }
 
   String? _compactTitle() => switch (fit.route) {
-        'home' => t.longDate(todayDate()),
+        'home' => fit.coachNav ? t.today : t.longDate(todayDate()),
+        'training' => t.train,
         'progress' => t.progress,
         'exercises' => t.exercises,
         'preferences' => t.settings,
@@ -750,8 +875,6 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         return RoutinesScreen();
       case 'ai-plan':
         return AiPlanScreen();
-      case 'coach':
-        return const CoachScreen();
       case 'routine-edit':
         return RoutineEditScreen(key: ValueKey(fit.activeRoutineId));
       case 'measures':
@@ -778,12 +901,17 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         return const HealthScreen();
       case 'note-edit':
         return NoteEditScreen(key: ValueKey(fit.editingNoteId ?? 'new'));
+      case 'training' when fit.coachNav:
+        return TrainingScreen();
       case 'home':
       default:
         if (fit.route.startsWith('preferences/')) {
           return SettingsScreen(key: ValueKey(fit.route), section: fit.route.substring(12));
         }
-        return HomeScreen();
+        if (fit.route.startsWith('coach/')) {
+          return CoachPage(key: ValueKey(fit.route), id: fit.route.substring(6));
+        }
+        return fit.coachNav ? TodayScreen() : HomeScreen();
     }
   }
 }
@@ -947,7 +1075,7 @@ class _ParkedPill extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(color: gc.ember, shape: BoxShape.circle),
-                child: Icon(PhosphorIconsFill.play, size: 16, color: gc.onEmber),
+                child: Icon(PhosphorIconsFill.play, size: 16, color: gc.onEmber, textDirection: TextDirection.ltr),
               ),
               ]),
             ),
@@ -963,7 +1091,8 @@ void playWorkout(BuildContext context) {
     fit.stepBackIntoSession();
     return;
   }
-  final planned = fit.todayRoutine;
+  // With a server nothing is started without asking on a finished day or a day off.
+  final planned = fit.coachNav ? startNow : fit.todayRoutine;
   if (planned != null && planned.exerciseIds.isNotEmpty) {
     fit.startRoutine(planned);
     return;
@@ -982,8 +1111,7 @@ class _NavBarState extends State<_NavBar> {
   static const height = 68.0;
   static const _iw = 58.0;
   static const _fabW = 48.0;
-  static bool get _coach => ServerLink.instance.available;
-  static List<String> get _routes => ['home', 'progress', _coach ? 'coach' : 'exercises', 'settings'];
+  static const _routes = ['home', 'progress', 'exercises', 'settings'];
 
   double? _dragX;
   int? _hover;
@@ -1004,7 +1132,7 @@ class _NavBarState extends State<_NavBar> {
         _ => 3 * _iw + 4 * _gap + _fabW,
       };
 
-  void _go(int i) => [fit.goHome, fit.goProgress, _coach ? fit.goCoach : fit.goExercises, fit.goSettings][i]();
+  void _go(int i) => [fit.goHome, fit.goProgress, fit.goExercises, fit.goSettings][i]();
 
   int _nearest(double x) {
     var best = 0;
@@ -1106,12 +1234,8 @@ class _NavBarState extends State<_NavBar> {
                       _item(context, 1, PhosphorIconsRegular.chartLineUp, PhosphorIconsFill.chartLineUp, t.progress,
                           fit.goProgress),
                       _fab(context),
-                      if (_coach)
-                        _item(context, 2, PhosphorIconsRegular.lightning, PhosphorIconsFill.lightning, 'مربی',
-                            fit.goCoach)
-                      else
-                        _item(context, 2, PhosphorIconsRegular.barbell, PhosphorIconsFill.barbell, t.exercises,
-                            fit.goExercises),
+                      _item(context, 2, PhosphorIconsRegular.barbell, PhosphorIconsFill.barbell, t.exercises,
+                          fit.goExercises),
                       _item(context, 3, PhosphorIconsRegular.userCircle, PhosphorIconsFill.userCircle, t.profile.toUpperCase(),
                           fit.goSettings),
                     ],
@@ -1376,6 +1500,7 @@ class _Sidebar extends StatelessWidget {
         'nutrition' => sentenceCase(t.nutrition),
         'recovery' => sentenceCase(t.recoveryTitle),
         'routes' => sentenceCase(t.routesBeta),
+        'coach/chat' => 'مربی',
         _ => titleCase(t.settings),
       };
 
@@ -1407,6 +1532,8 @@ class _Sidebar extends StatelessWidget {
       case 'routes':
         fit.goHome();
         fit.goRoutes();
+      case 'coach/chat':
+        fit.goCoachPage('chat');
       default:
         fit.goSettings();
         fit.goPreferences();
@@ -1416,6 +1543,7 @@ class _Sidebar extends StatelessWidget {
   String get _active {
     final r = fit.route;
     if (r.startsWith('preferences')) return 'preferences';
+    if (r.startsWith('coach/')) return r == 'coach/chat' ? r : navParent(r);
     if (r == 'routine-edit' || r == 'ai-plan') return 'routines';
     if (r == 'note-edit') return 'notes';
     if (r == 'tools-detail') return 'tools';
@@ -1431,7 +1559,8 @@ class _Sidebar extends StatelessWidget {
   Widget _panel(BuildContext context) {
     final gc = context.gc;
     final active = _active;
-    final live = fit.isSessionActive;
+    final coachNav = fit.coachNav;
+    final live = coachNav ? fit.sessionOpen : fit.isSessionActive;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
       decoration: BoxDecoration(
@@ -1448,7 +1577,7 @@ class _Sidebar extends StatelessWidget {
             ),
             const SizedBox(width: 11),
             Expanded(
-              child: Text('GymMane',
+              child: Text(coachNav ? 'مربیتم' : 'GymMane',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.4)),
@@ -1458,36 +1587,52 @@ class _Sidebar extends StatelessWidget {
         const SizedBox(height: 24),
         _StartButton(live: live),
         const SizedBox(height: 22),
-        for (final (id, icon, fill) in _main) ...[
-          _SideItem(
-            label: _label(id),
-            icon: icon,
-            iconFill: fill,
-            selected: active == id,
-            onTap: () => _go(id),
+        // Scrolls in a low window, where the list is longer than the sidebar.
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final (id, icon, fill, label, go) in [
+                if (coachNav)
+                  for (final d in navDests()) (d.route, d.icon, d.iconFill, d.label, d.go)
+                else
+                  for (final (id, icon, fill) in _main) (id, icon, fill, _label(id), () => _go(id)),
+              ]) ...[
+                _SideItem(
+                  label: label,
+                  icon: icon,
+                  iconFill: fill,
+                  selected: active == id,
+                  onTap: go,
+                ),
+                const SizedBox(height: 4),
+              ],
+              const SizedBox(height: 18),
+              for (final (id, icon, fill) in [
+                if (coachNav) ...[
+                  ('coach/chat', PhosphorIconsRegular.chatTeardropText, PhosphorIconsFill.chatTeardropText),
+                  ('progress', PhosphorIconsRegular.chartLineUp, PhosphorIconsFill.chartLineUp),
+                  ('exercises', PhosphorIconsRegular.books, PhosphorIconsFill.books),
+                ],
+                ('routines', PhosphorIconsRegular.listChecks, PhosphorIconsFill.listChecks),
+                ('notes', PhosphorIconsRegular.notebook, PhosphorIconsFill.notebook),
+                ('tools', PhosphorIconsRegular.calculator, PhosphorIconsFill.calculator),
+                if (fit.nutritionBeta && !coachNav) ('nutrition', PhosphorIconsRegular.forkKnife, PhosphorIconsFill.forkKnife),
+                if (fit.recoveryOn) ('recovery', PhosphorIconsRegular.thermometerSimple, PhosphorIconsFill.thermometerSimple),
+                if (fit.routesOn) ('routes', PhosphorIconsRegular.mapTrifold, PhosphorIconsFill.mapTrifold),
+              ]) ...[
+                _SideItem(
+                  label: _label(id),
+                  icon: icon,
+                  iconFill: fill,
+                  selected: active == id,
+                  small: true,
+                  onTap: () => _go(id),
+                ),
+                const SizedBox(height: 2),
+              ],
+            ]),
           ),
-          const SizedBox(height: 4),
-        ],
-        const SizedBox(height: 18),
-        for (final (id, icon, fill) in [
-          ('routines', PhosphorIconsRegular.listChecks, PhosphorIconsFill.listChecks),
-          ('notes', PhosphorIconsRegular.notebook, PhosphorIconsFill.notebook),
-          ('tools', PhosphorIconsRegular.calculator, PhosphorIconsFill.calculator),
-          if (fit.nutritionBeta) ('nutrition', PhosphorIconsRegular.forkKnife, PhosphorIconsFill.forkKnife),
-          if (fit.recoveryOn) ('recovery', PhosphorIconsRegular.thermometerSimple, PhosphorIconsFill.thermometerSimple),
-          if (fit.routesOn) ('routes', PhosphorIconsRegular.mapTrifold, PhosphorIconsFill.mapTrifold),
-        ]) ...[
-          _SideItem(
-            label: _label(id),
-            icon: icon,
-            iconFill: fill,
-            selected: active == id,
-            small: true,
-            onTap: () => _go(id),
-          ),
-          const SizedBox(height: 2),
-        ],
-        const Spacer(),
+        ),
         _SideItem(
           label: _label('preferences'),
           icon: PhosphorIconsRegular.gearSix,
@@ -1521,7 +1666,7 @@ class _StartButton extends StatelessWidget {
           decoration: BoxDecoration(color: gc.ember, borderRadius: BorderRadius.circular(100)),
           padding: const EdgeInsets.symmetric(horizontal: 18),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(PhosphorIconsFill.play, size: 15, color: gc.onEmber),
+            Icon(PhosphorIconsFill.play, size: 15, color: gc.onEmber, textDirection: TextDirection.ltr),
             const SizedBox(width: 9),
             Flexible(
               child: FitText(live ? t.keepTraining : sentenceCase(t.startWorkout),
@@ -1613,6 +1758,8 @@ class _ServerStatus extends StatelessWidget {
       builder: (context, _) {
         final link = ServerLink.instance;
         final ok = !link.available || link.online;
+        final note = currentSyncNote;
+        if (note != null) return const SyncSign(padding: EdgeInsets.symmetric(horizontal: 8));
         final text = !link.available ? t.webServerLocal : (link.online ? t.webServerSaved : t.webServerOffline);
         return Padding(
           padding: const EdgeInsetsDirectional.only(start: 14, end: 8),
@@ -1644,12 +1791,12 @@ class _DesktopPage extends StatelessWidget {
 
   static const _sheets = {'history', 'awards'};
 
-  static const _flow = {'home', 'progress', 'settings', 'tools', 'nutrition', 'preferences', 'notes', 'routines', 'exercises', 'history', 'workout', 'awards', 'exercise-detail', 'recovery', 'routes'};
+  static const _flow = {'home', 'training', 'progress', 'settings', 'tools', 'nutrition', 'preferences', 'notes', 'routines', 'exercises', 'history', 'workout', 'awards', 'exercise-detail', 'recovery', 'routes'};
 
   @override
   Widget build(BuildContext context) {
     if (!DesktopScope.of(context)) return child;
-    final max = _flow.contains(route) ? DesktopScope.flowWidth : DesktopScope.readingWidth;
+    final max = _flow.contains(route) && !(fit.coachNav && const {'home', 'training'}.contains(route)) ? DesktopScope.flowWidth : DesktopScope.readingWidth;
     return LayoutBuilder(builder: (context, box) {
       final inset = _sheets.contains(route) ? 24.0 : 0.0;
       final width = (box.maxWidth - inset * 2) < max ? box.maxWidth - inset * 2 : max;

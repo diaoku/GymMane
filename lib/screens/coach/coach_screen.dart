@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../app/desktop.dart';
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
@@ -76,7 +77,7 @@ class _CoachScreenState extends State<CoachScreen> {
                         child: SizedBox(
                             width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: gc.ember)),
                       ),
-                    IconButton(icon: Icon(PhosphorIconsRegular.caretRight, color: gc.text), onPressed: fit.goHome),
+                    IconButton(icon: Icon(PhosphorIconsRegular.caretRight, color: gc.text, textDirection: TextDirection.ltr), onPressed: fit.goHome),
                   ]),
                 ),
                 if (coach.loaded && !coach.onboarded) ...[
@@ -362,6 +363,10 @@ Future<bool> askPhotoConsent(BuildContext context) async {
   return ok ?? false;
 }
 
+/// Room the bottom bar (and the open workout above it) takes from a page.
+double coachBarSpace(BuildContext context) =>
+    !fit.showNav || DesktopScope.wideFor(MediaQuery.sizeOf(context).width) ? 0 : 96 + (fit.sessionParked ? 68 : 0);
+
 /// A short message at the bottom, with a way back when [undo] is given.
 void coachSnack(BuildContext context, String text, {VoidCallback? undo}) {
   ScaffoldMessenger.maybeOf(context)
@@ -369,6 +374,9 @@ void coachSnack(BuildContext context, String text, {VoidCallback? undo}) {
     ..showSnackBar(SnackBar(
       content: Text(text, textDirection: TextDirection.rtl),
       persist: false,
+      behavior: SnackBarBehavior.floating,
+      // The bottom bar is drawn over the page, and would hide the way back.
+      margin: EdgeInsets.fromLTRB(16, 0, 16, 12 + coachBarSpace(context)),
       action: undo == null ? null : SnackBarAction(label: 'برگردان', onPressed: undo),
     ));
 }

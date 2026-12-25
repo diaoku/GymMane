@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymmane/l10n/l10n.dart';
+import 'package:gymmane/screens/coach/coach_chat.dart';
 import 'package:gymmane/screens/coach/coach_habits.dart';
 import 'package:gymmane/screens/coach/coach_intake.dart';
 import 'package:gymmane/screens/coach/coach_more.dart';
@@ -169,6 +170,8 @@ void main() {
     coachTab = 0;
     coachPages.clear();
     forgetIntakeDraft();
+    forgetTypedMessages();
+    forgetTypedHealth();
     fit.route = 'coach';
     ServerLink.instance.available = true;
     coach

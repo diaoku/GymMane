@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../app/page_bits.dart' show SyncSign;
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
@@ -63,7 +64,7 @@ class _CoachPageState extends State<CoachPage> {
                   IconButton(
                     tooltip: 'برگشت',
                     onPressed: closeCoachPage,
-                    icon: Icon(PhosphorIconsRegular.caretRight, color: gc.text),
+                    icon: Icon(PhosphorIconsRegular.caretRight, color: gc.text, textDirection: TextDirection.ltr),
                   ),
                   Expanded(
                     child: Text(coachPageTitle(widget.id),
@@ -79,6 +80,7 @@ class _CoachPageState extends State<CoachPage> {
                     ),
                 ]),
               ),
+              const SyncSign(padding: EdgeInsets.fromLTRB(20, 0, 20, 4)),
               CoachNotices(),
               Expanded(
                 child: coach.loaded
@@ -187,6 +189,7 @@ class FirstPlanCard extends StatelessWidget {
             child: LinearProgressIndicator(minHeight: 6, color: gc.ember, backgroundColor: gc.bgRaised2),
           ));
     }
+    if (coach.aiBlocked case final why?) return CoachBanner(text: why);
     if (coach.firstPlanNeedsKey) return NoKeyNote();
     return card('هنوز برنامه‌ی هفته نداری.',
         PrimaryButton(label: 'اولین برنامه را بساز', onTap: coach.buildFirstPlan));
