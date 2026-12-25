@@ -11,7 +11,7 @@ import 'ui_kit.dart';
 
 String _pct(double d) {
   final n = (d * 100).round();
-  return '${n > 0 ? '+' : ''}$n %';
+  return amountText('${n > 0 ? '+' : ''}$n %');
 }
 
 Color _tone(GymColors gc, double d) => (d * 100).round() > 0 ? gc.sage : gc.textSecondary;
@@ -114,9 +114,9 @@ class _RaceSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    _pair(gc, t.raceToday, '${fit.weightValue(now)} ${fit.units}', gc.text),
+                    _pair(gc, t.raceToday, amountText('${fit.weightValue(now)} ${fit.units}'), gc.text),
                     const SizedBox(height: 6),
-                    _pair(gc, t.raceThen, '${fit.weightValue(then)} ${fit.units}', gc.textSecondary),
+                    _pair(gc, t.raceThen, amountText('${fit.weightValue(then)} ${fit.units}'), gc.textSecondary),
                   ]),
                 ]),
               ),
@@ -177,7 +177,7 @@ class _RaceSheet extends StatelessWidget {
                   style: AppTheme.f(14, weight: FontWeight.w600, color: gc.text)),
               const SizedBox(height: 3),
               Ltr(
-                child: Text('${fit.weightValue(r.now)} / ${fit.weightValue(r.then)} ${fit.units}',
+                child: Text(amountText('${fit.weightValue(r.now)} / ${fit.weightValue(r.then)} ${fit.units}'),
                     style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textSecondary)),
               ),
             ]),

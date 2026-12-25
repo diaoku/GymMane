@@ -166,12 +166,12 @@ class _RollInState extends State<RollIn> with SingleTickerProviderStateMixin {
         duration: const Duration(milliseconds: 620),
       );
     }
-    final chars = widget.text.characters.toList();
+    final chars = rollingChars(widget.text);
     final digits = [for (var i = 0; i < chars.length; i++) if (_isDigit(chars[i])) i];
     final total = int.parse(digits.map((i) => chars[i]).join());
     final scaler = MediaQuery.textScalerOf(context);
     final line = scaler.scale(widget.style.fontSize ?? 14) * (widget.style.height ?? 1.2);
-    final cell = digitCell(widget.style, scaler);
+    final cell = digitCells(widget.text, widget.style, scaler);
     return Semantics(
       label: widget.text,
       excludeSemantics: true,
@@ -192,7 +192,7 @@ class _RollInState extends State<RollIn> with SingleTickerProviderStateMixin {
                     ),
                   )
                 else
-                  _wheel(count, digits.length - 1 - digits.indexOf(i), line, cell),
+                  _wheel(count, digits.length - 1 - digits.indexOf(i), line, cell(chars[i])),
             ],
           ));
         },

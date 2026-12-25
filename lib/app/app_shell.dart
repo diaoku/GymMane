@@ -213,7 +213,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     _incoming = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final food = text.contains(kFoodAiTag) ? parseFoodAi(text) : null;
+      final food = text.contains(kFoodAiTag) ? parseFoodAi(latinNumbers(text)) : null;
       if (food != null) {
         fit.setNutritionBeta(true);
         if (fit.route != 'nutrition') fit.goNutrition();

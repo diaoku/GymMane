@@ -1,12 +1,12 @@
-import 'jalali.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 import 'app_localizations.dart';
+import 'calendar.dart';
 import 'catalog_es.dart';
 import 'catalog_it.dart';
 import 'catalog_pt.dart';
@@ -14,12 +14,16 @@ import 'catalog_ru.dart';
 import 'catalog_uk.dart';
 import 'catalog_vi.dart';
 import 'catalog_zh.dart';
+import 'jalali.dart';
 
 export 'app_localizations.dart';
+export 'calendar.dart';
+export 'jalali.dart' show faDigits, latinDigits, latinNumbers, parseNumber;
 
 final Map<String, String> _decimalSeparators = {};
 
 String get decimalSeparator => _decimalSeparators.putIfAbsent(intlLocale, () {
+      if (intlLocale == 'fa') return '٫';
       final sep = NumberFormat.decimalPattern(intlLocale).symbols.DECIMAL_SEP;
       return sep == '٫' ? '.' : sep;
     });
@@ -32,12 +36,50 @@ bool get isRtlLanguage => kRtlLanguages.contains(appLanguage);
 
 String ltr(String s) => isRtlLanguage ? '\u2066$s\u2069' : s;
 
+/// A letter, so not a Persian digit or number sign, which sit between the letters in Unicode.
+final _persianLetter = RegExp('[\u0621-\u064A\u067E-\u06D3]');
+
+/// The direction to draw a chart's label in. Charts run left to right, but a Persian date in one ('۲۹ آذر') would show
+/// its day on the wrong side of the month.
+TextDirection chartTextDirection(String label) =>
+    jalaliCalendar && label.contains(_persianLetter) ? TextDirection.rtl : TextDirection.ltr;
+
+/// An amount with a Latin unit, such as '82٫5 kg', kept in one piece inside a Persian line. Without this the direction
+/// of the unit pulls in the number that follows it: '63 min · 128' would show as '63 128 · min'.
+String amountText(String s) => jalaliCalendar ? '\u2066$s\u2069' : s;
+
+/// The direction of a [text] that sits in a part of the page running left to right: a Persian line in there ('۲۴ ست')
+/// still has to run right to left. Null, as the place itself runs, for all other texts and languages.
+TextDirection? lineDirection(String text) =>
+    jalaliCalendar && text.contains(_persianLetter) ? TextDirection.rtl : null;
+
+/// The direction of a number with its [unit] in a smaller style behind it, for a [Text.rich] of the two: in Persian
+/// left to right for a Latin unit ('82٫5 kg'), and as the page runs for a Persian one and in other languages.
+TextDirection? amountDirection(String unit) =>
+    jalaliCalendar && !unit.contains(_persianLetter) ? TextDirection.ltr : null;
+
 final _grouped = <String, NumberFormat>{};
 
 String groupedInt(int n) {
   final locale = appLanguage == 'fa' || appLanguage == 'bn' ? 'en' : intlLocale;
-  return (_grouped[locale] ??= NumberFormat.decimalPattern(locale)).format(n);
+  final text = (_grouped[locale] ??= NumberFormat.decimalPattern(locale)).format(n);
+  return appLanguage == 'fa' ? text.replaceAll(',', '٬') : text;
 }
+
+final _decimalPoint = RegExp(r'([0-9۰-۹])\.(?=[0-9۰-۹])');
+final _thousandsComma = RegExp(r'([0-9۰-۹]),(?=[0-9۰-۹]{3}(?![0-9۰-۹]))');
+final _percent = RegExp(r'([0-9۰-۹]\s?)%');
+
+/// Text that leaves the app's own font (notifications, home widgets, copied and shared text): in Persian its digits,
+/// decimal, thousands and percent signs become the Persian characters. Other languages get it back unchanged.
+///
+/// Inside the app this is not needed: the font of the Persian app draws Latin digits as Persian ones.
+String shownDigits(String s) => appLanguage != 'fa'
+    ? s
+    : faDigits(s
+        .replaceAllMapped(_decimalPoint, (m) => '${m[1]}٫')
+        .replaceAllMapped(_thousandsComma, (m) => '${m[1]}٬')
+        .replaceAllMapped(_percent, (m) => '${m[1]}٪'));
 
 const Map<String, Map<String, String>> _catalogNames = {'es': kExerciseNameEs, 'it': kExerciseNameIt, 'pt': kExerciseNamePt, 'ru': kExerciseNameRu, 'uk': kExerciseNameUk, 'zh': kExerciseNameZh};
 const Map<String, Map<String, List<String>>> _catalogSteps = {'es': kExerciseStepsEs, 'it': kExerciseStepsIt, 'pt': kExerciseStepsPt, 'ru': kExerciseStepsRu, 'uk': kExerciseStepsUk, 'vi': kExerciseStepsVi, 'zh': kExerciseStepsZh};
@@ -336,16 +378,29 @@ extension GymL10n on AppLocalizations {
   String weekdayInitial(int w) =>
       _dates((l) => DateFormat('', l)).dateSymbols.NARROWWEEKDAYS[w % 7];
 
-  String monthInitial(int m) =>
-      _dates((l) => DateFormat('', l)).dateSymbols.NARROWMONTHS[m - 1];
+  // Months are numbered 1 to 12 in the calendar of the language: use DateTime.calMonth, never DateTime.month.
 
-  String monthShort(int m) =>
-      _capitalize(_dates(DateFormat.MMM).format(DateTime(2024, m)).replaceAll('.', ''));
+  String monthInitial(int calMonth) => jalaliCalendar
+      ? Jalali.months[calMonth - 1].characters.first
+      : _dates((l) => DateFormat('', l)).dateSymbols.NARROWMONTHS[calMonth - 1];
 
-  String monthInline(int m) => _dates(DateFormat.MMMM).format(DateTime(2024, m));
+  String monthNameAt(int calMonth) => jalaliCalendar
+      ? Jalali.months[calMonth - 1]
+      : _capitalize(_dates(DateFormat.MMMM).format(DateTime(2024, calMonth)));
 
-  String monthName(int m) =>
-      _capitalize(_dates(DateFormat.MMMM).format(DateTime(2024, m)));
+  String monthInlineAt(int calMonth) =>
+      jalaliCalendar ? Jalali.months[calMonth - 1] : _dates(DateFormat.MMMM).format(DateTime(2024, calMonth));
+
+  String monthShort(DateTime d) => jalaliCalendar
+      ? Jalali.fromDate(d).monthName
+      : _capitalize(_dates(DateFormat.MMM).format(DateTime(2024, d.month)).replaceAll('.', ''));
+
+  String monthInline(DateTime d) => monthInlineAt(d.calMonth);
+
+  String monthName(DateTime d) => monthNameAt(d.calMonth);
+
+  /// A day and month in the least room, for chart labels: 16/7, or in Persian ۲۵/۴.
+  String dayMonth(DateTime d) => '${d.calDay}/${d.calMonth}';
 
   String monthYear(DateTime d) {
     if (appLanguage == 'fa') {
@@ -355,9 +410,11 @@ extension GymL10n on AppLocalizations {
     return _capitalize(_dates(DateFormat.yMMMM).format(d));
   }
 
-  String fullDate(DateTime d) => '${weekday(d.weekday)}, ${shortDateYear(d)}';
+  String get _comma => jalaliCalendar ? '،' : ',';
 
-  String longDate(DateTime d) => '${weekday(d.weekday)}, ${shortDate(d)}';
+  String fullDate(DateTime d) => '${weekday(d.weekday)}$_comma ${shortDateYear(d)}';
+
+  String longDate(DateTime d) => '${weekday(d.weekday)}$_comma ${shortDate(d)}';
 
   String shortDate(DateTime d) {
     if (appLanguage == 'fa') {
@@ -366,6 +423,10 @@ extension GymL10n on AppLocalizations {
     }
     return _dates(DateFormat.MMMd).format(d);
   }
+
+  String shortDateTime(DateTime d) => appLanguage == 'fa'
+      ? '${shortDate(d)}، ${clockTime(d)}'
+      : _dates((l) => DateFormat.MMMd(l).add_Hm()).format(d);
 
   String clockTime(DateTime d) => _dates(DateFormat.Hm).format(d);
 

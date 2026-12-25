@@ -56,7 +56,7 @@ class LiveWorkout {
             ? fit.loggedSetLabel(st.logged)
             : fit.isRepsOnly(ex.id)
                 ? '${st.reps} ${t.repsCol.toLowerCase()}'
-                : '${st.reps} × ${fit.weightLabel(st.weight)}';
+                : amountText('${st.reps} × ${fit.weightLabel(st.weight)}');
         detail = '${t.liveSet(pending + 1, ex.sets.length)} · $load';
       }
     }
@@ -75,7 +75,7 @@ class LiveWorkout {
             ('resume', '▶  ${t.liveResume}')
           else ...[
             if (resting) ...[
-              ('add', '+15 s'),
+              ('add', amountText('+15 s')),
               ('skip', '${t.liveSkipRest}  ›'),
             ] else if (pendingIdx >= 0)
               ('done', '✓  ${t.liveDoneSet}')
@@ -96,7 +96,7 @@ class LiveWorkout {
       try {
         await _channel.invokeMethod<void>('update', {
           'exercise': name,
-          'detail': detail,
+          'detail': shownDigits(detail),
           'index': index,
           'total': total,
           'restEnd': resting ? restEnd.millisecondsSinceEpoch : null,
@@ -125,7 +125,7 @@ class LiveWorkout {
       'done': finished,
       'progress': position,
       'chip': paused ? '❚❚' : chip,
-      'flash': flashing ? '+15 s' : null,
+      'flash': flashing ? amountText('+15 s') : null,
       'flashId': _flashes,
       'channel': t.liveChannel,
       'channelWhy': t.liveChannelWhy,

@@ -69,7 +69,7 @@ class RouteStats {
 
   String paceOf(double units, int seconds) {
     if (units <= 0 || seconds <= 0) return '–';
-    if (ride) return '${decimalText((units / (seconds / 3600)).toStringAsFixed(1))} $speedUnit';
+    if (ride) return amountText('${decimalText((units / (seconds / 3600)).toStringAsFixed(1))} $speedUnit');
     final per = (seconds / units).round();
     return '${per ~/ 60}:${(per % 60).toString().padLeft(2, '0')} /$unit';
   }
@@ -81,15 +81,15 @@ class RouteStats {
     if (e == null) return null;
     final k = fit.cardioKcal(session, e);
     if (k == null) return null;
-    return '${k.own ? '' : '≈ '}${fit.energyOf(k.active)} ${fit.energyUnit}';
+    return amountText('${k.own ? '' : '≈ '}${fit.energyOf(k.active)} ${fit.energyUnit}');
   }
 
   List<(String, String)> grid({bool withDistance = true}) => [
-        if (withDistance) (sentenceCase(t.routeDistanceCaps), '$distance $unit'),
-        if (climb > 0) (t.routeClimb, '$climb m'),
+        if (withDistance) (sentenceCase(t.routeDistanceCaps), amountText('$distance $unit')),
+        if (climb > 0) (t.routeClimb, amountText('$climb m')),
         (t.routeMoving, time),
         (paceLabel, pace),
-        if (hrAvg != null) (t.routeHeart, '$hrAvg ${t.routeBpm}'),
+        if (hrAvg != null) (t.routeHeart, amountText('$hrAvg ${t.routeBpm}')),
         if (energy != null) (t.routeEnergy, energy!),
       ];
 }
@@ -723,7 +723,7 @@ class RouteHeroCard extends StatelessWidget {
     final items = <(IconData?, String)>[
       (null, stats.time),
       (null, stats.pace),
-      if (stats.climb > 0) (PhosphorIconsRegular.mountains, '${stats.climb} m'),
+      if (stats.climb > 0) (PhosphorIconsRegular.mountains, amountText('${stats.climb} m')),
       if (stats.hrAvg != null) (PhosphorIconsRegular.heart, '${stats.hrAvg}'),
     ];
     final meta = <InlineSpan>[
@@ -1235,7 +1235,7 @@ class RouteBestsCard extends StatelessWidget {
         if (v != null && (best == null || v < best)) best = v;
       }
       final record = best != null && mine < best;
-      rows.add(row('$km km', routeClock(mine), best == null ? null : routeClock(best), record));
+      rows.add(row(amountText('$km km'), routeClock(mine), best == null ? null : routeClock(best), record));
     }
     var longest = 0.0;
     for (final s in others) {
@@ -1243,8 +1243,8 @@ class RouteBestsCard extends StatelessWidget {
     }
     rows.add(row(
       t.routeLongest,
-      '${stats.distance} ${stats.unit}',
-      longest > 0 ? '${fmt((longest * 100).round() / 100)} ${stats.unit}' : null,
+      amountText('${stats.distance} ${stats.unit}'),
+      longest > 0 ? amountText('${fmt((longest * 100).round() / 100)} ${stats.unit}') : null,
       longest > 0 && stats.shown > longest + 0.005,
     ));
 

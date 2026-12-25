@@ -531,7 +531,13 @@ class _PassEditorState extends State<_PassEditor> {
           keyboardType: numeric ? TextInputType.visiblePassword : TextInputType.text,
           textCapitalization: numeric ? TextCapitalization.characters : TextCapitalization.words,
           cursorColor: gc.accent,
-          style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text, letterSpacing: numeric ? 1.2 : 0),
+          // A pass code is read by a machine: keep it in Latin digits, whatever keyboard typed it.
+          inputFormatters: [
+            if (numeric) TextInputFormatter.withFunction((_, now) => now.copyWith(text: latinDigits(now.text))),
+          ],
+          style: numeric
+              ? AppTheme.latin(AppTheme.f(15, weight: FontWeight.w700, color: gc.text, letterSpacing: 1.2))
+              : AppTheme.f(15, weight: FontWeight.w700, color: gc.text, letterSpacing: 0),
           decoration: InputDecoration(
             border: InputBorder.none,
             hintText: hint,

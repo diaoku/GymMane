@@ -31,6 +31,7 @@ import '../widgets/timer_panel.dart';
 import '../widgets/ui_kit.dart';
 import '../widgets/weight_stack_sheet.dart';
 import 'exercises_screen.dart' show showCreateExerciseSheet;
+import '../widgets/date_picker.dart';
 
 class ExerciseDetailScreen extends StatefulWidget {
   const ExerciseDetailScreen({super.key});
@@ -1304,7 +1305,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
               Text(
                   stack == null
                       ? t.weightStackOff
-                      : '${fit.weightValueFor(id, stack.first)}–${fit.weightValueFor(id, stack.last)} ${fit.unitsFor(id)} · ${t.stackCount(stack.length)}',
+                      : '${amountText('${fit.weightValueFor(id, stack.first)}–${fit.weightValueFor(id, stack.last)} ${fit.unitsFor(id)}')} · ${t.stackCount(stack.length)}',
                   style: AppTheme.f(11.5, weight: FontWeight.w500, color: stack != null ? gc.accent : gc.textSecondary)),
             ]),
           ),
@@ -1330,7 +1331,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         ),
         const SizedBox(width: 12),
         StepperControl(
-          value: secs == 0 ? t.restOff : '$secs s',
+          value: secs == 0 ? t.restOff : amountText('$secs s'),
           minWidth: 44,
           btnSize: 30,
           onDec: () => fit.cycleRepHold(id, -1),
@@ -1356,7 +1357,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         ),
         const SizedBox(width: 12),
         StepperControl(
-          value: step == 0 ? t.restOff : '+$step s',
+          value: step == 0 ? t.restOff : amountText('+$step s'),
           minWidth: 44,
           btnSize: 30,
           onDec: () => fit.cycleHoldStep(id, -1),
@@ -1651,8 +1652,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                       behavior: HitTestBehavior.opaque,
                       onTap: () async {
                         final now = DateTime.now();
-                        final picked = await showDatePicker(
-                          context: sheet,
+                        final picked = await pickDate(
+                          sheet,
                           initialDate: due ?? now.add(const Duration(days: 90)),
                           firstDate: now,
                           lastDate: now.add(const Duration(days: 365 * 3)),

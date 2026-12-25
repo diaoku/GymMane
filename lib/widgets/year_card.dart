@@ -8,8 +8,19 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 
+/// The year whose recap the home screen offers: around the end of December, or around Nowruz in a Jalali calendar
+/// (20 Esfand to 13 Farvardin).
+int? _seasonYear(DateTime now) {
+  if (!jalaliCalendar) return festiveSeasonOf(now);
+  return switch ((now.calMonth, now.calDay)) {
+    (12, >= 20) => now.calYear,
+    (1, <= 13) => now.calYear - 1,
+    _ => null,
+  };
+}
+
 int? yearPillYear() {
-  final season = festiveSeasonOf(seasonNow());
+  final season = _seasonYear(seasonNow());
   if (season == null || !fit.festiveOn) return null;
   return fit.yearRecap(season).workouts > 0 ? season : null;
 }
@@ -36,12 +47,13 @@ class YearPill extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(PhosphorIconsRegular.snowflake, size: 15, color: gc.text),
+                Icon(jalaliCalendar ? PhosphorIconsRegular.flower : PhosphorIconsRegular.snowflake, size: 15, color: gc.text),
                 const SizedBox(width: 6),
                 Text('$year', style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
               ],
             ),
           ),
+          if (!jalaliCalendar)
           PositionedDirectional(
             end: -7,
             top: -18,

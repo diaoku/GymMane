@@ -79,6 +79,11 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
 
   int weekdayAt(int i) => (weekStartDay - 1 + i) % 7 + 1;
 
+  /// Weekdays (1 Monday to 7 Sunday) to list by name: in Persian from the first day of the week on, elsewhere as given.
+  List<int> weekOrder(Iterable<int> days) => jalaliCalendar
+      ? ([...days]..sort((a, b) => ((a - weekStartDay + 7) % 7).compareTo((b - weekStartDay + 7) % 7)))
+      : [...days];
+
   DateTime get weekStartDate => _weekStart;
 
   DateTime weekStartOf(DateTime d) {
@@ -146,18 +151,19 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
       ? Duration.zero
       : Duration(seconds: totalTime.inSeconds ~/ sessions.length);
 
-  int get statsYear => todayDate().year;
+  int get statsYear => todayDate().calYear;
 
   List<int> get sessionsByMonth {
     final out = List.filled(12, 0);
+    final year = statsYear;
     for (final s in sessions) {
-      if (s.dayKey.year == statsYear) out[s.dayKey.month - 1]++;
+      if (s.dayKey.calYear == year) out[s.dayKey.calMonth - 1]++;
     }
     return out;
   }
 
   double get volumeThisYearKg => sessions
-      .where((s) => s.dayKey.year == statsYear)
+      .where((s) => s.dayKey.calYear == statsYear)
       .fold(0.0, (a, s) => a + s.volume);
 
   int get sessionsThisYear => sessionsByMonth.fold(0, (a, b) => a + b);
@@ -265,31 +271,32 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     }
   }
 
-  DateTime historyMonth = DateTime(todayDate().year, todayDate().month);
+  /// A day of the month the history shows; null is the current month. Kept as a day, so that another language
+  /// (and with it another calendar) only moves the month's edges.
+  DateTime? _historyDay;
+
+  DateTime get historyMonth => (_historyDay ?? todayDate()).calMonthStart;
 
   void goHistory({DateTime? month}) {
-    final m = month ?? todayDate();
-    historyMonth = DateTime(m.year, m.month);
+    _historyDay = month;
     pushRoute('history');
   }
 
   bool get historyAtLatest {
-    final now = todayDate();
-    return !historyMonth.isBefore(DateTime(now.year, now.month));
+    return !historyMonth.isBefore(todayDate().calMonthStart);
   }
 
   void shiftHistoryMonth(int delta) {
-    final next = DateTime(historyMonth.year, historyMonth.month + delta);
-    final now = todayDate();
-    if (next.isAfter(DateTime(now.year, now.month))) return;
-    historyMonth = next;
+    final next = historyMonth.calAddMonths(delta);
+    if (next.isAfter(todayDate().calMonthStart)) return;
+    _historyDay = next;
     notifyListeners();
   }
 
   List<LoggedSession> sessionsInMonth(DateTime month) {
     final list = [
       for (final s in sessions)
-        if (s.dayKey.year == month.year && s.dayKey.month == month.month) s,
+        if (s.dayKey.sameCalMonth(month)) s,
     ];
     list.sort((a, b) => b.day.compareTo(a.day));
     return list;
@@ -299,7 +306,7 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     var workouts = 0, seconds = 0, sets = 0;
     var volume = 0.0;
     for (final s in sessions) {
-      if (s.dayKey.year != month.year || s.dayKey.month != month.month) continue;
+      if (!s.dayKey.sameCalMonth(month)) continue;
       workouts++;
       seconds += s.durationSec;
       sets += s.setCount;
@@ -442,9 +449,9 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
       if (x.sec != null && x.reps == 0) return durationLabel(x.sec!);
       if (x.sided) {
         final both = t.sidesReps(x.left!, x.right!);
-        return x.weight > 0 ? '${weightLabel(x.weight)} × $both' : both;
+        return x.weight > 0 ? amountText('${weightLabel(x.weight)} × $both') : both;
       }
-      return x.weight > 0 ? '${weightLabel(x.weight)} × ${x.reps}' : t.repCount(x.reps);
+      return x.weight > 0 ? amountText('${weightLabel(x.weight)} × ${x.reps}') : t.repCount(x.reps);
     }
 
     final kind = switch (x.kind) {
@@ -464,7 +471,7 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     final title = sessionTitle(s);
     final out = [
       ?title,
-      s.durationSec > 0 ? '${t.longDate(s.dayKey)} · ${s.durationSec ~/ 60} min' : t.longDate(s.dayKey),
+      s.durationSec > 0 ? '${t.longDate(s.dayKey)} · ${amountText('${s.durationSec ~/ 60} min')}' : t.longDate(s.dayKey),
     ];
     var reps = 0;
     for (final e in s.exercises) {
@@ -1025,7 +1032,7 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
   }
 
   String bestWorkoutLabel(double score, PrKind kind) => kind == PrKind.weight
-      ? '${fmt(toDisplayWeight(score).roundToDouble())} $units'
+      ? amountText('${fmt(toDisplayWeight(score).roundToDouble())} $units')
       : t.repCount(score.round());
 
   String recordLabel(PersonalRecord r) => switch (r.kind) {
@@ -1040,9 +1047,9 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
       : t.prBestSet;
 
   ({int workouts, double kg, int hours, int records, int bestMonth, int bestCount}) yearRecap(int year) =>
-      _remember(('yearRecap', year), () {
-        final from = DateTime(year);
-        final to = DateTime(year + 1);
+      _remember(('yearRecap', jalaliCalendar, year), () {
+        final from = calYearFirst(year);
+        final to = calYearFirst(year + 1);
         var workouts = 0, seconds = 0;
         var kg = 0.0;
         final perMonth = <int, int>{};
@@ -1051,7 +1058,8 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
           workouts++;
           seconds += s.durationSec;
           kg += s.volume;
-          perMonth[s.dayKey.month] = (perMonth[s.dayKey.month] ?? 0) + 1;
+          final m = s.dayKey.calMonth;
+          perMonth[m] = (perMonth[m] ?? 0) + 1;
         }
         var bestMonth = 0, bestCount = 0;
         perMonth.forEach((m, n) {
@@ -1569,7 +1577,7 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
   }
 
   String setsSummary(List<LoggedSet> sets) =>
-      sets.map((s) => s.rpe == null ? loggedSetLabel(s) : '${loggedSetLabel(s)} ${effortTag(s.rpe!)}').join(' · ');
+      sets.map((s) => s.rpe == null ? loggedSetLabel(s) : amountText('${loggedSetLabel(s)} ${effortTag(s.rpe!)}')).join(' · ');
 
   String loggedSetLabel(LoggedSet s, {String? id}) {
     final km = s.km ?? 0;
@@ -1578,10 +1586,10 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
     final d = id == null ? distanceLabel(km) : distanceLabelFor(id, km);
     if (km > 0) return sec == null ? d : '$d · ${durationLabel(sec)}';
     if (sec != null && s.reps <= 0) {
-      return s.weight > 0 ? '$w × ${durationLabel(sec)}' : durationLabel(sec);
+      return s.weight > 0 ? amountText('$w × ${durationLabel(sec)}') : durationLabel(sec);
     }
     if (s.weight <= 0) return s.sided ? t.sidesReps(s.left!, s.right!) : '${s.reps} ${t.repsCol.toLowerCase()}';
-    return s.sided ? '$w×${t.sidesReps(s.left!, s.right!)}' : '$w×${s.reps}';
+    return s.sided ? amountText('$w×${t.sidesReps(s.left!, s.right!)}') : amountText('$w×${s.reps}');
   }
 
   String? strengthExerciseId;
@@ -1605,26 +1613,28 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
 
   DateTime get recapMonth {
     final now = todayDate();
-    final last = DateTime(now.year, now.month - 1);
-    final early = now.day <= 7 && sessions.any((s) => s.dayKey.year == last.year && s.dayKey.month == last.month);
-    return early ? last : DateTime(now.year, now.month);
+    final last = now.calAddMonths(-1);
+    final early = now.calDay <= 7 && sessions.any((s) => s.dayKey.sameCalMonth(last));
+    return early ? last : now.calMonthStart;
   }
 
-  MonthRecap recapFor(DateTime month) => _remember(('recap', month.year, month.month), () => _recap(month));
+  MonthRecap recapFor(DateTime month) =>
+      _remember(('recap', jalaliCalendar, month.calYear, month.calMonth), () => _recap(month));
 
-  MonthRecap recapForYear(int year) => _remember(('recapYear', year), () => _recap(DateTime(year), year: true));
+  MonthRecap recapForYear(int year) =>
+      _remember(('recapYear', jalaliCalendar, year), () => _recap(calYearFirst(year), year: true));
 
   MonthRecap _recap(DateTime month, {bool year = false}) {
-    final from = year ? DateTime(month.year) : DateTime(month.year, month.month);
-    final to = year ? DateTime(month.year + 1) : DateTime(month.year, month.month + 1);
+    final from = year ? month.calYearStart : month.calMonthStart;
+    final to = year ? calYearFirst(from.calYear + 1) : from.calAddMonths(1);
     final inMonth = [for (final s in sessions) if (!s.dayKey.isBefore(from) && s.dayKey.isBefore(to)) s];
-    final days = <int>{for (final s in inMonth) year ? daysBetween(from, s.dayKey) + 1 : s.dayKey.day};
+    final days = <int>{for (final s in inMonth) year ? daysBetween(from, s.dayKey) + 1 : s.dayKey.calDay};
     final months = List<int>.filled(year ? 12 : 0, 0);
     final monthMinutes = List<int>.filled(year ? 12 : 0, 0);
     if (year) {
       for (final s in inMonth) {
-        months[s.dayKey.month - 1]++;
-        monthMinutes[s.dayKey.month - 1] += s.durationSec ~/ 60;
+        months[s.dayKey.calMonth - 1]++;
+        monthMinutes[s.dayKey.calMonth - 1] += s.durationSec ~/ 60;
       }
     }
     var seconds = 0, sets = 0;

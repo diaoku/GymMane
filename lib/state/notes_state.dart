@@ -10,7 +10,10 @@ mixin NotesState on FitCore, LibraryState {
   DateTime noteDraftDate = DateTime.now();
   NoteKind noteDraftKind = NoteKind.note;
   bool notesAllView = false;
-  DateTime noteMonth = DateTime(todayDate().year, todayDate().month);
+  DateTime _noteMonthDay = todayDate();
+
+  /// The first day of the month the notes calendar shows, in the calendar of the language.
+  DateTime get noteMonth => _noteMonthDay.calMonthStart;
   DateTime noteDay = todayDate();
   int _noteSeq = 0;
 
@@ -121,17 +124,17 @@ mixin NotesState on FitCore, LibraryState {
   }
 
   int get notesInMonth => notesInScope
-      .where((n) => n.date.year == noteMonth.year && n.date.month == noteMonth.month)
+      .where((n) => n.date.sameCalMonth(noteMonth))
       .length;
 
   void showNoteMonth(int delta) {
-    noteMonth = DateTime(noteMonth.year, noteMonth.month + delta);
+    _noteMonthDay = noteMonth.calAddMonths(delta);
     notifyListeners();
   }
 
   void selectNoteDay(DateTime day) {
     noteDay = _dayKey(day);
-    noteMonth = DateTime(noteDay.year, noteDay.month);
+    _noteMonthDay = noteDay;
     notifyListeners();
   }
 
@@ -207,7 +210,7 @@ mixin NotesState on FitCore, LibraryState {
       );
     }
     noteDay = day;
-    noteMonth = DateTime(day.year, day.month);
+    _noteMonthDay = day;
     _persist();
     notifyListeners();
   }
@@ -253,7 +256,7 @@ mixin NotesState on FitCore, LibraryState {
     noteFilter = null;
     notesAllView = all;
     noteDay = todayDate();
-    noteMonth = DateTime(noteDay.year, noteDay.month);
+    _noteMonthDay = noteDay;
     pushRoute('notes');
   }
 

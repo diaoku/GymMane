@@ -347,7 +347,7 @@ class FitState extends FitCore
     currentPlanId = data['planId'] as String? ?? '';
     if (!savedPlans.any((p) => p.id == currentPlanId)) currentPlanId = '';
     final weekStart = data['weekStart'];
-    weekStartDay = SettingsState.weekStarts.contains(weekStart) ? weekStart as int : DateTime.monday;
+    weekStartChoice = SettingsState.weekStartChoiceFrom(weekStart, picked: data['weekStartPicked'] as bool?);
     dayCutoffHour = ((data['dayCutoff'] as num?)?.toInt() ?? 0).clamp(0, kMaxDayCutoff);
     autoAdvance = data['autoAdvance'] as bool? ?? true;
     autoHold = data['autoHold'] as bool? ?? false;
@@ -674,6 +674,7 @@ class FitState extends FitCore
         'heatLabels': heatmapLabels,
         if (hideShots) 'hideShots': true,
         'weekStart': weekStartDay,
+        'weekStartPicked': weekStartChoice != null,
         if (dayCutoffHour > 0) 'dayCutoff': dayCutoffHour,
         'autoAdvance': autoAdvance,
         if (autoHold) 'autoHold': true,
@@ -973,7 +974,7 @@ class FitState extends FitCore
     Beeper.instance.chimeOn = true;
     heatmapLabels = true;
     hideShots = false;
-    weekStartDay = DateTime.monday;
+    weekStartChoice = null;
     dayCutoffHour = 0;
     autoAdvance = true;
     autoHold = false;
@@ -1556,7 +1557,7 @@ class FitState extends FitCore
   String planSummaryText(List<Routine> list) {
     final out = <String>[];
     for (final r in list) {
-      final days = [for (var d = 1; d <= 7; d++) if (plannedOn(d, r.id)) t.weekdayShort(d)];
+      final days = [for (final d in weekOrder([1, 2, 3, 4, 5, 6, 7])) if (plannedOn(d, r.id)) t.weekdayShort(d)];
       out.add(days.isEmpty ? routineTitle(r) : '${routineTitle(r)} · ${days.join(', ')}');
       for (final (:slot, :ex) in routineSlots(r)) {
         final planned = plannedSets(r, slot).where((p) => p.kind != SetKind.warmup).toList();

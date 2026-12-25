@@ -167,7 +167,7 @@ class _MedalSheet extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        Text('${medalShort(value)} / ${medalShort(goal)}',
+        Text(amountText('${medalShort(value)} / ${medalShort(goal)}'),
             style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textTertiary)),
       ],
     );

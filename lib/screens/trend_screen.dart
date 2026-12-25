@@ -182,7 +182,7 @@ class _TrendScreenState extends State<TrendScreen> {
         _ => t.daysAll,
       };
 
-  String _withUnit(TrendSeries s, String v) => s.unit.isEmpty ? v : '$v ${s.unit}';
+  String _withUnit(TrendSeries s, String v) => s.unit.isEmpty ? v : amountText('$v ${s.unit}');
 
   void _setPick(int i) {
     if (i == _pick) return;
@@ -243,7 +243,7 @@ class _TrendScreenState extends State<TrendScreen> {
     Color tone(double d) => !s.judged || d.abs() < 1e-9
         ? gc.textSecondary
         : ((s.lowerIsBetter ? d < 0 : d > 0) ? gc.sage : gc.textSecondary);
-    String signed(double d) => '${d >= 0 ? '+' : '−'}${_withUnit(s, s.format(d.abs()))}';
+    String signed(double d) => amountText('${d >= 0 ? '+' : '−'}${_withUnit(s, s.format(d.abs()))}');
     final head = <Widget>[
       if (widget.series.length > 1) ...[
         const SizedBox(height: 4),
@@ -464,7 +464,7 @@ class _TrendScreenState extends State<TrendScreen> {
     final day = dayOf(d);
     if (day == today) return t.noteToday;
     if (day == DateTime(today.year, today.month, today.day - 1)) return t.noteYesterday;
-    return d.year == now.year ? t.shortDate(d) : t.shortDateYear(d);
+    return d.calYear == now.calYear ? t.shortDate(d) : t.shortDateYear(d);
   }
 
   Widget _card(GymColors gc, List<Widget> rows) => Container(
@@ -716,7 +716,7 @@ class _BigTrendPainter extends CustomPainter {
   final int? touch;
 
   TextPainter _text(String s) =>
-      TextPainter(text: TextSpan(text: s, style: label), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+      TextPainter(text: TextSpan(text: s, style: label), textDirection: chartTextDirection(s), textScaler: scaler)..layout();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -820,7 +820,7 @@ class _BigTrendPainter extends CustomPainter {
     if (ticks.length > 1) {
       final dim = label.copyWith(color: label.color?.withValues(alpha: 0.8));
       TextPainter small(String t) =>
-          TextPainter(text: TextSpan(text: t, style: dim), textDirection: TextDirection.ltr, textScaler: scaler)..layout();
+          TextPainter(text: TextSpan(text: t, style: dim), textDirection: chartTextDirection(t), textScaler: scaler)..layout();
       final a = small(ticks.first.text), b = small(ticks.last.text);
       final y = size.height - a.height - 2;
       a.paint(canvas, Offset(16, y));

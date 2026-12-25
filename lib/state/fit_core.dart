@@ -236,7 +236,12 @@ abstract class FitCore extends ChangeNotifier {
   String lengthUnits = '';
   double stepKg = 2.5;
   double stepLb = 5;
-  int weekStartDay = DateTime.monday;
+  /// The first day of the week the person picked; null follows the language: Saturday in Persian, Monday elsewhere.
+  int? weekStartChoice;
+
+  int get weekStartDay => weekStartChoice ?? (jalaliCalendar ? DateTime.saturday : DateTime.monday);
+
+  set weekStartDay(int day) => weekStartChoice = day;
   bool _loading = false;
   Timer? _saveDebounce;
 
@@ -409,7 +414,7 @@ abstract class FitCore extends ChangeNotifier {
 
   double fromDisplayWeight(double shown) => isLb ? shown / _lbPerKg : shown;
 
-  String weightLabel(double kg) => '${fmt(_roundWeight(toDisplayWeight(kg)))} $units';
+  String weightLabel(double kg) => amountText('${fmt(_roundWeight(toDisplayWeight(kg)))} $units');
 
   String weightValue(double kg) => fmt(_roundWeight(toDisplayWeight(kg)));
 
@@ -450,7 +455,7 @@ abstract class FitCore extends ChangeNotifier {
     return v >= 1000 ? groupedInt(v.round()) : fmt(v);
   }
 
-  String volumeLabel(double kg) => '${volumeValue(kg)} $volumeUnit';
+  String volumeLabel(double kg) => amountText('${volumeValue(kg)} $volumeUnit');
 
   static const _kmPerMile = 1.609344;
 
@@ -462,7 +467,7 @@ abstract class FitCore extends ChangeNotifier {
 
   String distanceValue(double km) => fmt((toDisplayKm(km) * 100).round() / 100);
 
-  String distanceLabel(double km) => '${distanceValue(km)} $distanceUnit';
+  String distanceLabel(double km) => amountText('${distanceValue(km)} $distanceUnit');
 
   double get distanceStep => 0.1;
 
@@ -476,7 +481,8 @@ abstract class FitCore extends ChangeNotifier {
 
   String distanceValueFor(String id, double km) => fmt((toDisplayKmFor(id, km) * 100).round() / 100);
 
-  String distanceLabelFor(String id, double km) => '${distanceValueFor(id, km)} ${distanceUnitFor(id)}';
+  String distanceLabelFor(String id, double km) =>
+      amountText('${distanceValueFor(id, km)} ${distanceUnitFor(id)}');
 
   void setExerciseDistance(String id, String unit) {
     unit == distanceUnit ? exerciseDistance.remove(id) : exerciseDistance[id] = unit;

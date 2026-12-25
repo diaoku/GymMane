@@ -1,3 +1,4 @@
+import '../l10n/calendar.dart';
 import 'day_clock.dart';
 import 'route_track.dart';
 
@@ -500,7 +501,7 @@ class MonthRecap {
 
   int get avgMinutes => workouts == 0 ? 0 : seconds ~/ 60 ~/ workouts;
 
-  DateTime get end => year ? DateTime(month.year + 1) : DateTime(month.year, month.month + 1);
+  DateTime get end => year ? calYearFirst(month.calYear + 1) : month.calAddMonths(1);
 
   bool get empty => workouts == 0;
 }

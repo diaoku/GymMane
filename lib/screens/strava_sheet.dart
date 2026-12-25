@@ -45,7 +45,7 @@ class _StravaSheetState extends State<_StravaSheet> {
     }
     _day = list.isEmpty ? null : _key(list.first.day);
     final base = _day ?? todayDate();
-    _month = DateTime(base.year, base.month);
+    _month = base.calMonthStart;
   }
 
   @override
@@ -100,7 +100,7 @@ class _StravaSheetState extends State<_StravaSheet> {
 
   Widget _calendar(GymColors gc) {
     final today = _key(todayDate());
-    final days = DateTime(_month.year, _month.month + 1, 0).day;
+    final days = _month.calMonthLength;
     final lead = (_month.weekday - fit.weekStartDay + 7) % 7;
     return Column(children: [
       Row(children: [
@@ -127,7 +127,7 @@ class _StravaSheetState extends State<_StravaSheet> {
             Expanded(child: () {
               final n = row * 7 + col - lead + 1;
               if (n < 1 || n > days) return const SizedBox(height: 48);
-              return _cell(gc, DateTime(_month.year, _month.month, n), today);
+              return _cell(gc, _month.calDayOfMonth(n), today);
             }()),
         ]),
     ]);
@@ -138,7 +138,7 @@ class _StravaSheetState extends State<_StravaSheet> {
         label: label,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _month = DateTime(_month.year, _month.month + step)),
+          onTap: () => setState(() => _month = _month.calAddMonths(step)),
           child: Container(
             width: 34,
             height: 34,
@@ -172,7 +172,7 @@ class _StravaSheetState extends State<_StravaSheet> {
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: day == today && !on ? gc.border : Colors.transparent),
           ),
-          child: Text('${day.day}',
+          child: Text('${day.calDay}',
               style: AppTheme.f(14,
                   weight: has ? FontWeight.w800 : FontWeight.w500,
                   color: on
@@ -200,7 +200,7 @@ class _StravaSheetState extends State<_StravaSheet> {
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.f(14.5, weight: FontWeight.w700, color: gc.text)),
               const SizedBox(height: 3),
-              Text('${t.setCount(s.setCount)}${minutes > 0 ? ' · $minutes min' : ''}',
+              Text('${t.setCount(s.setCount)}${minutes > 0 ? ' · ${amountText('$minutes min')}' : ''}',
                   style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
             ]),
           ),

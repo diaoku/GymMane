@@ -860,7 +860,7 @@ void showCreateExerciseSheet(BuildContext context,
                       ),
                       if (!all)
                         Pill(
-                          label: '+${rest.length}',
+                          label: amountText('+${rest.length}'),
                           bg: Colors.transparent,
                           fg: gc.accent,
                           onTap: () => setSheet(() => allEquipment = true),

@@ -100,7 +100,7 @@ class ToolDetailScreen extends StatelessWidget {
 
         return (t.toolTitle('bmi'), fmt(fit.bmiVal), t.bmiCategory(fit.bmiCat));
       case 'cal':
-        return (t.toolTitle('cal'), '${fit.tdee} kcal', t.toolResultHint('cal'));
+        return (t.toolTitle('cal'), amountText('${fit.tdee} kcal'), t.toolResultHint('cal'));
       case 'bf':
         return (t.toolTitle('bf'), '${fmt(fit.bfVal)}%', t.toolResultHint('bf'));
       case 'plate':
@@ -347,11 +347,11 @@ class ToolDetailScreen extends StatelessWidget {
           ),
         );
     return Row(children: [
-      card(t.macroProtein, '${fit.calProtein}g'),
+      card(t.macroProtein, amountText('${fit.calProtein}g')),
       const SizedBox(width: 10),
-      card(t.macroCarbs, '${fit.calCarbs}g'),
+      card(t.macroCarbs, amountText('${fit.calCarbs}g')),
       const SizedBox(width: 10),
-      card(t.macroFat, '${fit.calFat}g'),
+      card(t.macroFat, amountText('${fit.calFat}g')),
     ]);
   }
 
@@ -391,7 +391,7 @@ class ToolDetailScreen extends StatelessWidget {
           const SizedBox(height: 10),
           Row(children: [
             for (final v in bars) ...[
-              opt('${fmt(v)} ${fit.units}', current == v, () => fit.setPlateBar(v)),
+              opt(amountText('${fmt(v)} ${fit.units}'), current == v, () => fit.setPlateBar(v)),
               const SizedBox(width: 8),
             ],
             opt(own ? ltr('${fmt(current)} ${fit.units}') : t.custom, own,
@@ -450,7 +450,7 @@ class ToolDetailScreen extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('${fmt(p.weight)} ${fit.units}', style: AppTheme.f(14, weight: FontWeight.w600, color: gc.text)),
+                    Text(amountText('${fmt(p.weight)} ${fit.units}'), style: AppTheme.f(14, weight: FontWeight.w600, color: gc.text)),
                     Text(t.perSideCount(p.count), style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary)),
                   ],
                 ),
@@ -458,7 +458,7 @@ class ToolDetailScreen extends StatelessWidget {
           if (loadable < target - 0.01)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Text(t.plateAchievable('${fmt(loadable)} ${fit.units}'),
+              child: Text(t.plateAchievable(amountText('${fmt(loadable)} ${fit.units}')),
                   style: AppTheme.f(12, weight: FontWeight.w500, color: gc.brass)),
             ),
           _plateSource(context, gc),
@@ -488,14 +488,14 @@ class ToolDetailScreen extends StatelessWidget {
                       style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary)),
                   if (plates.isNotEmpty) ...[
                     const SizedBox(height: 3),
-                    Text(plates.map((p) => p.count == 1 ? fmt(p.weight) : '${fmt(p.weight)}×${p.count}').join(' · '),
+                    Text(plates.map((p) => p.count == 1 ? fmt(p.weight) : amountText('${fmt(p.weight)}×${p.count}')).join(' · '),
                         style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary)),
                   ],
                 ],
               ),
             ),
             const SizedBox(width: 12),
-            Text('${fmt(weight)} ${fit.units}', style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
+            Text(amountText('${fmt(weight)} ${fit.units}'), style: AppTheme.f(17, weight: FontWeight.w800, color: gc.text)),
           ],
         ),
       ),
@@ -534,7 +534,7 @@ class ToolDetailScreen extends StatelessWidget {
                       ]),
                     ),
                     const SizedBox(width: 10),
-                    Text('${fmt(sets[i].weight)} ${fit.units}', style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
+                    Text(amountText('${fmt(sets[i].weight)} ${fit.units}'), style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
                   ],
                 ),
               ),
@@ -587,7 +587,7 @@ class ToolDetailScreen extends StatelessWidget {
             ToolRow(
                 label: t.rampPct,
                 control: StepperControl(
-                    value: '${step.$1} %',
+                    value: amountText('${step.$1} %'),
                     onDec: () => fit.setRampStep(i, pct: step.$1 - 5),
                     onInc: () => fit.setRampStep(i, pct: step.$1 + 5))),
             const SizedBox(height: 10),
@@ -647,7 +647,7 @@ void showPlateSheet(BuildContext context, double displayTarget, {double? startBa
               const SizedBox(height: 16),
               SheetTitle(t.toolTitle('plate')),
               const SizedBox(height: 4),
-              Text('${fmt(displayTarget)} ${fit.units}',
+              Text(amountText('${fmt(displayTarget)} ${fit.units}'),
                   textAlign: TextAlign.center,
                   style: AppTheme.f(30, weight: FontWeight.w700, color: gc.ember)),
               const SizedBox(height: 18),
@@ -680,7 +680,7 @@ void showPlateSheet(BuildContext context, double displayTarget, {double? startBa
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('${fmt(p.weight)} ${fit.units}',
+                        Text(amountText('${fmt(p.weight)} ${fit.units}'),
                             style: AppTheme.f(14, weight: FontWeight.w600, color: gc.text)),
                         Text(t.perSideCount(p.count), style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary)),
                       ],
@@ -688,7 +688,7 @@ void showPlateSheet(BuildContext context, double displayTarget, {double? startBa
                   ),
               if (loadable < displayTarget - 0.01) ...[
                 const SizedBox(height: 2),
-                Text(t.plateAchievable('${fmt(loadable)} ${fit.units}'),
+                Text(t.plateAchievable(amountText('${fmt(loadable)} ${fit.units}')),
                     style: AppTheme.f(12, weight: FontWeight.w500, color: gc.brass)),
               ],
               const SizedBox(height: 18),

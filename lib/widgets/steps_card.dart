@@ -11,7 +11,7 @@ import 'entrance.dart';
 import 'glass.dart';
 import 'ui_kit.dart';
 
-String stepCount(int n) => NumberFormat.decimalPattern(intlLocale).format(n);
+String stepCount(int n) => jalaliCalendar ? groupedInt(n) : NumberFormat.decimalPattern(intlLocale).format(n);
 
 class StepsCard extends StatelessWidget {
   const StepsCard({super.key});

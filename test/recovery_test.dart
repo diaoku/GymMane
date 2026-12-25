@@ -176,13 +176,15 @@ void main() {
     });
 
     test('lo editado va en la copia de seguridad', () {
+      // Once: the first day of the week depends on the language, which the backup brings back.
+      final when = on(-1, 6, 21);
       final e = fit.addRecovery(kind: 'breath', sec: 300, pattern: 'box', holds: [40]);
       fit.addRecovery(
         kind: 'breath',
         sec: e.sec,
         pattern: e.pattern,
         holds: e.holds,
-        date: on(-1, 6, 21),
+        date: when,
         feel: 5,
         replacing: e,
       );
@@ -191,7 +193,7 @@ void main() {
       fit.applyBackup(saved);
       final back = fit.recovery.single;
       expect(back.id, e.id);
-      expect(back.date, on(-1, 6, 21));
+      expect(back.date, when);
       expect(back.pattern, 'box');
       expect(back.holds, [40]);
       expect(back.feel, 5);

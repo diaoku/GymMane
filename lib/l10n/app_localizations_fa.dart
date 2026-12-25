@@ -2740,7 +2740,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String heightCm(int n) {
-    return '$n cm';
+    return '\u2066$n cm\u2069';
   }
 
   @override
@@ -3617,7 +3617,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String levelUpBody(int reps, String name) {
-    return 'دو تمرین پشت سر هم ۳×$reps در $name. آماده‌ی قدم بعدی هستی؟';
+    return 'دو تمرین پشت سر هم \u2066۳×$reps\u2069 در $name. آماده‌ی قدم بعدی هستی؟';
   }
 
   @override
@@ -4039,7 +4039,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get wilksExplain =>
-      'فرمول کلاسیک پاورلیفتینگ. DOTS در ۲۰۲۰ جایگزینش شد، اما هنوز بسیاری از مسابقات و رده‌بندی‌ها از آن استفاده می‌کنند.';
+      'فرمول کلاسیک پاورلیفتینگ. DOTS در سال ۱۳۹۹ جایگزینش شد، اما هنوز بسیاری از مسابقات و رده‌بندی‌ها از آن استفاده می‌کنند.';
 
   @override
   String get toolNameFfmi => 'FFMI';
@@ -4322,7 +4322,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String waterTapHint(String amount) {
-    return 'روی لیوان بزن: + $amount';
+    return 'روی لیوان بزن: \u2066+ $amount\u2069';
   }
 
   @override
@@ -4402,12 +4402,12 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String ofGoal(int goal, String unit) {
-    return 'از $goal $unit';
+    return 'از \u2066$goal $unit\u2069';
   }
 
   @override
   String per100(String unit) {
-    return 'برای ۱۰۰ $unit';
+    return 'برای \u2066۱۰۰ $unit\u2069';
   }
 
   @override
@@ -4787,7 +4787,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String per100Line(String energy, String unit) {
-    return '$energy برای ۱۰۰ $unit';
+    return '$energy برای \u2066۱۰۰ $unit\u2069';
   }
 
   @override
@@ -5560,7 +5560,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String trainAgainAfter(int n) {
-    return '+$n ساعت';
+    return '\u2066+$n\u2069 ساعت';
   }
 
   @override
@@ -5591,7 +5591,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String historyMore(int n) {
-    return '+$n بیشتر';
+    return '\u2066+$n\u2069 بیشتر';
   }
 
   @override
@@ -6237,7 +6237,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String holdProgressOn(int s) {
-    return '+$s ثانیه هر بار که همهٔ ست‌ها را نگه داری';
+    return '\u2066+$s\u2069 ثانیه هر بار که همهٔ ست‌ها را نگه داری';
   }
 
   @override
@@ -7124,7 +7124,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String insightLoad(int pct) {
-    return '$pct % ست بیشتر از هفته معمولت. حواست به ریکاوری باشد.';
+    return '$pct٪ ست بیشتر از هفته معمولت. حواست به ریکاوری باشد.';
   }
 
   @override
@@ -7144,7 +7144,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String insightStronger(String name, int pct) {
-    return '$name: $pct % قوی‌تر از ماه پیش.';
+    return '$name: $pct٪ قوی‌تر از ماه پیش.';
   }
 
   @override
@@ -7632,7 +7632,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get deloadHint =>
-      'هر چند هفته یک هفته سبک‌تر برای ریکاوری: نصف ست‌ها و ۱۰ % وزن کمتر. آن هفته در اضافه‌بار حساب نمی‌شود.';
+      'هر چند هفته یک هفته سبک‌تر برای ریکاوری: نصف ست‌ها و ۱۰٪ وزن کمتر. آن هفته در اضافه‌بار حساب نمی‌شود.';
 
   @override
   String get deloadRowHint => 'هر چند هفته یک هفته سبک';
@@ -7641,7 +7641,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get deloadNow => 'هفته دیلود';
 
   @override
-  String get deloadNowHint => 'امروز نصف ست‌ها و ۱۰ % وزن کمتر';
+  String get deloadNowHint => 'امروز نصف ست‌ها و ۱۰٪ وزن کمتر';
 
   @override
   String deloadIn(int weeks) {
@@ -7985,7 +7985,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get repsMaxTitle => 'تکرار تا';
 
   @override
-  String get repsRangeHint => 'تکرارها را نگه دار تا بازه‌ای مثل ۸-۱۲ تعیین کنی.';
+  String get repsRangeHint => 'تکرارها را نگه دار تا بازه‌ای مثل ۸ تا ۱۲ تعیین کنی.';
 
   @override
   String get repsRangeClear => 'حذف بازه';
@@ -8334,7 +8334,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get helpSupersetA => 'در ویرایشگر روتین، روی پیوند بین دو حرکت بزن تا به هم وصل شوند.';
 
   @override
-  String get helpRangeQ => 'بازهٔ تکرار مثل ۸-۱۲ را چطور تنظیم کنم؟';
+  String get helpRangeQ => 'بازهٔ تکرار مثل ۸ تا ۱۲ را چطور تنظیم کنم؟';
 
   @override
   String get helpRangeA => 'در ویرایشگر روتین، تکرارها را لمس طولانی کن.';

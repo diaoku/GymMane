@@ -403,7 +403,7 @@ class HomeScreen extends StatelessWidget {
   }
 
   String _todayLabel() {
-    if (!fit.festive) return t.today;
+    if (!fit.festive || jalaliCalendar) return t.today;
     final d = seasonNow();
     return switch ((d.month, d.day)) {
       (12, 24) => t.festiveEve,
@@ -422,7 +422,7 @@ class HomeScreen extends StatelessWidget {
     final total = fit.totalOn(now);
     final water = fit.waterOn(now);
     if (total.isEmpty && water == 0) return t.nutritionHomeEmpty;
-    return t.nutritionHomeDetail('${fit.energyOf(total.kcal)} ${fit.energyUnit}', total.protein.round());
+    return t.nutritionHomeDetail(amountText('${fit.energyOf(total.kcal)} ${fit.energyUnit}'), total.protein.round());
   }
 
   Widget _heading(GymColors gc, String title, {VoidCallback? onMore}) {

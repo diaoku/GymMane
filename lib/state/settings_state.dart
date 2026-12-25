@@ -78,7 +78,8 @@ mixin SettingsState on FitCore, ToolsState, LibraryState {
     final from = deloadFrom;
     if (deloadEvery <= 0 || from == null) return -1;
     final day = dayOf(from);
-    final start = shiftDays(day, -(day.weekday - 1));
+    final first = jalaliCalendar ? weekStartDay : DateTime.monday;
+    final start = shiftDays(day, -((day.weekday - first + 7) % 7));
     final today = todayDate();
     return (today.difference(start).inDays / 7).floor();
   }
@@ -834,6 +835,11 @@ mixin SettingsState on FitCore, ToolsState, LibraryState {
   }
 
   static const weekStarts = [DateTime.monday, DateTime.saturday, DateTime.sunday];
+
+  /// Files from before 'weekStartPicked' always held a day, Monday when nobody had chosen one. So their Saturday or
+  /// Sunday is a real choice, and their Monday means "not chosen".
+  static int? weekStartChoiceFrom(Object? saved, {required bool? picked}) =>
+      saved is int && weekStarts.contains(saved) && (picked ?? saved != DateTime.monday) ? saved : null;
 
   static const kgSteps = [0.5, 1.0, 1.25, 2.0, 2.5, 5.0];
   static const lbSteps = [1.0, 2.5, 5.0, 10.0];

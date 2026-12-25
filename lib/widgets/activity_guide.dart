@@ -20,7 +20,7 @@ class ActivityGuide extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 10),
-        Text('${t.activityHint(value)} · ×${decimalText('$value')}', style: hint),
+        Text('${t.activityHint(value)} · ${amountText('×${decimalText('$value')}')}', style: hint),
         if (suggested != null && suggested != value)
           GestureDetector(
             behavior: HitTestBehavior.opaque,

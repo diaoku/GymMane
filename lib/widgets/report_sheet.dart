@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import 'glass.dart';
 import 'liquid_notch.dart';
 import 'ui_kit.dart';
+import 'date_picker.dart';
 
 void showReportSheet(BuildContext context) {
   showAppSheet<void>(
@@ -58,7 +59,7 @@ class _ReportSheetState extends State<ReportSheet> {
 
   Future<void> _copy(RangeReport report) async {
     HapticFeedback.mediumImpact();
-    await Clipboard.setData(ClipboardData(text: reportMarkdown(reportBlocks(report, _kind))));
+    await Clipboard.setData(ClipboardData(text: shownDigits(reportMarkdown(reportBlocks(report, _kind)))));
     if (!mounted) return;
     final gc = context.gc;
     showNotchToast(context, t.copiedDone, subtitle: t.reportCopyMarkdown, icon: PhosphorIconsRegular.copy, accent: gc.accent);
@@ -79,8 +80,8 @@ class _ReportSheetState extends State<ReportSheet> {
   Future<void> _pickRange() async {
     final now = DateTime.now();
     final first = fit.sessions.isEmpty ? DateTime(now.year - 1) : fit.sessions.first.day;
-    final picked = await showDateRangePicker(
-      context: context,
+    final picked = await pickDateRange(
+      context,
       firstDate: DateTime(first.year, first.month, first.day).subtract(const Duration(days: 365)),
       lastDate: todayDate(),
       initialDateRange: _range,
@@ -226,10 +227,10 @@ class _ReportSheetState extends State<ReportSheet> {
             if (lifting && r.records.isNotEmpty) line(PhosphorIconsRegular.trophy, t.reportRecordsLine(r.records.length)),
             if (lifting && r.lifts.isNotEmpty) line(PhosphorIconsRegular.barbell, t.reportLiftsLine(r.lifts.length)),
             if (r.weightFrom != null && r.weightTo != null)
-              line(PhosphorIconsRegular.scales, '${fit.weightLabel(r.weightFrom!)} → ${fit.weightLabel(r.weightTo!)}'),
+              line(PhosphorIconsRegular.scales, amountText('${fit.weightLabel(r.weightFrom!)} → ${fit.weightLabel(r.weightTo!)}')),
             if (food != null && _kind != ReportKind.training)
               line(PhosphorIconsRegular.forkKnife,
-                  t.reportFoodLine('${fit.energyOf(food.kcal)} ${fit.energyUnit}', food.protein.round(), food.days)),
+                  t.reportFoodLine(amountText('${fit.energyOf(food.kcal)} ${fit.energyUnit}'), food.protein.round(), food.days)),
             if (lifting && (r.sleep != null || r.energy != null))
               line(PhosphorIconsRegular.moon, [
                 if (r.sleep != null) '${t.checkInSleep} ${decimalText(r.sleep!.toStringAsFixed(1))}',

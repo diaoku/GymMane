@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'rolling_text.dart';
@@ -65,7 +66,7 @@ class TimerPanel extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  _nudge(gc, '−15', onMinus),
+                  _nudge(gc, amountText('−15'), onMinus),
                   Expanded(
                     child: Container(
                       height: 40,
@@ -80,7 +81,7 @@ class TimerPanel extends StatelessWidget {
                           style: AppTheme.f(11, weight: FontWeight.w800, color: gc.text, letterSpacing: 2)),
                     ),
                   ),
-                  _nudge(gc, '+15', onPlus),
+                  _nudge(gc, amountText('+15'), onPlus),
                 ],
               ),
             ),

@@ -29,9 +29,9 @@ String recoveryKindDesc(String kind) => switch (kind) {
       _ => t.recoveryDescBreath,
     };
 
-String _minutes(int sec) => sec < 60 ? clockOf(sec) : '${(sec / 60).round()} min';
+String _minutes(int sec) => sec < 60 ? clockOf(sec) : amountText('${(sec / 60).round()} min');
 
-String _temp(double c) => fit.isLb ? '${(c * 9 / 5 + 32).round()} °F' : '${c.round()} °C';
+String _temp(double c) => fit.isLb ? amountText('${(c * 9 / 5 + 32).round()} °F') : amountText('${c.round()} °C');
 
 String recoveryDetail(RecoveryEntry e) {
   final parts = <String>[
@@ -570,7 +570,7 @@ class _RecoverySheetState extends State<_RecoverySheet> {
     final f = _fields[i];
     final on = i == _active;
     final unit = _unit(f);
-    final value = unit.isEmpty ? _show(f) : '${_show(f)} $unit';
+    final value = unit.isEmpty ? _show(f) : amountText('${_show(f)} $unit');
     return Semantics(
       button: true,
       selected: on,

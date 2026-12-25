@@ -418,9 +418,9 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
 
   String amountLabel(double grams, bool liquid) {
     final unit = liquid ? 'ml' : 'g';
-    if (!isLb) return '${fmt(grams.round().toDouble())} $unit';
+    if (!isLb) return amountText('${fmt(grams.round().toDouble())} $unit');
     final oz = liquid ? 29.5735 : 28.3495;
-    return '${fmt((grams / oz * 10).round() / 10)} ${liquid ? 'fl oz' : 'oz'}';
+    return amountText('${fmt((grams / oz * 10).round() / 10)} ${liquid ? 'fl oz' : 'oz'}');
   }
 
   String servingLabel(FoodEntry e) {
@@ -802,9 +802,9 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
   }
 
   String waterLabel(int ml) {
-    if (isLb) return '${(ml / 29.5735).round()} fl oz';
-    if (ml >= 1000) return '${fmt((ml / 10).round() / 100)} L';
-    return '$ml ml';
+    if (isLb) return amountText('${(ml / 29.5735).round()} fl oz');
+    if (ml >= 1000) return amountText('${fmt((ml / 10).round() / 100)} L');
+    return amountText('$ml ml');
   }
 
   String waterValue(int ml) => isLb ? '${(ml / 29.5735).round()}' : fmt((ml / 10).round() / 100);
@@ -1735,7 +1735,7 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
   String suppAmountLabel(double amount, String unit) {
     final word = suppUnitLabel(unit, amount);
     final n = amount >= 1000 && amount == amount.roundToDouble() ? groupedInt(amount.round()) : fmt((amount * 100).round() / 100);
-    return word.isEmpty ? n : '$n $word';
+    return word.isEmpty ? n : amountText('$n $word');
   }
 
   String suppDoseLabel(Supplement s) => s.amount == null ? s.dose : suppAmountLabel(s.amount!, s.unit);
@@ -1831,7 +1831,8 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
     final now = _dayKey(today ?? todayDate());
     final starts = _suppStarts(id);
     var due = 0, taken = 0;
-    for (var d = DateTime(month.year, month.month, 1); d.month == month.month && !d.isAfter(now); d = shiftDays(d, 1)) {
+    final end = month.calAddMonths(1);
+    for (var d = month.calMonthStart; d.isBefore(end) && !d.isAfter(now); d = shiftDays(d, 1)) {
       final c = _suppDay(d, starts);
       due += c.due;
       taken += c.taken;
@@ -1841,8 +1842,7 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
 
   List<({int due, int taken})> suppMonthDays(DateTime month, {String? id}) {
     final starts = _suppStarts(id);
-    final count = DateTime(month.year, month.month + 1, 0).day;
-    return [for (var i = 1; i <= count; i++) _suppDay(DateTime(month.year, month.month, i), starts)];
+    return [for (var i = 1; i <= month.calMonthLength; i++) _suppDay(month.calDayOfMonth(i), starts)];
   }
 
   int suppTakenTotal(String id) => supplementsTaken.values.where((v) => v.contains(id)).length;

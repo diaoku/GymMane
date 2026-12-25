@@ -141,6 +141,9 @@ void main() {
   });
 
   test('the year recap covers the whole year and compares with the one before', () {
+    // About the Gregorian year, not the Jalali one.
+    fit.setLanguage('en');
+    addTearDown(() => fit.setLanguage('fa'));
     fit.sessions.addAll([
       lift(DateTime(2025, 6, 10, 19), [('EIeI8Vf', 50)]),
       lift(DateTime(2026, 1, 5, 19), [('EIeI8Vf', 60)]),

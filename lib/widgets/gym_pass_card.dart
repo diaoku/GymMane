@@ -69,7 +69,7 @@ class PassCode extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(code,
                 maxLines: 1,
-                style: AppTheme.f(13, weight: FontWeight.w700, color: Colors.black, letterSpacing: 2.2)
+                style: AppTheme.latin(AppTheme.f(13, weight: FontWeight.w700, color: Colors.black, letterSpacing: 2.2))
                     .copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
           ),
         ],

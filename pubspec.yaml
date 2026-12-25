@@ -103,6 +103,21 @@ flutter:
           weight: 800
         - asset: assets/fonts/Vazirmatn-Black.ttf
           weight: 900
+    # Vazirmatn whose Latin digits look Persian, for the Persian app (assets/fonts/persian_digits_font.py).
+    - family: VazirmatnFa
+      fonts:
+        - asset: assets/fonts/VazirmatnFa-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/VazirmatnFa-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/VazirmatnFa-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/VazirmatnFa-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/VazirmatnFa-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/VazirmatnFa-Black.ttf
+          weight: 900
     - family: Anton
       fonts:
         - asset: assets/fonts/Anton-Regular.ttf

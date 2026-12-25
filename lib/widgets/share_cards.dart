@@ -106,6 +106,7 @@ class ShareCard extends StatelessWidget {
                                 style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textSecondary)),
                         ],
                       ),
+                      textDirection: unit == null ? null : amountDirection(unit),
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -245,7 +246,7 @@ class ShareCard extends StatelessWidget {
         ),
         if (delta != null) ...[
           const SizedBox(height: 8),
-          Text('${delta > 0 ? '+' : ''}${fmt(delta)} ${fit.units}',
+          Text(amountText('${delta > 0 ? '+' : ''}${fmt(delta)} ${fit.units}'),
               style: AppTheme.f(20, weight: FontWeight.w700, color: gc.accent)),
         ],
         const SizedBox(height: 16),

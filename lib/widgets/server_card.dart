@@ -58,7 +58,7 @@ class _ServerCardState extends State<ServerCard> {
           const SizedBox(height: 6),
           Ltr(
             child: SelectableText(_folder,
-                style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text, height: 1.35)),
+                style: AppTheme.latin(AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text, height: 1.35))),
           ),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: 6),

@@ -244,7 +244,7 @@ class _GuidedTimerState extends State<GuidedTimer> {
                     style: AppTheme.f(12, weight: FontWeight.w800, color: tone, letterSpacing: 1.6)),
                 const SizedBox(height: 4),
                 Ltr(
-                  child: Text(over ? '+${clockOf(at.into)}' : clockOf(at.left),
+                  child: Text(over ? amountText('+${clockOf(at.into)}') : clockOf(at.left),
                       style: AppTheme.f(50, weight: FontWeight.w800, color: gc.text, height: 1.05)),
                 ),
                 if (rounds > 1) ...[
@@ -260,7 +260,7 @@ class _GuidedTimerState extends State<GuidedTimer> {
       const SizedBox(height: 8),
       Center(
         child: Ltr(
-          child: Text(over ? clockOf(e) : '${clockOf(e)} / ${clockOf(clock.total)}',
+          child: Text(over ? clockOf(e) : amountText('${clockOf(e)} / ${clockOf(clock.total)}'),
               style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textTertiary)),
         ),
       ),
@@ -506,7 +506,7 @@ class _BreathSheetState extends State<_BreathSheet> with SingleTickerProviderSta
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: SegToggle([
-              for (final m in _lengths) SegOption('$m min', m == _minutes, () => setState(() => _minutes = m)),
+              for (final m in _lengths) SegOption(amountText('$m min'), m == _minutes, () => setState(() => _minutes = m)),
             ]),
           )
         else
@@ -536,7 +536,7 @@ class _BreathSheetState extends State<_BreathSheet> with SingleTickerProviderSta
         final p = (ms % _breathMs) / _breathMs;
         final scale = p < 0.5 ? _scale('in', p * 2) : _scale('out', (p - 0.5) * 2);
         body = Column(children: [
-          _circle(gc, scale, t.breathFast, '${math.min(_breaths, ms ~/ _breathMs + 1)} / $_breaths'),
+          _circle(gc, scale, t.breathFast, amountText('${math.min(_breaths, ms ~/ _breathMs + 1)} / $_breaths')),
           Text(t.recoveryRoundOf(_round + 1, _rounds), style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textTertiary)),
         ]);
       case _Step.hold:

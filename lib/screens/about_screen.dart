@@ -161,7 +161,7 @@ class AboutScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(100),
                   ),
                   child: Text(t.version(kAppVersion),
-                      style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textSecondary)),
+                      style: AppTheme.latin(AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textSecondary))),
                 ),
               ],
             ),

@@ -1,3 +1,4 @@
+import '../l10n/jalali.dart';
 import 'dart:math' as math;
 
 extension type const Meal(String id) {
@@ -514,7 +515,7 @@ const _suppUnitWords = {
 };
 
 ({double amount, String unit})? parseSuppDose(String text) {
-  final m = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([^\d\s].*)?$').firstMatch(text.trim().toLowerCase());
+  final m = RegExp(r'^(\d+(?:[.,]\d+)?)\s*([^\d\s].*)?$').firstMatch(latinNumbers(text).trim().toLowerCase());
   if (m == null) return null;
   final amount = double.tryParse(m.group(1)!.replaceAll(',', '.'));
   if (amount == null || amount <= 0) return null;

@@ -105,6 +105,9 @@ void main() {
     });
 
     test('height reads in feet and inches for imperial users', () {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       fit.setUnits('lb');
       expect(fit.heightLabel(175), '5′ 9″');
       fit.setUnits('kg');

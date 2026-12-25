@@ -551,7 +551,7 @@ class _FoodTile extends StatelessWidget {
             style: AppTheme.f(11.5, weight: FontWeight.w700, color: gc.text, height: 1.2)),
         const SizedBox(height: 2),
         Text(
-          '${f.approx ? '≈ ' : ''}${_energy(f.macros.kcal)}${f.isLibrary ? ' · 100 ${_unitOf(f.liquid)}' : ''}',
+          '${f.approx ? '≈ ' : ''}${_energy(f.macros.kcal)}${f.isLibrary ? ' · ${amountText('100 ${_unitOf(f.liquid)}')}' : ''}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTheme.f(10, weight: FontWeight.w600, color: gc.textTertiary),
@@ -645,7 +645,7 @@ class _FoodInfoSheet extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: 3),
-            Text(sum <= 0 ? '—' : '${(p.$1 / sum * 100).round()} %',
+            Text(sum <= 0 ? '—' : amountText('${(p.$1 / sum * 100).round()} %'),
                 style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
           ]),
         );
@@ -687,7 +687,7 @@ class _FoodInfoSheet extends StatelessWidget {
       ),
       if (f.isLibrary && f.portion != null && f.portionGrams > 0)
         fact(PhosphorIconsBold.forkKnife, t.typicalServing,
-            '${portionName(f.portion!)} · ${f.portionGrams.round()} $unit · ${_energy(m.kcal * f.portionGrams / f.grams)}'),
+            '${portionName(f.portion!)} · ${amountText('${f.portionGrams.round()} $unit')} · ${_energy(m.kcal * f.portionGrams / f.grams)}'),
       if (f.canCook) fact(PhosphorIconsBold.cookingPot, t.cookedLabel, t.cookedYieldLine(fmt(f.cookedYield))),
       const SizedBox(height: 12),
       _ValueRows(
@@ -936,15 +936,15 @@ class _ValueRows extends StatelessWidget {
         ]),
         const SizedBox(height: 4),
         row(sentenceCase(t.kcalLabel), _energy(per.kcal), gc.text),
-        row(sentenceCase(t.macroProtein), '${_g(per.protein)} g', gc.protein),
-        row(sentenceCase(t.macroCarbs), '${_g(per.carbs)} g', gc.carbs),
-        row(sentenceCase(t.macroFat), '${_g(per.fat)} g', gc.fat),
-        if (per.fiber > 0) row(t.fiberLabel, '${_g(per.fiber)} g', gc.sage),
-        if (per.sugar > 0) row(t.sugarLabel, '${_g(per.sugar)} g', gc.warn),
-        if (per.sodium > 0) row(t.sodiumLabel, '${per.sodium.round()} mg', gc.info),
-        if (per.chol > 0) row(t.cholesterolLabel, '${per.chol.round()} mg', gc.textSecondary),
-        if (per.iron > 0) row(t.ironLabel, '${fmt((per.iron * 10).round() / 10)} mg', gc.danger),
-        if (per.potassium > 0) row(t.potassiumLabel, '${per.potassium.round()} mg', gc.sage),
+        row(sentenceCase(t.macroProtein), amountText('${_g(per.protein)} g'), gc.protein),
+        row(sentenceCase(t.macroCarbs), amountText('${_g(per.carbs)} g'), gc.carbs),
+        row(sentenceCase(t.macroFat), amountText('${_g(per.fat)} g'), gc.fat),
+        if (per.fiber > 0) row(t.fiberLabel, amountText('${_g(per.fiber)} g'), gc.sage),
+        if (per.sugar > 0) row(t.sugarLabel, amountText('${_g(per.sugar)} g'), gc.warn),
+        if (per.sodium > 0) row(t.sodiumLabel, amountText('${per.sodium.round()} mg'), gc.info),
+        if (per.chol > 0) row(t.cholesterolLabel, amountText('${per.chol.round()} mg'), gc.textSecondary),
+        if (per.iron > 0) row(t.ironLabel, amountText('${fmt((per.iron * 10).round() / 10)} mg'), gc.danger),
+        if (per.potassium > 0) row(t.potassiumLabel, amountText('${per.potassium.round()} mg'), gc.sage),
       ]),
     );
   }
@@ -1250,8 +1250,8 @@ class _EntrySheetState extends State<_EntrySheet> {
 
   Future<void> _pickDay() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await pickDate(
+      context,
       initialDate: _day,
       firstDate: DateTime(now.year - 5),
       lastDate: shiftDays(todayDate(), NutritionState.kNutritionDaysAhead),
@@ -1497,7 +1497,7 @@ class _NumberField extends StatelessWidget {
             child: TextField(
               controller: controller,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+              inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9۰-۹٠-٩.,٫]'))],
               style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text),
               cursorColor: color,
               decoration: InputDecoration(
@@ -1519,7 +1519,7 @@ class _NumberField extends StatelessWidget {
   }
 }
 
-double _read(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.')) ?? 0;
+double _read(TextEditingController c) => parseNumber(c.text) ?? 0;
 
 String _seed(double v) => v <= 0 ? '' : fmt((v * 10).round() / 10);
 
@@ -1563,7 +1563,7 @@ class _MacroInputs extends StatelessWidget {
                       Icon(PhosphorIconsBold.calculator, size: 14, color: typed > 0 ? gc.warn : gc.textTertiary),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(t.kcalFromMacros('$est ${fit.energyUnit}'),
+                        child: Text(t.kcalFromMacros(amountText('$est ${fit.energyUnit}')),
                             style: AppTheme.f(12, weight: FontWeight.w600, color: typed > 0 ? gc.warn : gc.textSecondary)),
                       ),
                       GestureDetector(
@@ -1739,7 +1739,7 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
         ),
         SegToggle([
           SegOption(t.perServingShort, !_per100, () => _setPer100(false)),
-          SegOption('100 ${_unitOf(false)}', _per100, () => _setPer100(true)),
+          SegOption(amountText('100 ${_unitOf(false)}'), _per100, () => _setPer100(true)),
         ], hPad: 11, vPad: 5, fontSize: 11.5),
       ]),
       const SizedBox(height: 8),
@@ -2415,7 +2415,7 @@ class _FoodEditorState extends State<_FoodEditor> with _StickerDrafts {
         ),
         SegToggle([
           SegOption(t.perServingShort, !_per100, () => _setPer100(false)),
-          SegOption('100 ${_unitOf(_liquid)}', _per100, () => _setPer100(true)),
+          SegOption(amountText('100 ${_unitOf(_liquid)}'), _per100, () => _setPer100(true)),
         ], hPad: 11, vPad: 5, fontSize: 11.5),
       ]),
       const SizedBox(height: 8),
@@ -2500,7 +2500,7 @@ class _FoodEditorState extends State<_FoodEditor> with _StickerDrafts {
           ml: _water,
           onChanged: (v) => setState(() => _water = v),
           suggest: () {
-            final g = double.tryParse(_grams.text.replaceAll(',', '.')) ?? 0;
+            final g = parseNumber(_grams.text) ?? 0;
             final ml = _liquid && g > 0 ? (g * _k).round() : 0;
             return ml > 0 ? ml : (_shake ? 400 : 250);
           },

@@ -349,7 +349,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),
                 child: Text(
-                  armed ? t.recapRelease : t.recapPull(t.monthInline(fit.recapMonth.month)),
+                  armed ? t.recapRelease : t.recapPull(t.monthInline(fit.recapMonth)),
                   key: ValueKey(armed),
                   textAlign: TextAlign.center,
                   style: AppTheme.f(15, weight: FontWeight.w800, color: armed ? gc.text : gc.textSecondary),
@@ -365,7 +365,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
   Widget _year(GymColors gc) {
     final months = fit.sessionsByMonth;
     final peak = months.fold(1, math.max);
-    final thisMonth = todayDate().month;
+    final thisMonth = todayDate().calMonth;
     final best = fit.bestMonthThisYear;
     final lifted = fit.liftedSpanOf(fit.volumeThisYearKg);
 
@@ -394,7 +394,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: months[m - 1] > 0 ? () => fit.goHistory(month: DateTime(DateTime.now().year, m)) : null,
+                      onTap: months[m - 1] > 0 ? () => fit.goHistory(month: calYearFirst(fit.statsYear, m)) : null,
                       child: TweenAnimationBuilder<double>(
                       tween: Tween(begin: 0, end: months[m - 1] / peak),
                       duration: Duration(milliseconds: 650 + m * 35),
@@ -438,7 +438,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
               children: [
                 Text('${t.yearBestMonth} · ',
                     style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary)),
-                Text(t.monthName(best),
+                Text(t.monthNameAt(best),
                     style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textSecondary)),
               ],
             ),
@@ -565,7 +565,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     final cells = [
       (PhosphorIconsRegular.barbell, '${fit.totalSessions}', t.statWorkouts),
       (PhosphorIconsRegular.timer, '${fit.trainedSpan.$1} ${fit.trainedSpan.$2}', ''),
-      (PhosphorIconsRegular.trendUp, '${fit.liftedSpan.$1} ${fit.liftedSpan.$2}', ''),
+      (PhosphorIconsRegular.trendUp, amountText('${fit.liftedSpan.$1} ${fit.liftedSpan.$2}'), ''),
       if (fit.gamification) (PhosphorIconsRegular.medal, t.levelShort(fit.athleteLevel), ''),
       (PhosphorIconsRegular.scales, fit.weightLabel(fit.profile.weightKg), ''),
     ];

@@ -107,8 +107,8 @@ class _MonthCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final now = fit.monthSummary(month);
-    final before = fit.monthSummary(DateTime(month.year, month.month - 1));
-    final trained = {for (final s in fit.sessionsInMonth(month)) s.dayKey.day};
+    final before = fit.monthSummary(month.calAddMonths(-1));
+    final trained = {for (final s in fit.sessionsInMonth(month)) s.dayKey.calDay};
     final hours = now.seconds ~/ 3600;
     final minutes = (now.seconds % 3600) ~/ 60;
     return Container(
@@ -127,7 +127,7 @@ class _MonthCard extends StatelessWidget {
         const SizedBox(height: 16),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _stat(gc, '${now.workouts}', t.statWorkouts.toUpperCase(), now.workouts - before.workouts),
-          _stat(gc, hours > 0 ? '${hours}h ${minutes.toString().padLeft(2, '0')}' : '${minutes}m', t.timeCaps, null),
+          _stat(gc, hours > 0 ? amountText('${hours}h ${minutes.toString().padLeft(2, '0')}') : amountText('${minutes}m'), t.timeCaps, null),
           _stat(gc, '${now.sets}', t.setsCaps, null),
           _stat(gc, fit.volumeLabel(now.volume), t.volume, null),
         ]),
@@ -187,8 +187,8 @@ class _MonthCard extends StatelessWidget {
 
   Widget _calendar(BuildContext context, GymColors gc, Set<int> trained) {
     final today = todayDate();
-    final first = DateTime(month.year, month.month);
-    final days = DateTime(month.year, month.month + 1, 0).day;
+    final first = month.calMonthStart;
+    final days = month.calMonthLength;
     final lead = (first.weekday - fit.weekStartDay + 7) % 7;
     return Column(children: [
       Row(children: [
@@ -206,7 +206,7 @@ class _MonthCard extends StatelessWidget {
             Expanded(child: () {
               final n = row * 7 + col - lead + 1;
               if (n < 1 || n > days) return const SizedBox(height: 40);
-              final day = DateTime(month.year, month.month, n);
+              final day = month.calDayOfMonth(n);
               final on = trained.contains(n);
               final isToday = DateUtils.isSameDay(day, today);
               final future = day.isAfter(today);
@@ -262,7 +262,7 @@ class WorkoutHistoryCard extends StatelessWidget {
         .formatTimeOfDay(start, alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
     final meta = [
       clock,
-      if (s.durationSec >= 60) '${(s.durationSec / 60).round()} min',
+      if (s.durationSec >= 60) amountText('${(s.durationSec / 60).round()} min'),
       if (s.hrAvg != null) '\u2665 ${s.hrAvg} · ${t.hrMaxShort(s.hrMax ?? s.hrAvg!)}',
     ].join(' · ');
     final shown = s.exercises.take(4).toList();
@@ -281,7 +281,7 @@ class WorkoutHistoryCard extends StatelessWidget {
               child: Column(children: [
                 Text(t.weekdayShort(s.dayKey.weekday).toUpperCase(),
                     style: AppTheme.f(9, weight: FontWeight.w800, color: gc.accent, letterSpacing: 0.8)),
-                Text('${s.dayKey.day}', style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text, height: 1.15)),
+                Text('${s.dayKey.calDay}', style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text, height: 1.15)),
               ]),
             ),
             const SizedBox(width: 12),

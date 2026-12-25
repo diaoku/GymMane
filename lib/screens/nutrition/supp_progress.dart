@@ -18,7 +18,7 @@ class _SuppProgressSheet extends StatefulWidget {
 
 class _SuppProgressSheetState extends State<_SuppProgressSheet> {
   late String? _id = widget.initial;
-  late DateTime _month = DateTime(todayDate().year, todayDate().month);
+  late DateTime _month = todayDate().calMonthStart;
 
   void _pick(String? id) {
     if (id == _id) return;
@@ -28,7 +28,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
 
   void _shift(int by) {
     HapticFeedback.selectionClick();
-    setState(() => _month = DateTime(_month.year, _month.month + by));
+    setState(() => _month = _month.calAddMonths(by));
   }
 
   @override
@@ -44,7 +44,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
     final month = fit.suppMonth(_month, id: _id);
     final pct = month.due == 0 ? null : (month.taken * 100 / month.due).round();
     final now = todayDate();
-    final thisMonth = _month.year == now.year && _month.month == now.month;
+    final thisMonth = _month.sameCalMonth(now);
     return _sheetFrame(context, [
       SheetTitle(t.suppProgressTitle, subtitle: one?.name ?? t.suppProgressAll),
       const SizedBox(height: 16),
@@ -66,7 +66,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
         const SizedBox(width: 8),
         Expanded(child: _stat(gc, t.suppStreakBest, t.suppDaysN(streak.best))),
         const SizedBox(width: 8),
-        Expanded(child: _stat(gc, thisMonth ? t.suppThisMonth : t.monthName(_month.month), pct == null ? '–' : '$pct %')),
+        Expanded(child: _stat(gc, thisMonth ? t.suppThisMonth : t.monthName(_month), pct == null ? '–' : amountText('$pct %'))),
       ]),
       const SizedBox(height: 18),
       Container(
@@ -139,7 +139,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
   Widget _calendar(GymColors gc) {
     final days = fit.suppMonthDays(_month, id: _id);
     final start = fit.weekStartDay;
-    final lead = (DateTime(_month.year, _month.month, 1).weekday - start + 7) % 7;
+    final lead = (_month.weekday - start + 7) % 7;
     final today = todayDate();
     final cells = <Widget>[
       for (var i = 0; i < 7; i++)
@@ -148,7 +148,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
               style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary)),
         ),
       for (var i = 0; i < lead; i++) const SizedBox.shrink(),
-      for (var i = 0; i < days.length; i++) _day(gc, DateTime(_month.year, _month.month, i + 1), days[i], today),
+      for (var i = 0; i < days.length; i++) _day(gc, _month.calDayOfMonth(i + 1), days[i], today),
     ];
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth / 7;
@@ -162,7 +162,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
     final done = c.due > 0 && c.taken >= c.due;
     final partial = c.due > 0 && c.taken > 0 && !done;
     final missed = c.due > 0 && c.taken == 0 && !future && !isToday;
-    final label = Text('${d.day}',
+    final label = Text('${d.calDay}',
         style: AppTheme.f(12, weight: FontWeight.w700, color: done ? gc.bg : (c.due == 0 || future ? gc.textTertiary : gc.text)));
     return Center(
       child: AspectRatio(
@@ -213,7 +213,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
     final total = fit.suppTakenTotal(s.id);
     final last30 = fit.suppAdherence(id: s.id);
     final rows = [
-      if (since != null) (t.suppSince, since.year == DateTime.now().year ? t.shortDate(since) : t.shortDateYear(since)),
+      if (since != null) (t.suppSince, since.calYear == DateTime.now().calYear ? t.shortDate(since) : t.shortDateYear(since)),
       (t.suppTotalTakes, groupedInt(total)),
       if (last30.due > 0) (t.suppLast30, t.suppTakenOf(last30.taken, last30.due)),
       if (s.until != null) (t.suppEnds, t.shortDate(s.until!)),
@@ -260,7 +260,7 @@ class _SuppProgressSheetState extends State<_SuppProgressSheet> {
                         style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text)),
                   ),
                   const SizedBox(width: 8),
-                  Text(share == null ? '–' : '${(share * 100).round()} %',
+                  Text(share == null ? '–' : amountText('${(share * 100).round()} %'),
                       style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
                 ]),
                 const SizedBox(height: 6),

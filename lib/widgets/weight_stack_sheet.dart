@@ -39,7 +39,7 @@ class _WeightStackSheetState extends State<_WeightStackSheet> {
   String _shown(double kg) => fit.weightValueFor(widget.id, kg);
 
   double? _read(TextEditingController c) {
-    final v = double.tryParse(c.text.trim().replaceAll(',', '.'));
+    final v = parseNumber(c.text);
     return v == null || v <= 0 ? null : fit.fromShownFor(widget.id, v);
   }
 

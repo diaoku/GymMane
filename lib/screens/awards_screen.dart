@@ -90,6 +90,8 @@ class _AwardsScreenState extends State<AwardsScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Ltr(child: Row(
+                  // In Persian on the side of the label, or the number would touch the percentage next to it.
+                  mainAxisAlignment: jalaliCalendar ? MainAxisAlignment.end : MainAxisAlignment.start,
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
                   children: [
@@ -104,7 +106,7 @@ class _AwardsScreenState extends State<AwardsScreen> {
                     style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
               ]),
             ),
-            Text('${total == 0 ? 0 : (won * 100 / total).round()} %',
+            Text(amountText('${total == 0 ? 0 : (won * 100 / total).round()} %'),
                 style: AppTheme.f(15, weight: FontWeight.w800, color: gc.accent)),
           ],
         ),
@@ -214,7 +216,7 @@ class _AwardsScreenState extends State<AwardsScreen> {
                   Text(
                     won && at != null
                         ? t.shortDateYear(at)
-                        : '${medalShort(fit.awardValue(id))} / ${medalShort(fit.awardGoal(id))}',
+                        : amountText('${medalShort(fit.awardValue(id))} / ${medalShort(fit.awardGoal(id))}'),
                     style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary),
                   ),
                 ],

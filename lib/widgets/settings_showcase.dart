@@ -114,7 +114,7 @@ Widget _chips(GymColors gc, List<String> labels, {int on = 0, double h = 96}) =>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
               decoration: BoxDecoration(color: i == on ? gc.text : gc.bgRaised, borderRadius: BorderRadius.circular(100)),
-              child: Text(l, style: AppTheme.f(13, weight: FontWeight.w800, color: i == on ? gc.bg : gc.textSecondary)),
+              child: Text(_say(l), style: AppTheme.f(13, weight: FontWeight.w800, color: i == on ? gc.bg : gc.textSecondary)),
             ),
         ]),
       ),
@@ -196,13 +196,20 @@ class _Tile extends StatelessWidget {
       ));
 }
 
+/// A sample value, written the Persian way in Persian: '3,9 t' and '8 432' are the European one.
+String _say(String v) => jalaliCalendar && v.contains(RegExp('[0-9]')) && !v.contains(RegExp('[\u0621-\u06D3]'))
+    ? amountText(v
+        .replaceAllMapped(RegExp(r'(\d),(?=\d)'), (m) => '${m[1]}٫')
+        .replaceAllMapped(RegExp(r'(\d)[ \u00a0](?=\d{3}\b)'), (m) => '${m[1]}٬'))
+    : v;
+
 Widget _kicker(GymColors gc, String text) => Text(text.toUpperCase(),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.3));
 
 Widget _big(GymColors gc, String text, {double size = 30, Color? color}) =>
-    Text(text, maxLines: 1, style: AppTheme.f(size, weight: FontWeight.w800, color: color ?? gc.text, height: 1.05));
+    Text(_say(text), maxLines: 1, style: AppTheme.f(size, weight: FontWeight.w800, color: color ?? gc.text, height: 1.05));
 
 Widget _iconTile(GymColors gc, IconData icon, String value, String label, Color tone, {double? h}) => _Tile(
       w: 150,
@@ -237,7 +244,7 @@ Widget _exerciseList(GymColors gc, int from, {List<String> sets = const ['3 × 8
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
           ),
           const SizedBox(width: 8),
-          Text(sets[i % sets.length], style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textTertiary)),
+          Text(_say(sets[i % sets.length]), style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textTertiary)),
         ]),
     ]),
   );
@@ -334,14 +341,16 @@ Widget _macros(GymColors gc, List<(String, double, Color)> rows) => _Tile(
               ),
             ),
             const SizedBox(width: 10),
-            Text('${(v * 100).round()} %', style: AppTheme.f(12, weight: FontWeight.w800, color: gc.text)),
+            Text(amountText('${(v * 100).round()} %'), style: AppTheme.f(12, weight: FontWeight.w800, color: gc.text)),
           ]),
       ]),
     );
 
 const _sample = 'Aa';
+const _load = '80 kg × 8';
 
-String _letter(int weekday) => t.weekdayShort(weekday).characters.first.toUpperCase();
+/// The letter of the [n]th day of a sample week: from Monday, in Persian from the first day of the person's week.
+String _letter(int n) => t.weekdayShort(jalaliCalendar ? fit.weekdayAt(n - 1) : n).characters.first.toUpperCase();
 
 class _Ring extends StatelessWidget {
   const _Ring({required this.value, required this.color, required this.child, this.size = 110});
@@ -458,7 +467,7 @@ class AlertsShowcase extends StatelessWidget {
       icon: PhosphorIconsFill.barbell,
       tone: gc.accent,
       title: t.catalogName('EIeI8Vf', 'Barbell Bench Press'),
-      body: '${t.liveSet(3, 4)} · 80 kg × 8',
+      body: '${t.liveSet(3, 4)} · ${amountText(_load)}',
       when: t.liveChannel,
       extra: Padding(
         padding: const EdgeInsets.only(top: 12),
@@ -526,7 +535,7 @@ class AlertsShowcase extends StatelessWidget {
         ]),
         const Spacer(),
         Text(t.suppCreatine, maxLines: 1, style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
-        Text('5 g', style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textTertiary)),
+        Text(_say('5 g'), style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textTertiary)),
       ]),
     );
     final fast = _Tile(
@@ -855,7 +864,7 @@ class LookShowcase extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final now = DateTime.now();
-    final first = DateTime(now.year, now.month, now.day - now.weekday + 1 - 7 * 15);
+    final first = DateTime(now.year, now.month, now.day - (now.weekday - (jalaliCalendar ? fit.weekStartDay : DateTime.monday) + 7) % 7 - 7 * 15);
     Widget swatch(GymColors c) => Container(
           width: 34,
           height: 60,

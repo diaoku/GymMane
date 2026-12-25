@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
@@ -35,7 +34,7 @@ void showAutoBackupSheet(BuildContext context) {
     if (b.failed) return t.autoBackupLost;
     final at = b.lastAt;
     if (at == null) return t.autoBackupNever;
-    return t.autoBackupLast(DateFormat.MMMd(intlLocale).add_Hm().format(at));
+    return t.autoBackupLast(t.shortDateTime(at));
   }
 
   final modes = [

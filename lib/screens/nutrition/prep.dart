@@ -78,12 +78,12 @@ class _BatchCard extends StatelessWidget {
           const Spacer(),
           Text.rich(TextSpan(children: [
             TextSpan(
-                text: _amount(b.leftGrams, false).split(' ').first,
+                text: _amount(b.leftGrams, false).split(' ').first.replaceAll('\u2066', ''),
                 style: AppTheme.f(22, weight: FontWeight.w800, color: gc.text, height: 1)),
             TextSpan(
                 text: ' / ${_amount(b.totalGrams, false)}',
                 style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textSecondary)),
-          ])),
+          ]), textDirection: amountDirection('')),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
@@ -330,7 +330,7 @@ class _BatchLogSheetState extends State<_BatchLogSheet> {
           Row(children: [
             for (final s in shares)
               Expanded(
-                child: _chip(gc, (s - _share).abs() < 0.001, s == 1 ? t.prepAll : '${(s * 100).round()} %',
+                child: _chip(gc, (s - _share).abs() < 0.001, s == 1 ? t.prepAll : amountText('${(s * 100).round()} %'),
                     _amount(b.leftGrams * s, false), () => setState(() => _share = s)),
               ),
           ])
@@ -425,7 +425,7 @@ class _DayStrip extends StatelessWidget {
               child: Column(children: [
                 Text(label(d),
                     style: AppTheme.f(12, weight: FontWeight.w800, color: d == value ? gc.accent : gc.text)),
-                Text('${d.day}',
+                Text('${d.calDay}',
                     style: AppTheme.f(10, weight: FontWeight.w600, color: gc.textTertiary)),
               ]),
             ),

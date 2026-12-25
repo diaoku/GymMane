@@ -216,7 +216,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
   }
 
   Future<void> _copy() async {
-    await Clipboard.setData(ClipboardData(text: fit.planRequestText()));
+    await Clipboard.setData(ClipboardData(text: latinNumbers(fit.planRequestText())));
     if (!mounted) return;
     showNotchToast(context, t.copiedDone,
         subtitle: t.aiStepAsk, icon: PhosphorIconsFill.copy, accent: context.gc.sage);
@@ -224,7 +224,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
 
   Future<void> _export() async {
     try {
-      await shareFile('gymmane-exercises.txt', utf8Bytes(fit.planRequestText()),
+      await shareFile('gymmane-exercises.txt', utf8Bytes(latinNumbers(fit.planRequestText())),
           mime: 'text/plain', subject: 'GymMane exercises');
     } catch (_) {}
   }
@@ -246,7 +246,7 @@ class _AiPlanScreenState extends State<AiPlanScreen> {
     final raw = _answer.text;
     if (raw.trim().isEmpty) return;
     FocusScope.of(context).unfocus();
-    final plans = parsePlan(raw);
+    final plans = parsePlan(latinNumbers(raw));
     if (plans.isEmpty) {
       setState(() {
         _unreadable = true;

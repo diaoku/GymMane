@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:share_plus/share_plus.dart';
@@ -886,7 +885,7 @@ class _StickerEditorState extends State<StickerEditor> with SingleTickerProvider
             const SizedBox(height: 12),
             Text(t.stickerMakingVideo, style: AppTheme.f(13, weight: FontWeight.w700, color: Colors.white)),
             const SizedBox(height: 2),
-            Text('${((_progress ?? 0) * 100).round()} %',
+            Text(amountText('${((_progress ?? 0) * 100).round()} %'),
                 style: AppTheme.f(12, weight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.7))
                     .copyWith(fontFeatures: const [ui.FontFeature.tabularFigures()])),
           ]),
@@ -991,7 +990,7 @@ class _Sticker extends StatelessWidget {
 
   String get _dateLine {
     final d = session.date;
-    return '${t.longDate(d)} · ${DateFormat.Hm(intlLocale).format(d)}';
+    return '${t.longDate(d)} · ${t.clockTime(d)}';
   }
 
   String get _duration => durationClock(session.durationSec);
@@ -1280,7 +1279,7 @@ class _Sticker extends StatelessWidget {
             const SizedBox(height: 7),
           ],
           if (more > 0) ...[
-            Text('+$more', style: _s(12, FontWeight.w700, alpha: 0.7)),
+            Text(amountText('+$more'), style: _s(12, FontWeight.w700, alpha: 0.7)),
             const SizedBox(height: 7),
           ],
           Container(height: 1, color: color.withValues(alpha: 0.3)),

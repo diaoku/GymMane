@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../l10n/l10n.dart';
 import '../models/nutrition.dart';
 import '../services/food_library.dart';
 import '../services/media_store.dart';
@@ -1039,7 +1040,7 @@ class _ValueLinePainter extends CustomPainter {
   static const _top = 30.0, _bottom = 26.0;
 
   TextPainter _text(String s, TextStyle style) =>
-      TextPainter(text: TextSpan(text: s, style: style), textDirection: TextDirection.ltr)..layout();
+      TextPainter(text: TextSpan(text: s, style: style), textDirection: chartTextDirection(s))..layout();
 
   @override
   void paint(Canvas canvas, Size size) {

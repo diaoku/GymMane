@@ -28,7 +28,7 @@ Future<void> sharePlan(List<Routine> routines, {String? title}) async {
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
     await shareFile('gymmane-${slug.isEmpty ? 'plan' : slug}.json', utf8Bytes(fit.exportPlanJson(routines)),
-        mime: 'application/json', text: '${fit.planSummaryText(routines)}\n\n${t.shareMessage(name)}', subject: name);
+        mime: 'application/json', text: '${shownDigits(fit.planSummaryText(routines))}\n\n${t.shareMessage(name)}', subject: name);
   } catch (_) {}
 }
 
@@ -80,7 +80,7 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
   }
 
   void _parse() {
-    final plans = _text.text.trim().isEmpty ? const <PlanRoutine>[] : parsePlan(_text.text);
+    final plans = _text.text.trim().isEmpty ? const <PlanRoutine>[] : parsePlan(latinNumbers(_text.text));
     setState(() {
       _plans = plans;
       _schedule = plans.any((p) => p.days.isNotEmpty) && fit.weeklyPlan.isEmpty;
@@ -125,7 +125,7 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
     Navigator.of(context).pop();
   }
 
-  String _days(List<int> days) => days.map(t.weekdayShort).join(', ');
+  String _days(List<int> days) => fit.weekOrder(days).map(t.weekdayShort).join(', ');
 
   @override
   Widget build(BuildContext context) {

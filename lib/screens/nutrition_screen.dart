@@ -19,6 +19,7 @@ import '../services/sticker_cutout.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/date_picker.dart';
 import '../widgets/entrance.dart';
 import '../widgets/charts.dart';
 import '../widgets/dialogs.dart';
@@ -120,7 +121,7 @@ Future<void> _copyDay(BuildContext context) async {
       : more;
   if (full == null || !context.mounted) return;
   HapticFeedback.lightImpact();
-  await Clipboard.setData(ClipboardData(text: dayMarkdown(day, full: full)));
+  await Clipboard.setData(ClipboardData(text: shownDigits(dayMarkdown(day, full: full))));
   if (!context.mounted) return;
   showNotchToast(context, t.copiedDone, subtitle: _dayName(day), icon: PhosphorIconsRegular.copy, accent: gc.accent);
 }
@@ -555,7 +556,7 @@ class _DayDot extends StatelessWidget {
         : pct >= 0.9
             ? gc.sage
             : gc.accent;
-    final label = Text('${day.day}',
+    final label = Text('${day.calDay}',
         style: AppTheme.f(13,
             weight: FontWeight.w800, color: selected ? gc.onEmber : (future ? gc.textTertiary : gc.text)));
     return AnimatedContainer(
@@ -678,9 +679,9 @@ Widget _macroSummary(BuildContext context, Macros m) {
     child: Column(children: [
       Row(children: [
         cell(fit.energyUnit.toUpperCase(), '${fit.energyOf(m.kcal)}', gc.text),
-        cell(t.macroProtein, '${_g(m.protein)} g', gc.protein),
-        cell(t.macroCarbs, '${_g(m.carbs)} g', gc.carbs),
-        cell(t.macroFat, '${_g(m.fat)} g', gc.fat),
+        cell(t.macroProtein, amountText('${_g(m.protein)} g'), gc.protein),
+        cell(t.macroCarbs, amountText('${_g(m.carbs)} g'), gc.carbs),
+        cell(t.macroFat, amountText('${_g(m.fat)} g'), gc.fat),
       ]),
       if (m.hasExtras || (fit.trackerOn(Tracker.minerals) && m.hasMinerals)) ...[
         const SizedBox(height: 10),

@@ -180,7 +180,7 @@ Future<({double? value, bool switched})> askNumberOr(
   Future<void>.delayed(const Duration(milliseconds: 600), controller.dispose);
 
   if (raw == _switchMode) return (value: null, switched: true);
-  return (value: double.tryParse((raw ?? '').trim().replaceAll(',', '.')), switched: false);
+  return (value: parseNumber(raw ?? ''), switched: false);
 }
 
 Future<NoteLink?> askLink(BuildContext context, {NoteLink? initial}) async {
@@ -237,7 +237,7 @@ Future<NoteLink?> askLink(BuildContext context, {NoteLink? initial}) async {
                 controller: url,
                 keyboardType: TextInputType.url,
                 autocorrect: false,
-                style: AppTheme.s(15, color: gc.text),
+                style: AppTheme.latin(AppTheme.s(15, color: gc.text)),
                 cursorColor: gc.accent,
                 decoration: deco(t.noteLinkUrlHint, error: bad ? t.noteLinkInvalid : null),
                 onChanged: (_) {

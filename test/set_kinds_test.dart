@@ -161,6 +161,9 @@ void main() {
     });
 
     test('an odd weight is broken down as far as the plates allow', () {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       fit.setUnits('kg');
       expect(fit.plateHint('Barbell', 62.5), '20 · 1.25');
     });

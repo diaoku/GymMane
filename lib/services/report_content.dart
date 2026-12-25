@@ -10,7 +10,7 @@ import '../widgets/ui_kit.dart';
 
 const kReportDetailDays = 92;
 
-String reportRangeLabel(RangeReport r) => r.from.year == r.to.year
+String reportRangeLabel(RangeReport r) => r.from.calYear == r.to.calYear
     ? '${t.shortDate(r.from)} – ${t.shortDateYear(r.to)}'
     : '${t.shortDateYear(r.from)} – ${t.shortDateYear(r.to)}';
 
@@ -119,7 +119,7 @@ RepHeader _header(RangeReport r, ReportKind kind, DateTime now) {
 String _pct(num now, num before) {
   if (before <= 0) return '';
   final p = ((now / before - 1) * 100).round();
-  return '${p >= 0 ? '+' : ''}$p %';
+  return amountText('${p >= 0 ? '+' : ''}$p %');
 }
 
 String _one(double v) => decimalText(v.toStringAsFixed(1));
@@ -155,7 +155,7 @@ List<ReportBlock> _trainingSummary(RangeReport r) {
               '${l.sessions}',
               '${l.sets}',
               l.best > 0 ? fit.weightLabel(l.best) : '–',
-              l.change == null ? '–' : '${l.change! >= 0 ? '+' : ''}${l.change!.round()} %',
+              l.change == null ? '–' : amountText('${l.change! >= 0 ? '+' : ''}${l.change!.round()} %'),
             ],
         ],
         widths: const [250, 60, 60, 80, 65],
@@ -174,15 +174,15 @@ List<ReportBlock> _trainingSummary(RangeReport r) {
 }
 
 List<(String, String)> _foodAverages(ReportFood f) => [
-      (sentenceCase(t.kcalLabel), '${fit.energyOf(f.kcal)} ${fit.energyUnit}'),
-      (sentenceCase(t.macroProtein), '${f.protein.round()} g'),
-      (sentenceCase(t.macroCarbs), '${f.carbs.round()} g'),
-      (sentenceCase(t.macroFat), '${f.fat.round()} g'),
+      (sentenceCase(t.kcalLabel), amountText('${fit.energyOf(f.kcal)} ${fit.energyUnit}')),
+      (sentenceCase(t.macroProtein), amountText('${f.protein.round()} g')),
+      (sentenceCase(t.macroCarbs), amountText('${f.carbs.round()} g')),
+      (sentenceCase(t.macroFat), amountText('${f.fat.round()} g')),
       if (f.waterMl > 0) (sentenceCase(t.waterLabel), fit.waterLabel(f.waterMl)),
     ];
 
 String _goalLine(NutritionGoals g) =>
-    '${fit.energyOf(g.kcal)} ${fit.energyUnit} · ${t.proteinLetter} ${g.protein} · ${t.carbsLetter} ${g.carbs} · ${t.fatLetter} ${g.fat} g';
+    '${amountText('${fit.energyOf(g.kcal)} ${fit.energyUnit}')} · ${t.proteinLetter} ${g.protein} · ${t.carbsLetter} ${g.carbs} · ${t.fatLetter} ${amountText('${g.fat} g')}';
 
 List<ReportBlock> _nutritionSummary(RangeReport r) {
   final f = r.food;
@@ -203,16 +203,16 @@ List<ReportBlock> _nutritionSummary(RangeReport r) {
     RepStats([
       RepStat('${f.days}/${r.days}', t.reportSessionsCol),
       RepStat('${fit.energyOf(f.kcal)}', fit.energyUnit.toUpperCase()),
-      RepStat('${f.protein.round()} g', t.macroProtein.toUpperCase()),
-      RepStat('${f.carbs.round()} g', t.macroCarbs.toUpperCase()),
-      RepStat('${f.fat.round()} g', t.macroFat.toUpperCase()),
+      RepStat(amountText('${f.protein.round()} g'), t.macroProtein.toUpperCase()),
+      RepStat(amountText('${f.carbs.round()} g'), t.macroCarbs.toUpperCase()),
+      RepStat(amountText('${f.fat.round()} g'), t.macroFat.toUpperCase()),
     ]),
     RepPairs([
       (t.reportGoalsLabel, _goalLine(fit.activeGoals)),
       if (rest != null) (t.reportGoalsRest, _goalLine(rest)),
-      (t.reportKcalOnTarget, '$onTarget / ${days.length}'),
-      (t.reportProteinMet, '$protein / ${days.length}'),
-      if (fiber > 0) (t.fiberLabel, '${(fiber / days.length).round()} g'),
+      (t.reportKcalOnTarget, amountText('$onTarget / ${days.length}')),
+      (t.reportProteinMet, amountText('$protein / ${days.length}')),
+      if (fiber > 0) (t.fiberLabel, amountText('${(fiber / days.length).round()} g')),
       if (f.waterMl > 0) (sentenceCase(t.waterLabel), fit.waterLabel(f.waterMl)),
     ]),
     RepSection(t.reportDailyTotals),
@@ -272,8 +272,8 @@ List<ReportBlock> _bodySummary(RangeReport r, {required bool measures}) {
         t.bodyweightLabel,
         r.weightTo == null
             ? fit.weightLabel(r.weightFrom!)
-            : '${fit.weightLabel(r.weightFrom!)} → ${fit.weightLabel(r.weightTo!)}'
-                '  (${r.weightTo! >= r.weightFrom! ? '+' : '−'}${fit.weightLabel((r.weightTo! - r.weightFrom!).abs())})',
+            : amountText('${fit.weightLabel(r.weightFrom!)} → ${fit.weightLabel(r.weightTo!)}'
+                '  (${r.weightTo! >= r.weightFrom! ? '+' : '−'}${fit.weightLabel((r.weightTo! - r.weightFrom!).abs())})'),
       ),
     if (measures)
       for (final key in fit.trackedMeasures)
@@ -284,14 +284,14 @@ List<ReportBlock> _bodySummary(RangeReport r, {required bool measures}) {
                 ? () {
                     final hi = list.fold(0.0, (s, m) => s + m.value) / list.length;
                     final lo = list.fold(0.0, (s, m) => s + (m.low ?? 0)) / list.length;
-                    return '${hi.round()}/${lo.round()} mmHg · ${t.reportReadings(list.length)}';
+                    return '${amountText('${hi.round()}/${lo.round()} mmHg')} · ${t.reportReadings(list.length)}';
                   }()
                 : list.length == 1
                     ? fit.measureEntryLabel(list.single)
-                    : '${fit.measureEntryLabel(list.first)} → ${fit.measureEntryLabel(list.last)}',
+                    : amountText('${fit.measureEntryLabel(list.first)} → ${fit.measureEntryLabel(list.last)}'),
           ),
-    if (r.sleep != null) (t.checkInSleep, '${_one(r.sleep!)} / 5'),
-    if (r.energy != null) (t.checkInEnergy, '${_one(r.energy!)} / 5'),
+    if (r.sleep != null) (t.checkInSleep, amountText('${_one(r.sleep!)} / 5')),
+    if (r.energy != null) (t.checkInEnergy, amountText('${_one(r.energy!)} / 5')),
   ];
   if (rows.isEmpty) return const [];
   return [RepSection(t.reportBody), RepPairs(rows)];
@@ -316,7 +316,7 @@ List<ReportBlock> _healthSummary(RangeReport r) {
         vals.fold(0.0, (s, v) => s + (i < v.length ? v[i] : 0)) / vals.length,
     ];
     final unit = healthUnit(m);
-    rows.add((healthName(m), unit.isEmpty ? healthValue(m, avg) : '${healthValue(m, avg)} $unit'));
+    rows.add((healthName(m), unit.isEmpty ? healthValue(m, avg) : amountText('${healthValue(m, avg)} $unit')));
   }
   if (rows.isEmpty) return const [];
   return [RepSection(t.reportHealthAvg), RepPairs(rows)];
@@ -330,7 +330,7 @@ List<LoggedSession> _sessionsIn(DateTime from, DateTime to) {
 
 String _sessionLine(LoggedSession s, {bool title = true}) => [
       if (title) ?fit.sessionTitle(s),
-      if (s.durationSec > 0) '${s.durationSec ~/ 60} min',
+      if (s.durationSec > 0) amountText('${s.durationSec ~/ 60} min'),
       t.setCount(s.setCount),
       if (s.volume > 0) fit.volumeLabel(s.volume),
       if (s.hrAvg != null) '${s.hrAvg} ${t.healthBpm}',
@@ -355,7 +355,7 @@ List<ReportBlock> _sessionGroups(LoggedSession s) => [
 bool _hasFood(DateTime d) => fit.entriesOn(d).isNotEmpty || fit.waterOn(d) > 0;
 
 String _macros(Macros m) =>
-    '${t.proteinLetter} ${m.protein.round()} · ${t.carbsLetter} ${m.carbs.round()} · ${t.fatLetter} ${m.fat.round()} g';
+    '${t.proteinLetter} ${m.protein.round()} · ${t.carbsLetter} ${m.carbs.round()} · ${t.fatLetter} ${amountText('${m.fat.round()} g')}';
 
 String _foodLine(DateTime d) {
   final m = fit.totalOn(d);
@@ -363,8 +363,8 @@ String _foodLine(DateTime d) {
   final water = fit.waterOn(d);
   return [
     budget > 0
-        ? '${fit.energyOf(m.kcal)} / ${fit.energyOf(budget)} ${fit.energyUnit}'
-        : '${fit.energyOf(m.kcal)} ${fit.energyUnit}',
+        ? amountText('${fit.energyOf(m.kcal)} / ${fit.energyOf(budget)} ${fit.energyUnit}')
+        : amountText('${fit.energyOf(m.kcal)} ${fit.energyUnit}'),
     _macros(m),
     if (water > 0) '${sentenceCase(t.waterLabel)} ${fit.waterLabel(water)}',
   ].join(' · ');
@@ -381,13 +381,13 @@ List<ReportBlock> _mealGroups(DateTime d) {
       if (entries.where((e) => e.meal == meal).toList() case final list when list.isNotEmpty)
         RepGroup(
           fit.mealLabel(meal),
-          trailing: '${fit.energyOf(list.fold(0.0, (s, e) => s + e.total.kcal))} ${fit.energyUnit}',
+          trailing: amountText('${fit.energyOf(list.fold(0.0, (s, e) => s + e.total.kcal))} ${fit.energyUnit}'),
           lines: [
             for (final e in list)
               [
                 e.name.isEmpty ? t.quickAdd : e.name,
                 if (fit.servingLabel(e) case final s when s.isNotEmpty) s,
-                '${fit.energyOf(e.total.kcal)} ${fit.energyUnit}',
+                amountText('${fit.energyOf(e.total.kcal)} ${fit.energyUnit}'),
                 _macros(e.total),
               ].join(' · '),
           ],
@@ -405,7 +405,7 @@ List<String> _healthLines(DateTime d) {
     final v = fit.healthOnDay(m, d);
     if (v == null) continue;
     final unit = healthUnit(m);
-    out.add('${healthName(m)} ${healthValue(m, v)}${unit.isEmpty ? '' : ' $unit'}');
+    out.add('${healthName(m)} ${amountText('${healthValue(m, v)}${unit.isEmpty ? '' : ' $unit'}')}');
   }
   if (!shown.contains(HealthMetric.bloodPressure)) {
     for (final m in _measuresIn('bp', d, d)) {

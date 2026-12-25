@@ -46,7 +46,7 @@ class ProgressReminder {
       await _plugin.zonedSchedule(
         id: _id,
         title: t.notifPhotoTitle,
-        body: t.notifPhotoBody(intervalDays),
+        body: shownDigits(t.notifPhotoBody(intervalDays)),
         scheduledDate: when,
         notificationDetails: NotificationDetails(android: _android, iOS: _darwin),
         androidScheduleMode: await reminderMode(_plugin),
@@ -66,7 +66,7 @@ class ProgressReminder {
       await _plugin.zonedSchedule(
         id: _measureId,
         title: t.notifMeasureTitle,
-        body: t.notifMeasureBody(intervalDays),
+        body: shownDigits(t.notifMeasureBody(intervalDays)),
         scheduledDate: when,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
@@ -138,7 +138,7 @@ class ProgressReminder {
         await _plugin.zonedSchedule(
           id: _fastDoneId,
           title: t.notifFastDoneTitle,
-          body: t.notifFastDoneBody(end.difference(start).inHours),
+          body: shownDigits(t.notifFastDoneBody(end.difference(start).inHours)),
           scheduledDate: tz.TZDateTime.from(end, tz.local),
           notificationDetails: NotificationDetails(android: _fastDoneAndroid, iOS: _darwin),
           androidScheduleMode: await reminderMode(_plugin),

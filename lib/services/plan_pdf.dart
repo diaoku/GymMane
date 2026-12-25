@@ -13,6 +13,7 @@ import '../models/exercise.dart';
 import '../models/report_doc.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/exercise_art.dart';
 import '../widgets/routine_folder.dart';
 import '../widgets/ui_kit.dart';
@@ -127,7 +128,8 @@ class _PlanDoc {
 
   TextStyle _st(double size, {FontWeight weight = FontWeight.w600, Color color = _ink, double spacing = 0, double? height}) =>
       TextStyle(
-        fontFamily: 'Nunito',
+        fontFamily: jalaliCalendar ? AppTheme.lead : 'Nunito',
+        fontFamilyFallback: jalaliCalendar ? AppTheme.fallback : null,
         fontSize: size,
         fontWeight: weight,
         color: color,
@@ -432,18 +434,18 @@ class _PlanDoc {
       if (v.isEmpty) return '—';
       final unique = v.toSet();
       if (unique.length == 1) return v.first;
-      return v.length <= 4 ? v.join(' · ') : '${v.first}–${v.last}';
+      return v.length <= 4 ? v.join(' · ') : amountText('${v.first}–${v.last}');
     }
 
     final timed = fit.isTimed(ex.id);
     final reps = spread([
       for (final p in planned)
         if (p.km != null)
-          '${fmt(p.km!)} km'
+          amountText('${fmt(p.km!)} km')
         else if (timed && p.sec != null)
           durationLabel(p.sec!)
         else if (p.reps != null)
-          p.repsLabel!,
+          amountText(p.repsLabel!),
     ]);
     final kgs = [for (final p in planned) if (p.weightKg != null && p.weightKg! > 0) p.weightKg!];
     String weight;
@@ -452,7 +454,7 @@ class _PlanDoc {
     } else {
       final lo = kgs.reduce(math.min), hi = kgs.reduce(math.max);
       String n(double kg) => fmt((fit.toDisplayWeight(kg) * 10).round() / 10);
-      weight = lo == hi ? '${n(lo)} ${fit.units}' : '${n(lo)}–${n(hi)} ${fit.units}';
+      weight = lo == hi ? amountText('${n(lo)} ${fit.units}') : amountText('${n(lo)}–${n(hi)} ${fit.units}');
     }
     return (reps, weight);
   }
@@ -596,7 +598,7 @@ class _PlanDoc {
     )..layout(minWidth: _contentW - 80, maxWidth: _contentW - 80);
     brand.paint(c, Offset(_x(_margin + 18, _contentW - 80), y));
     final page = TextPainter(
-      text: TextSpan(text: '${index + 1} / ${pages.length}', style: _st(8.5, weight: FontWeight.w700, color: _faint)),
+      text: TextSpan(text: amountText('${index + 1} / ${pages.length}'), style: _st(8.5, weight: FontWeight.w700, color: _faint)),
       textDirection: TextDirection.ltr,
       textAlign: rtl ? TextAlign.left : TextAlign.right,
     )..layout(minWidth: 60, maxWidth: 60);

@@ -515,13 +515,13 @@ class Heatmap extends StatelessWidget {
       int? lastMonth;
       for (var col = 0; col < cols; col++) {
         final day = shiftDays(start, col * rows);
-        final month = day.month;
-        if (month != lastMonth && (col > 0 || shiftDays(start, 0).day <= 7)) {
+        final month = day.calMonth;
+        if (month != lastMonth && (col > 0 || start.calDay <= 7)) {
           final year = cellSize != null && month == 1;
           months.add(Positioned(
             left: side + col * (cell + gap),
             top: 0,
-            child: Text(year ? '${day.year}' : t.monthShort(month), style: year ? yearStyle : labelStyle),
+            child: Text(year ? '${day.calYear}' : t.monthShort(day), style: year ? yearStyle : labelStyle),
           ));
         }
         lastMonth = month;

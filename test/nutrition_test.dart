@@ -796,6 +796,9 @@ void main() {
     });
 
     test('sabe para cuántos días queda y avisa cuando falta poco', () {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       final s = fit.addSupplement('Creatina', amount: 5, unit: 'g', stock: 50)!;
       expect(fit.suppDaysLeft(s), 10);
       expect(fit.suppRunningLow(s), isFalse);

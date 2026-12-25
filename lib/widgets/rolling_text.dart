@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/calendar.dart';
+
 final _digitCells = <(TextStyle, double), double>{};
 
 double digitCell(TextStyle style, TextScaler scaler) {
@@ -20,6 +22,36 @@ double digitCell(TextStyle style, TextScaler scaler) {
     return widest.ceilToDouble();
   });
 }
+
+/// The width of each digit's cell in [text]. Digits normally share the widest one. Persian digits differ so much that
+/// a shared width tears a number apart, so there each takes its own, except in a running clock, which must not shake.
+double Function(String digit) digitCells(String text, TextStyle style, TextScaler scaler) {
+  if (!jalaliCalendar || text.contains(':')) {
+    final cell = digitCell(style, scaler);
+    return (_) => cell;
+  }
+  if (_ownCells.length > 480) _ownCells.clear();
+  return (digit) => _ownCells.putIfAbsent((digit, style, scaler.scale(100)), () {
+        final p = TextPainter(
+          text: TextSpan(text: digit, style: style),
+          textDirection: TextDirection.ltr,
+          textScaler: scaler,
+        )..layout();
+        final width = p.width;
+        p.dispose();
+        return width;
+      });
+}
+
+final _isolates = RegExp('[\u2066-\u2069]');
+
+/// The characters to roll. The row runs left to right anyway, so the direction marks of [amountText] are left out.
+List<String> rollingChars(String text) => text.replaceAll(_isolates, '').characters.toList();
+
+/// Persian letters join up and run right to left, so a text with words in it cannot be taken apart into characters.
+final _words = RegExp('[\u0621-\u064A\u067E-\u06D3]');
+
+final _ownCells = <(String, TextStyle, double), double>{};
 
 class RollingText extends StatefulWidget {
   const RollingText(
@@ -71,12 +103,15 @@ class _RollingTextState extends State<RollingText> {
 
   @override
   Widget build(BuildContext context) {
-    final chars = widget.text.characters.toList();
+    if (jalaliCalendar && _words.hasMatch(widget.text)) {
+      return Text(widget.text, style: widget.style, textAlign: widget.textAlign, textDirection: TextDirection.rtl);
+    }
+    final chars = rollingChars(widget.text);
     final n = chars.length;
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final scaler = MediaQuery.textScalerOf(context);
     final line = scaler.scale(widget.style.fontSize ?? 14) * (widget.style.height ?? 1.2);
-    final digit = digitCell(widget.style, scaler);
+    final cell = digitCells(widget.text, widget.style, scaler);
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -89,7 +124,7 @@ class _RollingTextState extends State<RollingText> {
             duration: reduce || _rapid ? Duration.zero : widget.duration,
             solo: _rapid,
             line: line,
-            width: _isDigit(chars[i]) ? digit : null,
+            width: _isDigit(chars[i]) ? cell(chars[i]) : null,
           ),
       ],
     );

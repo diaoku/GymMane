@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 /// A set said out loud, e.g. «صد کیلو هشت تا آرپی‌ای هشت» or «100 kg 8 reps RPE 8».
 class SpokenSet {
   const SpokenSet({this.weightKg, this.reps, this.rpe});
@@ -10,7 +12,7 @@ class SpokenSet {
 
   @override
   String toString() => [
-        if (weightKg != null) '${weightKg! % 1 == 0 ? weightKg!.toInt() : weightKg} kg',
+        if (weightKg != null) amountText('${weightKg! % 1 == 0 ? weightKg!.toInt() : weightKg} kg'),
         if (reps != null) '$reps reps',
         if (rpe != null) 'RPE ${rpe! % 1 == 0 ? rpe!.toInt() : rpe}',
       ].join(' · ');

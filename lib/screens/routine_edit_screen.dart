@@ -474,7 +474,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         if (p.weightKg != null) fit.weightValue(p.weightKg!),
       ].join(' × ');
       final tag = setKindTag(p.kind);
-      return [if (tag.isNotEmpty) tag, if (load.isNotEmpty) load].join(' ');
+      return [if (tag.isNotEmpty) tag, if (load.isNotEmpty) amountText(load)].join(' ');
     }
 
     final parts = <String>[
@@ -1382,7 +1382,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     }
 
     final reps = cell(
-      p.reps == null ? auto : p.repsLabel!,
+      p.reps == null ? auto : amountText(p.repsLabel!),
       () => shiftReps(-1),
       () => shiftReps(1),
       () async {

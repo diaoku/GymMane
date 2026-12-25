@@ -146,7 +146,7 @@ class _MealAiSheetState extends State<_MealAiSheet> {
     FocusScope.of(context).unfocus();
     if (!FoodLibrary.ready) await FoodLibrary.load();
     if (!mounted) return;
-    final reply = parseMealAi(raw);
+    final reply = parseMealAi(latinNumbers(raw));
     final drafts = reply.isEmpty
         ? const <AiDraftOption>[]
         : resolveMealAi(reply,
@@ -760,7 +760,7 @@ class _FoodAiSheetState extends State<_FoodAiSheet> {
     final raw = _answer.text;
     if (raw.trim().isEmpty) return;
     FocusScope.of(context).unfocus();
-    final pick = parseFoodAi(raw);
+    final pick = parseFoodAi(latinNumbers(raw));
     if (pick == null) {
       HapticFeedback.heavyImpact();
       setState(() => _failed = true);

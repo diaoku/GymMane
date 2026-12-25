@@ -212,8 +212,8 @@ class RecapScreen extends StatefulWidget {
 class _RecapScreenState extends State<RecapScreen> {
   late final MonthRecap _recap = widget.year == null ? fit.recapFor(fit.recapMonth) : fit.recapForYear(widget.year!);
   late final MonthRecap _prev = _recap.year
-      ? fit.recapForYear(_recap.month.year - 1)
-      : fit.recapFor(DateTime(_recap.month.year, _recap.month.month - 1));
+      ? fit.recapForYear(_recap.month.calYear - 1)
+      : fit.recapFor(_recap.month.calAddMonths(-1));
   late final Exercise? _lift = _recap.lift == null ? null : fit.exerciseById(_recap.lift!.id);
   late final _extras = recapExtras(_recap);
   late final List<String> _wall = recapWallIds(_recap);
@@ -245,8 +245,8 @@ class _RecapScreenState extends State<RecapScreen> {
   double _pulled = 0;
   bool _busy = false;
 
-  String get _month => _recap.year ? '${_recap.month.year}' : t.monthInline(_recap.month.month);
-  String get _prevMonth => _prev.year ? '${_prev.month.year}' : t.monthInline(_prev.month.month);
+  String get _month => _recap.year ? '${_recap.month.calYear}' : t.monthInline(_recap.month);
+  String get _prevMonth => _prev.year ? '${_prev.month.calYear}' : t.monthInline(_prev.month);
 
   @override
   void dispose() {
@@ -312,7 +312,7 @@ class _RecapScreenState extends State<RecapScreen> {
       image.dispose();
       if (data == null) return;
       if (!mounted) return;
-      await shareFile('gymmane-${_recap.month.year}${_recap.year ? '' : '-${_recap.month.month}'}-$_variant.png', data.buffer.asUint8List(),
+      await shareFile('gymmane-${_recap.month.calYear}${_recap.year ? '' : '-${_recap.month.calMonth}'}-$_variant.png', data.buffer.asUint8List(),
           mime: 'image/png', subject: 'GymMane');
     } catch (_) {
       if (mounted) {
@@ -498,7 +498,7 @@ class _RecapScreenState extends State<RecapScreen> {
             notes: [
               if (_recap.year && _recap.months.fold(0, math.max) >= 2)
                 t.recapBestMonth(
-                    t.monthInline(_recap.months.indexOf(_recap.months.fold(0, math.max)) + 1), _recap.months.fold(0, math.max)),
+                    t.monthInlineAt(_recap.months.indexOf(_recap.months.fold(0, math.max)) + 1), _recap.months.fold(0, math.max)),
               if (_extras.streak >= 2) t.recapStreak(_extras.streak),
               if (_extras.yearAgo > 0) t.recapYearAgo(_extras.yearAgo),
             ],
@@ -584,7 +584,7 @@ class _RecapScreenState extends State<RecapScreen> {
         _unit('min', 112, tone),
       ]),
       const SizedBox(height: 14),
-      _versus(gc, tone, _recap.seconds / 3600, _prev.seconds / 3600, (v) => '${fmt((v * 10).round() / 10)} h'),
+      _versus(gc, tone, _recap.seconds / 3600, _prev.seconds / 3600, (v) => amountText('${fmt((v * 10).round() / 10)} h')),
       const SizedBox(height: 22),
       SizedBox(
         height: 96,
@@ -612,7 +612,7 @@ class _RecapScreenState extends State<RecapScreen> {
       _line(gc, t.recapAvg(_recap.avgMinutes), color: gc.text),
       if (longest != null && longest.durationSec > 0) ...[
         const SizedBox(height: 4),
-        _line(gc, t.recapLongest('${longest.durationSec ~/ 60} min', t.shortDate(longest.dayKey)), delay: 1100),
+        _line(gc, t.recapLongest(amountText('${longest.durationSec ~/ 60} min'), t.shortDate(longest.dayKey)), delay: 1100),
       ],
       const SizedBox(height: 30),
     ]);
@@ -801,7 +801,7 @@ class _RecapScreenState extends State<RecapScreen> {
         if (l.bestKg > 0)
           chip(
               _Count(l.bestKg,
-                  style: _num(34, gc.text), delay: 450, format: (v) => fit.weightLabel(v).split(' ').first),
+                  style: _num(34, gc.text), delay: 450, format: (v) => fit.weightValue(v)),
               '${t.recapBest} · ${fit.units}',
               450),
         chip(_Count(l.times.toDouble(), style: _num(34, gc.text), delay: 600), t.recapTimes, 600),
@@ -1021,7 +1021,7 @@ class _RecapScreenState extends State<RecapScreen> {
       const SizedBox(height: 24),
       _MonthChart(values: s.perNight, avg: s.avg, recap: _recap, tone: gc.text, label: gc.textTertiary),
       const SizedBox(height: 18),
-      _line(gc, t.recapSleepBest('${s.best ~/ 60} h ${s.best % 60} min', t.shortDate(s.bestDay)), color: gc.text),
+      _line(gc, t.recapSleepBest(amountText('${s.best ~/ 60} h ${s.best % 60} min'), t.shortDate(s.bestDay)), color: gc.text),
       const SizedBox(height: 30),
     ]);
   }
@@ -1236,14 +1236,15 @@ class _RecapScreenState extends State<RecapScreen> {
   }
 }
 
-String recapTitle(MonthRecap recap) => recap.year ? '${recap.month.year}' : t.monthYear(recap.month);
+String recapTitle(MonthRecap recap) => recap.year ? '${recap.month.calYear}' : t.monthYear(recap.month);
 
 List<int> _byMonth(List<DateTime> days, List<int> values) {
   final sum = List<int>.filled(12, 0), n = List<int>.filled(12, 0);
   for (final (i, v) in values.indexed) {
     if (v <= 0) continue;
-    sum[days[i].month - 1] += v;
-    n[days[i].month - 1]++;
+    final m = days[i].calMonth - 1;
+    sum[m] += v;
+    n[m]++;
   }
   return [for (var m = 0; m < 12; m++) n[m] == 0 ? 0 : sum[m] ~/ n[m]];
 }
@@ -1429,7 +1430,7 @@ RecapExtras recapExtras(MonthRecap recap) {
 
   final last = shiftDays(to, -1);
   final now = fit.muscleSetsBetween(from, last);
-  final prevSets = fit.muscleSetsBetween(DateTime(from.year, from.month - 1), DateTime(from.year, from.month, 0));
+  final prevSets = fit.muscleSetsBetween(from.calAddMonths(-1), shiftDays(from, -1));
   String? forgot;
   var forgotSets = 0.0;
   for (final e in recap.year ? const <String, double>{}.entries : prevSets.entries) {
@@ -1460,7 +1461,7 @@ RecapExtras recapExtras(MonthRecap recap) {
     peak: peak,
     fresh: fresh,
     streak: streak,
-    yearAgo: recap.year ? 0 : fit.recapFor(DateTime(from.year - 1, from.month)).workouts,
+    yearAgo: recap.year ? 0 : fit.recapFor(from.calAddMonths(-12)).workouts,
     forgot: forgot,
   );
 }
@@ -1592,7 +1593,7 @@ class _MonthChart extends StatelessWidget {
             painter: _MonthChartPainter(
               values: values,
               avg: avg,
-              count: recap.year ? 12 : DateTime(recap.month.year, recap.month.month + 1, 0).day,
+              count: recap.year ? 12 : recap.month.calMonthLength,
               labels: recap.year ? [for (var m = 1; m <= 12; m++) t.monthInitial(m)] : null,
               tone: tone,
               label: label,
@@ -1816,8 +1817,8 @@ class _WorkoutsPageState extends State<_WorkoutsPage> with SingleTickerProviderS
   Widget build(BuildContext context) {
     final gc = context.gc;
     final m = widget.recap.month;
-    final count = DateTime(m.year, m.month + 1, 0).day;
-    final lead = (DateTime(m.year, m.month, 1).weekday - fit.weekStartDay + 7) % 7;
+    final count = m.calMonthLength;
+    final lead = (m.calMonthStart.weekday - fit.weekStartDay + 7) % 7;
     final lit = {for (final d in _days.take(_lit)) d};
     final shown = (_lit / math.max(1, _days.length) * widget.recap.workouts).round();
     final order = [for (var i = 0; i < 7; i++) (fit.weekStartDay - 1 + i) % 7 + 1];
@@ -1961,7 +1962,7 @@ class RecapCard extends StatelessWidget {
                 height: 240,
                 child: NameTicker(
                   text: switch (variant) {
-                    1 => recap.year ? '${recap.month.year}' : t.monthName(recap.month.month),
+                    1 => recap.year ? '${recap.month.calYear}' : t.monthName(recap.month),
                     2 when lift != null => exerciseName(lift),
                     _ => fit.displayName,
                   },
@@ -2141,12 +2142,12 @@ class RecapCard extends StatelessWidget {
   Widget _calendar(GymColors gc, Color tone) {
     if (recap.year) return _yearCalendar(gc, tone);
     final m = recap.month;
-    final count = DateTime(m.year, m.month + 1, 0).day;
-    final lead = (DateTime(m.year, m.month, 1).weekday - fit.weekStartDay + 7) % 7;
+    final count = m.calMonthLength;
+    final lead = (m.calMonthStart.weekday - fit.weekStartDay + 7) % 7;
     final time = _time;
     final order = [for (var i = 0; i < 7; i++) (fit.weekStartDay - 1 + i) % 7 + 1];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(t.monthName(m.month),
+      Text(t.monthName(m),
           style: AppTheme.f(56, weight: FontWeight.w900, color: gc.text, letterSpacing: -2.4, height: 1)),
       const SizedBox(height: 6),
       Text(t.recapCalendarLine(recap.workouts, recap.days.length),
@@ -2198,7 +2199,7 @@ class RecapCard extends StatelessWidget {
   Widget _yearCalendar(GymColors gc, Color tone) {
     final time = _time;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('${recap.month.year}',
+      Text('${recap.month.calYear}',
           style: AppTheme.f(56, weight: FontWeight.w900, color: gc.text, letterSpacing: -2.4, height: 1)),
       const SizedBox(height: 6),
       Text(t.recapCalendarLine(recap.workouts, recap.days.length),
@@ -2239,7 +2240,7 @@ class RecapCard extends StatelessWidget {
       const SizedBox(height: 18),
       _stat(
         gc,
-        heavy ? fit.weightLabel(l.bestKg).split(' ').first : '${l.sets}',
+        heavy ? fit.weightValue(l.bestKg) : '${l.sets}',
         heavy ? fit.units : '',
         heavy ? t.recapBest : t.setsCaps,
         size: 72,

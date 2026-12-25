@@ -23,7 +23,7 @@ import '../widgets/ruler_picker.dart';
 import '../widgets/timer_panel.dart' show clockLabel;
 import '../widgets/ui_kit.dart';
 
-String _secs(int s) => s < 60 ? '$s s' : clockLabel(s);
+String _secs(int s) => s < 60 ? amountText('$s s') : clockLabel(s);
 
 class CircuitSection extends StatelessWidget {
   const CircuitSection({super.key});
@@ -270,7 +270,7 @@ class _CircuitEditorState extends State<_CircuitEditor> {
               _chip(gc, t.circuitWork, _secs(step.work), gc.accent,
                   () => _seconds(t.circuitWork, step.work, 5, (v) => step.work = v)),
               if (!last)
-                _chip(gc, t.circuitRest, step.rest == 0 ? '0 s' : _secs(step.rest), gc.sage,
+                _chip(gc, t.circuitRest, step.rest == 0 ? amountText('0 s') : _secs(step.rest), gc.sage,
                     () => _seconds(t.circuitRest, step.rest, 5, (v) => step.rest = v, allowZero: true)),
             ]),
           ]),

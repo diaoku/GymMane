@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_colors.dart';
 import 'home_widget_views.dart';
 import 'nutrition_art.dart';
@@ -69,7 +70,7 @@ class WidgetShowcase extends StatelessWidget {
       width: g.width,
       height: g.height,
       child: Stack(children: [
-        VesselWidgetView(gc: gc, title: title, icon: icon, tone: tone, goal: goal, pill: pill),
+        VesselWidgetView(gc: gc, title: title, icon: icon, tone: tone, goal: goal, pill: amountText(pill)),
         Positioned(
           left: VesselWidgetGeometry.vesselLeft,
           top: VesselWidgetGeometry.vesselTop,
@@ -92,7 +93,8 @@ class WidgetShowcase extends StatelessWidget {
           top: VesselWidgetGeometry.valueBaseline - VesselWidgetGeometry.valueSize - 2,
           child: Text(value,
               style: TextStyle(
-                  fontFamily: 'Nunito',
+                  fontFamily: jalaliCalendar ? AppTheme.lead : 'Nunito',
+                  fontFamilyFallback: jalaliCalendar ? AppTheme.fallback : null,
                   fontSize: VesselWidgetGeometry.valueSize,
                   height: 1.1,
                   fontWeight: FontWeight.w800,
@@ -148,8 +150,8 @@ class WidgetShowcase extends StatelessWidget {
           top: 0.269,
           bottom: 0.989,
           curve: 0.08,
-          value: '1.5',
-          goal: '/ 2.5 L',
+          value: jalaliCalendar ? '1٫5' : '1.5',
+          goal: jalaliCalendar ? amountText('/ 2٫5 L') : '/ 2.5 L',
           pill: '+ 250 ml',
           level: 0.6),
       _vessel(gc,
@@ -163,7 +165,7 @@ class WidgetShowcase extends StatelessWidget {
           curve: 0.066,
           texture: 'assets/img/shake-texture.webp',
           value: '96',
-          goal: '/ 150 g',
+          goal: amountText('/ 150 g'),
           pill: '+ 24 g',
           level: 0.64),
       TodayWidgetView(gc: gc, done: false, planned: true, streak: 12, size: const Size(155, 155)),

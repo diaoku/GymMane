@@ -1472,7 +1472,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             SizedBox(
               width: 44,
-              child: Text('${fit.widgetOpacity} %',
+              child: Text(amountText('${fit.widgetOpacity} %'),
                   textAlign: TextAlign.end,
                   style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)
                       .copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
@@ -1946,7 +1946,7 @@ class SettingsScreen extends StatelessWidget {
     final days = fit.usualWeekdays;
     final at = fit.usualStartMinute;
     if (days.isEmpty || at == null) return null;
-    final initials = days.map(t.weekdayInitial).join(' ');
+    final initials = fit.weekOrder(days).map(t.weekdayInitial).join(' ');
     return '$initials · ${_clockLabel(context, at)}';
   }
 

@@ -148,7 +148,7 @@ class _PressureScreenState extends State<PressureScreen> {
         ? t.noteToday
         : day == DateTime(today.year, today.month, today.day - 1)
             ? t.noteYesterday
-            : (d.year == now.year ? t.shortDate(d) : t.shortDateYear(d));
+            : (d.calYear == now.calYear ? t.shortDate(d) : t.shortDateYear(d));
     return time ? '$name · ${t.clockTime(d)}' : name;
   }
 
@@ -561,7 +561,7 @@ class _PressurePainter extends CustomPainter {
   final int? touch;
 
   TextPainter _text(String s, [TextStyle? style]) =>
-      TextPainter(text: TextSpan(text: s, style: style ?? label), textDirection: TextDirection.ltr, textScaler: scaler)
+      TextPainter(text: TextSpan(text: s, style: style ?? label), textDirection: chartTextDirection(s), textScaler: scaler)
         ..layout();
 
   @override

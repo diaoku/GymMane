@@ -214,7 +214,7 @@ class _MeasureTile extends StatelessWidget {
                       const SizedBox(width: 8),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 3),
-                        child: Text('${change > 0 ? '+' : ''}${fmt(change)}',
+                        child: Text(amountText('${change > 0 ? '+' : ''}${fmt(change)}'),
                             style: AppTheme.s(12,
                                 weight: FontWeight.w600, color: change > 0 ? gc.sage : gc.accent)),
                       ),
@@ -444,7 +444,7 @@ class _MeasureSheetState extends State<_MeasureSheet> {
     final f = _fields[i];
     final on = i == _active;
     final unit = _bp ? '' : fit.measureUnit(_key);
-    final value = unit.isEmpty ? _show(f.value) : '${_show(f.value)} $unit';
+    final value = unit.isEmpty ? _show(f.value) : amountText('${_show(f.value)} $unit');
     return Semantics(
       button: true,
       selected: on,

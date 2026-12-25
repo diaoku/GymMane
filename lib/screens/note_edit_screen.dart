@@ -15,6 +15,7 @@ import '../widgets/glass.dart';
 import '../widgets/note_folder.dart';
 import '../widgets/note_kit.dart';
 import '../widgets/ui_kit.dart';
+import '../widgets/date_picker.dart';
 
 const int _kNoteMaxLength = 3000;
 
@@ -67,8 +68,8 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await pickDate(
+      context,
       initialDate: _date,
       firstDate: DateTime(2015),
       lastDate: DateTime.now().add(const Duration(days: 365)),

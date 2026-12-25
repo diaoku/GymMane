@@ -92,6 +92,9 @@ void main() {
   });
 
   test('a custom length follows the unit setting like the built-in ones', () {
+    // About the numbers, not about how Persian writes them.
+    fit.setLanguage('en');
+    addTearDown(() => fit.setLanguage('fa'));
     final id = fit.addCustomMeasure('Wrist');
     fit.addMeasure(id, 17);
     expect(fit.measureTitle(id), 'Wrist');
@@ -102,6 +105,9 @@ void main() {
   });
 
   test('a custom measure with its own unit is never converted', () {
+    // About the numbers, not about how Persian writes them.
+    fit.setLanguage('en');
+    addTearDown(() => fit.setLanguage('fa'));
     final id = fit.addCustomMeasure('Resting pulse', unit: 'bpm', length: false);
     fit.setUnits('lb');
     fit.addMeasure(id, 58);

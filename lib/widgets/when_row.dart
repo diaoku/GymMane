@@ -7,6 +7,7 @@ import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'ui_kit.dart';
+import 'date_picker.dart';
 
 class WhenRow extends StatelessWidget {
   const WhenRow({
@@ -34,8 +35,8 @@ class WhenRow extends StatelessWidget {
     final day = dayOf(at);
     final today = todayDate();
     final floor = shiftDays(today, -90);
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await pickDate(
+      context,
       initialDate: day,
       firstDate: day.isBefore(floor) ? day : floor,
       lastDate: today,

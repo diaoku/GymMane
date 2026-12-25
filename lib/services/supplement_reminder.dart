@@ -167,8 +167,8 @@ class SupplementReminder {
       try {
         await _plugin.zonedSchedule(
           id: _firstId + slot,
-          title: title,
-          body: body,
+          title: shownDigits(title),
+          body: shownDigits(body),
           payload: payload,
           scheduledDate: atLocal(day),
           notificationDetails: NotificationDetails(android: _android, iOS: _darwin),

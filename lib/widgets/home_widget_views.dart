@@ -4,14 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
+import '../theme/app_theme.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import 'body_map.dart';
 import 'nutrition_art.dart';
 import 'ui_kit.dart';
 
-const _kDisplay = 'Nunito';
-const _kBody = 'Nunito';
+String get _font => jalaliCalendar ? AppTheme.lead : 'Nunito';
+List<String>? get _fallback => jalaliCalendar ? AppTheme.fallback : null;
 const _kBorder = 1.0;
 
 Color _heat(int level, GymColors gc) => level < 0
@@ -99,7 +100,8 @@ class HeatmapWidgetView extends StatelessWidget {
                       overflow: TextOverflow.clip,
                       softWrap: false,
                       style: TextStyle(
-                          fontFamily: _kDisplay,
+                          fontFamily: _font,
+                          fontFamilyFallback: _fallback,
                           fontSize: 16,
                           height: 1.2,
                           fontWeight: FontWeight.w800,
@@ -109,7 +111,8 @@ class HeatmapWidgetView extends StatelessWidget {
                 const SizedBox(width: 3),
                 Text('$streak',
                     style: TextStyle(
-                        fontFamily: _kDisplay,
+                        fontFamily: _font,
+                        fontFamilyFallback: _fallback,
                         fontSize: 15,
                         height: 1.2,
                         fontWeight: FontWeight.w700,
@@ -183,7 +186,8 @@ class StatsWidgetView extends StatelessWidget {
               const SizedBox(width: 4),
               Text(titleCase(t.streakCaps),
                   style: TextStyle(
-                      fontFamily: _kDisplay,
+                      fontFamily: _font,
+                      fontFamilyFallback: _fallback,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       color: gc.text)),
@@ -199,7 +203,8 @@ class StatsWidgetView extends StatelessWidget {
               children: [
                 Text('$streak',
                     style: TextStyle(
-                        fontFamily: _kDisplay,
+                        fontFamily: _font,
+                        fontFamilyFallback: _fallback,
                         fontSize: 46,
                         height: 1,
                         fontWeight: FontWeight.w700,
@@ -208,7 +213,7 @@ class StatsWidgetView extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Text(t.daysUnit(streak),
-                      style: TextStyle(fontFamily: _kBody, fontSize: 14, color: gc.textSecondary)),
+                      style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 14, color: gc.textSecondary)),
                 ),
               ],
             )),
@@ -242,7 +247,7 @@ class StatsWidgetView extends StatelessWidget {
             Text(value,
                 maxLines: 1,
                 style: TextStyle(
-                    fontFamily: _kDisplay, fontSize: 16, fontWeight: FontWeight.w700, color: gc.text)),
+                    fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 16, fontWeight: FontWeight.w700, color: gc.text)),
             const SizedBox(height: 1),
             FittedBox(
               fit: BoxFit.scaleDown,
@@ -251,7 +256,7 @@ class StatsWidgetView extends StatelessWidget {
                   maxLines: 1,
                   softWrap: false,
                   style: TextStyle(
-                      fontFamily: _kBody, fontSize: 9.5, letterSpacing: 0.3, color: gc.textSecondary)),
+                      fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 9.5, letterSpacing: 0.3, color: gc.textSecondary)),
             ),
           ],
         ),
@@ -305,7 +310,8 @@ class TodayWidgetView extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    fontFamily: _kDisplay,
+                    fontFamily: _font,
+                    fontFamilyFallback: _fallback,
                     fontSize: side * 0.105,
                     height: 1.1,
                     fontWeight: FontWeight.w800,
@@ -391,7 +397,8 @@ class WeekWidgetView extends StatelessWidget {
                         overflow: TextOverflow.clip,
                         softWrap: false,
                         style: TextStyle(
-                            fontFamily: _kBody,
+                            fontFamily: _font,
+                            fontFamilyFallback: _fallback,
                             fontSize: 10.5,
                             height: 1.2,
                             fontWeight: FontWeight.w700,
@@ -404,14 +411,16 @@ class WeekWidgetView extends StatelessWidget {
                       children: [
                         Text('$count',
                             style: TextStyle(
-                                fontFamily: _kDisplay,
+                                fontFamily: _font,
+                                fontFamilyFallback: _fallback,
                                 fontSize: 30,
                                 height: 1,
                                 fontWeight: FontWeight.w800,
                                 color: gc.text)),
                         Text('/$goal',
                             style: TextStyle(
-                                fontFamily: _kDisplay,
+                                fontFamily: _font,
+                                fontFamilyFallback: _fallback,
                                 fontSize: 16,
                                 height: 1,
                                 fontWeight: FontWeight.w700,
@@ -444,7 +453,8 @@ class WeekWidgetView extends StatelessWidget {
                     children: [
                       Text(t.weekdayInitial(fit.weekdayAt(i)),
                           style: TextStyle(
-                              fontFamily: _kBody,
+                              fontFamily: _font,
+                              fontFamilyFallback: _fallback,
                               fontSize: 10,
                               height: 1.2,
                               fontWeight: FontWeight.w700,
@@ -515,7 +525,8 @@ class BodyWidgetView extends StatelessWidget {
                       overflow: TextOverflow.clip,
                       softWrap: false,
                       style: TextStyle(
-                          fontFamily: _kDisplay,
+                          fontFamily: _font,
+                          fontFamilyFallback: _fallback,
                           fontSize: 15,
                           fontWeight: FontWeight.w800,
                           color: gc.text)),
@@ -533,7 +544,7 @@ class BodyWidgetView extends StatelessWidget {
                 ],
                 const SizedBox(width: 8),
                 Text(t.daysShort(days),
-                    style: TextStyle(fontFamily: _kBody, fontSize: 10.5, color: gc.textSecondary)),
+                    style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 10.5, color: gc.textSecondary)),
               ],
             ),
           ),
@@ -580,18 +591,18 @@ class MusclesWidgetView extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.clip,
                 softWrap: false,
-                style: TextStyle(fontFamily: _kBody, fontSize: 11.5, fontWeight: FontWeight.w700, color: gc.text)),
+                style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 11.5, fontWeight: FontWeight.w700, color: gc.text)),
           ),
           const SizedBox(width: 4),
           Text.rich(
             TextSpan(children: [
               TextSpan(
                   text: _n(r.sets),
-                  style: TextStyle(fontFamily: _kDisplay, fontSize: 11.5, fontWeight: FontWeight.w800, color: gc.text)),
+                  style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 11.5, fontWeight: FontWeight.w800, color: gc.text)),
               if (r.target > 0)
                 TextSpan(
                     text: '/${_n(r.target)}',
-                    style: TextStyle(fontFamily: _kBody, fontSize: 10, fontWeight: FontWeight.w600, color: gc.textTertiary)),
+                    style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 10, fontWeight: FontWeight.w600, color: gc.textTertiary)),
             ]),
             textDirection: TextDirection.ltr,
           ),
@@ -636,10 +647,10 @@ class MusclesWidgetView extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.clip,
                     softWrap: false,
-                    style: TextStyle(fontFamily: _kDisplay, fontSize: 15, fontWeight: FontWeight.w800, color: gc.text)),
+                    style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 15, fontWeight: FontWeight.w800, color: gc.text)),
               ),
               Text(titleCase(t.weekTab),
-                  style: TextStyle(fontFamily: _kBody, fontSize: 10.5, color: gc.textSecondary)),
+                  style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 10.5, color: gc.textSecondary)),
             ]),
           ),
           const SizedBox(height: 8),
@@ -648,7 +659,7 @@ class MusclesWidgetView extends StatelessWidget {
                 ? Center(
                     child: Text(t.muscleMapEmpty,
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontFamily: _kBody, fontSize: 12, color: gc.textSecondary)),
+                        style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 12, color: gc.textSecondary)),
                   )
                 : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Expanded(child: column(shown.take(half))),
@@ -749,7 +760,8 @@ class VesselWidgetView extends StatelessWidget {
                 child: Text(title.toUpperCase(),
                     maxLines: 1,
                     style: TextStyle(
-                        fontFamily: _kDisplay,
+                        fontFamily: _font,
+                        fontFamilyFallback: _fallback,
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1,
@@ -768,7 +780,7 @@ class VesselWidgetView extends StatelessWidget {
                 maxLines: 5,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                    fontFamily: _kBody, fontSize: 11, height: 1.3, fontWeight: FontWeight.w600, color: gc.textSecondary)),
+                    fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 11, height: 1.3, fontWeight: FontWeight.w600, color: gc.textSecondary)),
           )
         else ...[
           Positioned(
@@ -781,7 +793,7 @@ class VesselWidgetView extends StatelessWidget {
               child: Text(goal,
                   maxLines: 1,
                   style: TextStyle(
-                      fontFamily: _kBody, fontSize: 12, fontWeight: FontWeight.w700, color: gc.textSecondary)),
+                      fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 12, fontWeight: FontWeight.w700, color: gc.textSecondary)),
             ),
           ),
           Positioned(
@@ -810,7 +822,7 @@ class VesselWidgetView extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Text(pill,
                     maxLines: 1,
-                    style: TextStyle(fontFamily: _kDisplay, fontSize: 11.5, fontWeight: FontWeight.w800, color: tone)),
+                    style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 11.5, fontWeight: FontWeight.w800, color: tone)),
               ),
             ),
           ),
@@ -862,13 +874,13 @@ class KcalWidgetView extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontFamily: _kBody, fontSize: 10.5, fontWeight: FontWeight.w700, color: gc.textSecondary)),
+                        fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 10.5, fontWeight: FontWeight.w700, color: gc.textSecondary)),
               ),
               Text('${value.round()}',
-                  style: TextStyle(fontFamily: _kDisplay, fontSize: 11, fontWeight: FontWeight.w800, color: gc.text)),
+                  style: TextStyle(fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 11, fontWeight: FontWeight.w800, color: gc.text)),
               Text(' / $target g',
                   style: TextStyle(
-                      fontFamily: _kBody, fontSize: 10, fontWeight: FontWeight.w600, color: gc.textTertiary)),
+                      fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 10, fontWeight: FontWeight.w600, color: gc.textTertiary)),
             ]),
             const SizedBox(height: 4),
             MacroTrack(pct: target <= 0 ? 0 : value / target, color: color, height: 5),
@@ -886,7 +898,7 @@ class KcalWidgetView extends StatelessWidget {
                 child: Text(text,
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                        fontFamily: _kBody, fontSize: 12, fontWeight: FontWeight.w600, color: gc.textSecondary)),
+                        fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 12, fontWeight: FontWeight.w600, color: gc.textSecondary)),
               )
             : Row(children: [
                 CalorieRing(
@@ -898,7 +910,8 @@ class KcalWidgetView extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: Text('${left.abs()}',
                           style: TextStyle(
-                              fontFamily: _kDisplay,
+                              fontFamily: _font,
+                              fontFamilyFallback: _fallback,
                               fontSize: 25,
                               height: 1.05,
                               fontWeight: FontWeight.w800,
@@ -906,7 +919,7 @@ class KcalWidgetView extends StatelessWidget {
                     ),
                     Text(left < 0 ? t.kcalOver : sentenceCase(t.kcalRemaining),
                         style: TextStyle(
-                            fontFamily: _kBody, fontSize: 9.5, fontWeight: FontWeight.w700, color: gc.textSecondary)),
+                            fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 9.5, fontWeight: FontWeight.w700, color: gc.textSecondary)),
                   ]),
                 ),
                 const SizedBox(width: 16),
@@ -923,13 +936,14 @@ class KcalWidgetView extends StatelessWidget {
                             const SizedBox(width: 4),
                             Text('$kcal',
                                 style: TextStyle(
-                                    fontFamily: _kDisplay, fontSize: 18, fontWeight: FontWeight.w800, color: gc.text)),
+                                    fontFamily: _font, fontFamilyFallback: _fallback, fontSize: 18, fontWeight: FontWeight.w800, color: gc.text)),
                             Flexible(
                               child: Text(' / $goal $unit',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                      fontFamily: _kBody,
+                                      fontFamily: _font,
+                                      fontFamilyFallback: _fallback,
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                       color: gc.textTertiary)),

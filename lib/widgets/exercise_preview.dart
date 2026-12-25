@@ -387,7 +387,7 @@ class _VideoStage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text('${_clock(v.position.inMilliseconds)} / ${_clock(v.duration.inMilliseconds)}',
+                  Text(amountText('${_clock(v.position.inMilliseconds)} / ${_clock(v.duration.inMilliseconds)}'),
                       style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textSecondary)),
                 ]),
               ),

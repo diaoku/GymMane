@@ -160,7 +160,7 @@ class _ExerciseHistorySheetState extends State<ExerciseHistorySheet> {
     );
   }
 
-  String _when(DateTime d) => d.year == DateTime.now().year ? t.shortDate(d) : t.shortMonthYear(d);
+  String _when(DateTime d) => d.calYear == DateTime.now().calYear ? t.shortDate(d) : t.shortMonthYear(d);
 
   Widget _records(GymColors gc, PersonalRecord pr) {
     final kind = _ladder.isNotEmpty
@@ -199,7 +199,7 @@ class _ExerciseHistorySheetState extends State<ExerciseHistorySheet> {
             const SizedBox(width: 10),
             Text(
                 kind == PrKind.weight
-                    ? '${groupedInt(fit.toShownFor(_id, work.score).round())} ${fit.unitsFor(_id)}'
+                    ? amountText('${groupedInt(fit.toShownFor(_id, work.score).round())} ${fit.unitsFor(_id)}')
                     : t.repCount(work.score.round()),
                 style: AppTheme.d(13.5, weight: FontWeight.w700, color: gc.text)),
             const SizedBox(width: 8),
@@ -273,6 +273,7 @@ class _ExerciseHistorySheetState extends State<ExerciseHistorySheet> {
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               if (last != null)
                 RichText(
+                  textDirection: amountDirection(_unit),
                   text: TextSpan(
                     text: _value(last),
                     style: AppTheme.d(30, weight: FontWeight.w800, color: gc.text),
@@ -300,7 +301,7 @@ class _ExerciseHistorySheetState extends State<ExerciseHistorySheet> {
                       Icon(delta >= 0 ? PhosphorIconsBold.trendUp : PhosphorIconsBold.trendDown,
                           size: 12, color: up ? gc.sage : gc.accent),
                       const SizedBox(width: 4),
-                      Text('${delta >= 0 ? '+' : ''}${fmt((shownDelta * 10).round() / 10)}${_relative ? ' %' : ''}',
+                      Text(amountText('${delta >= 0 ? '+' : ''}${fmt((shownDelta * 10).round() / 10)}${_relative ? ' %' : ''}'),
                           style: AppTheme.s(11.5, weight: FontWeight.w700, color: up ? gc.sage : gc.accent)),
                     ]),
                   ),

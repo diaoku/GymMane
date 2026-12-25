@@ -1869,7 +1869,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   }
 
   String holdLength(SessionExercise e, int sec) =>
-      eachSideIn(e) ? '${durationLabel(sec)} × 2' : durationLabel(sec);
+      eachSideIn(e) ? amountText('${durationLabel(sec)} × 2') : durationLabel(sec);
 
   bool get switchingSides => holdSide > 0 && holdLead > 0 && holdRep == 0;
 
@@ -2543,8 +2543,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
           ex: ex,
           slot: slot,
           reps: false,
-          from: '${_valuesLabel(kgFrom)} ${unitsFor(l.e.id)}',
-          to: '${_valuesLabel(kgTo)} ${unitsFor(l.e.id)}',
+          from: amountText('${_valuesLabel(kgFrom)} ${unitsFor(l.e.id)}'),
+          to: amountText('${_valuesLabel(kgTo)} ${unitsFor(l.e.id)}'),
           down: kgDelta < 0,
         ));
       }
@@ -2583,11 +2583,11 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       out.add((key: 'order', kind: 'order', ex: before.first.ex, was: null, slot: null, detail: '', down: false));
     }
     for (final c in _sessionSetChanges) {
-      out.add((key: 'sets:${c.slot}', kind: 'sets', ex: c.ex, was: null, slot: c.slot, detail: '${c.from} → ${c.to}', down: false));
+      out.add((key: 'sets:${c.slot}', kind: 'sets', ex: c.ex, was: null, slot: c.slot, detail: amountText('${c.from} → ${c.to}'), down: false));
     }
     for (final c in _sessionValueChanges) {
       final kind = c.reps ? 'reps' : 'weight';
-      out.add((key: '$kind:${c.slot}', kind: kind, ex: c.ex, was: null, slot: c.slot, detail: '${c.from} → ${c.to}', down: c.down));
+      out.add((key: '$kind:${c.slot}', kind: kind, ex: c.ex, was: null, slot: c.slot, detail: amountText('${c.from} → ${c.to}'), down: c.down));
     }
     return out;
   }

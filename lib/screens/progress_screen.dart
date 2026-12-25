@@ -914,7 +914,7 @@ class ProgressScreen extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: AppTheme.s(10.5, weight: FontWeight.w600, color: gc.textTertiary)),
           const SizedBox(height: 3),
-          Text(fit.isPressure(key) ? '${fit.measureHeadline(latest)} ${fit.measureUnit(key)}' : fit.measureLabel(key, latest.value),
+          Text(fit.isPressure(key) ? amountText('${fit.measureHeadline(latest)} ${fit.measureUnit(key)}') : fit.measureLabel(key, latest.value),
               style: AppTheme.d(15, weight: FontWeight.w700, color: gc.text)),
         ],
       ),
@@ -965,9 +965,9 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
     fit.setWeightGoal(v <= 0 ? 0 : fit.fromDisplayWeight(v));
   }
 
-  String _signed(double kg) => '${kg > 0 ? '+' : kg < 0 ? '−' : ''}${fit.weightLabel(kg.abs())}';
+  String _signed(double kg) => amountText('${kg > 0 ? '+' : kg < 0 ? '−' : ''}${fit.weightLabel(kg.abs())}');
 
-  String _pct(double v) => '${v > 0 ? '+' : v < 0 ? '−' : ''}${decimalText(v.abs().toStringAsFixed(2))} %';
+  String _pct(double v) => amountText('${v > 0 ? '+' : v < 0 ? '−' : ''}${decimalText(v.abs().toStringAsFixed(2))} %');
 
   Future<void> _pickAim() async {
     final gc = context.gc;
@@ -1127,8 +1127,8 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
     for (final e in entries) {
       final d = dayOf(e.date);
       final start = switch (by) {
-        'year' => DateTime(d.year),
-        'month' => DateTime(d.year, d.month),
+        'year' => d.calYearStart,
+        'month' => d.calMonthStart,
         _ => shiftDays(d, -((d.weekday - fit.weekStartDay + 7) % 7)),
       };
       final (sum, n) = sums[start] ?? (0.0, 0);
@@ -1139,7 +1139,7 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
   }
 
   String _groupLabel(DateTime d, String by, {bool short = false}) => switch (by) {
-        'year' => '${d.year}',
+        'year' => '${d.calYear}',
         'month' => short ? t.shortMonthYear(d) : t.monthYear(d),
         _ => short ? t.shortDate(d) : t.weekOfDate(t.shortDate(d)),
       };
@@ -1441,7 +1441,7 @@ Future<void> showAllBodyweights(BuildContext context) => showAppSheet<void>(
           final fat = bodyfatByDay();
           final months = <DateTime, List<BodyweightEntry>>{};
           for (final e in all) {
-            months.putIfAbsent(DateTime(e.date.year, e.date.month), () => []).add(e);
+            months.putIfAbsent(e.date.calMonthStart, () => []).add(e);
           }
           return Container(
             constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.9),
@@ -1884,7 +1884,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
         : value < 0.8
             ? (t.recoveryStateMid, gc.warn)
             : (t.recoveryStateReady, gc.sage);
-    String when(int h) => h < 48 ? '$h h' : '${(h / 24).round()} ${t.unitDays}';
+    String when(int h) => h < 48 ? amountText('$h h') : '${(h / 24).round()} ${t.unitDays}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         Text(t.muscle(id), style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
@@ -2067,6 +2067,7 @@ class _StrengthCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           RichText(
+            textDirection: amountDirection(fit.units),
             text: TextSpan(
               text: fit.weightValue(last),
               style: AppTheme.d(34, weight: FontWeight.w800, color: gc.text),
@@ -2089,7 +2090,7 @@ class _StrengthCard extends StatelessWidget {
                   Icon(up ? PhosphorIconsBold.trendUp : PhosphorIconsBold.trendDown,
                       size: 12, color: up ? gc.sage : gc.accent),
                   const SizedBox(width: 4),
-                  Text('${up ? '+' : ''}${fit.weightLabel(delta)}',
+                  Text(amountText('${up ? '+' : ''}${fit.weightLabel(delta)}'),
                       style: AppTheme.s(11.5, weight: FontWeight.w700, color: up ? gc.sage : gc.accent)),
                 ]),
               ),
@@ -2108,7 +2109,9 @@ class _StrengthCard extends StatelessWidget {
         child: TrendChart(values: [for (final v in series) fit.toDisplayWeight(v)], height: 96, scale: fmt),
       ),
       const SizedBox(height: 8),
+      // Left to right like the line above it, so each date stays under its own end.
       Row(
+        textDirection: jalaliCalendar ? TextDirection.ltr : null,
         children: [
           Text(t.shortDate(recent.first.date),
               style: AppTheme.s(11, weight: FontWeight.w600, color: gc.textTertiary)),
@@ -2321,7 +2324,7 @@ class _PrCardState extends State<_PrCard> {
                   height: 44,
                   child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                     if (!_all)
-                      Text('+$hidden',
+                      Text(amountText('+$hidden'),
                           style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
                     const SizedBox(width: 6),
                     AnimatedRotation(
@@ -2580,7 +2583,7 @@ class _DaySheet extends StatelessWidget {
                 onTap: () => go(sheet, () => showStickerEditor(context, s, prs: fit.recordsIn(s)))),
             OptionItem(t.copyWorkout, icon: PhosphorIconsRegular.copy, onTap: () {
               go(sheet, () {
-                Clipboard.setData(ClipboardData(text: fit.workoutText(s)));
+                Clipboard.setData(ClipboardData(text: shownDigits(fit.workoutText(s))));
                 showNotchToast(context, t.copiedDone, icon: PhosphorIconsRegular.copy, accent: gc.accent);
               });
             }),
@@ -2668,7 +2671,7 @@ class _DaySheet extends StatelessWidget {
     final parts = [
       t.setCount(s.shownSetCount),
       if (s.volume > 0) fit.volumeLabel(s.volume),
-      if (s.durationSec > 0) '${(s.durationSec / 60).round()} min',
+      if (s.durationSec > 0) amountText('${(s.durationSec / 60).round()} min'),
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -2764,7 +2767,7 @@ class _DaySheet extends StatelessWidget {
                 ],
                 if (kcal != null) ...[
                   const SizedBox(height: 2),
-                  Text('${kcal.own ? '' : '≈ '}${fit.energyOf(kcal.active)} ${fit.energyUnit} ${t.kcalActive}',
+                  Text('${amountText('${kcal.own ? '' : '≈ '}${fit.energyOf(kcal.active)} ${fit.energyUnit}')} ${t.kcalActive}',
                       style: AppTheme.s(11, weight: FontWeight.w600, color: gc.warn)),
                 ],
                 for (var i = 0; i < e.sets.length; i++)
@@ -3042,7 +3045,7 @@ Widget _cardioKcalCard(BuildContext context, GymColors gc, LoggedSession s, Logg
             if (kcal == null)
               Expanded(child: Text(t.kcalNeedsData, style: AppTheme.s(13, color: gc.textSecondary)))
             else ...[
-              Text('${kcal.own ? '' : '≈ '}${fit.energyOf(kcal.active)} ${fit.energyUnit}',
+              Text(amountText('${kcal.own ? '' : '≈ '}${fit.energyOf(kcal.active)} ${fit.energyUnit}'),
                   style: AppTheme.d(20, weight: FontWeight.w700, color: gc.text)),
               const SizedBox(width: 6),
               Expanded(
@@ -3056,7 +3059,7 @@ Widget _cardioKcalCard(BuildContext context, GymColors gc, LoggedSession s, Logg
         ),
         if (kcal != null) ...[
           const SizedBox(height: 4),
-          Text(t.kcalTotalRest('${fit.energyOf(kcal.total)} ${fit.energyUnit}'),
+          Text(t.kcalTotalRest(amountText('${fit.energyOf(kcal.total)} ${fit.energyUnit}')),
               style: AppTheme.s(11.5, color: gc.textTertiary)),
         ],
         const SizedBox(height: 10),
@@ -3064,7 +3067,7 @@ Widget _cardioKcalCard(BuildContext context, GymColors gc, LoggedSession s, Logg
           children: [
             Expanded(child: Text(t.inclineLabel, style: AppTheme.s(13, weight: FontWeight.w500, color: gc.text))),
             StepperControl(
-              value: '${fmt(incline)} %',
+              value: amountText('${fmt(incline)} %'),
               onDec: () => fit.setLoggedIncline(e, incline - 0.5),
               onInc: () => fit.setLoggedIncline(e, incline + 0.5),
               onEdit: () async {
@@ -3495,8 +3498,8 @@ class _BalanceCardState extends State<_BalanceCard> {
               even
                   ? t.balanceEven
                   : gap > 0
-                      ? '−${fit.weightLabel(gap)}'
-                      : '+${fit.weightLabel(-gap)}',
+                      ? amountText('−${fit.weightLabel(gap)}')
+                      : amountText('+${fit.weightLabel(-gap)}'),
               style: AppTheme.f(12, weight: FontWeight.w700, color: even ? gc.textSecondary : color)),
         ]),
         const SizedBox(height: 6),

@@ -218,7 +218,7 @@ void showProgressionSheet(BuildContext context, String id) {
           if (rule.allowsScheme) _schemeBlock(gc, id, rule, set),
           if (rule.allowsScheme && rule.scheme != SetScheme.straight)
             line(t.progSchemeDrop, [
-              stepper('−${rule.dropPct} %', () => set(rule.copyWith(dropPct: rule.dropPct - 5)),
+              stepper(amountText('−${rule.dropPct} %'), () => set(rule.copyWith(dropPct: rule.dropPct - 5)),
                   () => set(rule.copyWith(dropPct: rule.dropPct + 5))),
             ]),
           if (rule.kind == ProgressKind.volume)
@@ -230,7 +230,7 @@ void showProgressionSheet(BuildContext context, String id) {
             ]),
           if (on && wave)
             line(t.progWaveFail, [
-              stepper('${rule.deloadPct} %', () => set(rule.copyWith(deloadPct: rule.deloadPct - 5)),
+              stepper(amountText('${rule.deloadPct} %'), () => set(rule.copyWith(deloadPct: rule.deloadPct - 5)),
                   () => set(rule.copyWith(deloadPct: rule.deloadPct + 5))),
             ]),
           if (on && !wave) ...[
@@ -239,7 +239,7 @@ void showProgressionSheet(BuildContext context, String id) {
                   () => set(rule.copyWith(fails: rule.fails + 1))),
             ]),
             line(t.progDeloadPct, [
-              stepper('${rule.deloadPct} %', () => set(rule.copyWith(deloadPct: rule.deloadPct - 5)),
+              stepper(amountText('${rule.deloadPct} %'), () => set(rule.copyWith(deloadPct: rule.deloadPct - 5)),
                   () => set(rule.copyWith(deloadPct: rule.deloadPct + 5))),
             ]),
             if (fit.logRpe || rule.maxRpe > 0)

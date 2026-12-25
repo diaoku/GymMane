@@ -51,10 +51,10 @@ mixin MeasuresState on FitCore {
 
   double fromDisplayCm(double shown) => isInches ? shown * _cmPerInch : shown;
 
-  String cmLabel(double cm) => '${fmt(_round1(toDisplayCm(cm)))} $lengthUnit';
+  String cmLabel(double cm) => amountText('${fmt(_round1(toDisplayCm(cm)))} $lengthUnit');
 
   String heightLabel(double cm) {
-    if (!isInches) return '${fmt(cm.round())} cm';
+    if (!isInches) return amountText('${fmt(cm.round())} cm');
     final inches = (cm / _cmPerInch).round();
     return '${inches ~/ 12}′ ${inches % 12}″';
   }
@@ -77,7 +77,7 @@ mixin MeasuresState on FitCore {
 
   String measureLabel(String key, double raw) {
     final unit = measureUnit(key);
-    return unit.isEmpty ? measureValue(key, raw) : '${measureValue(key, raw)} $unit';
+    return unit.isEmpty ? measureValue(key, raw) : amountText('${measureValue(key, raw)} $unit');
   }
 
   String measureHeadline(BodyMeasure m) =>
@@ -86,11 +86,11 @@ mixin MeasuresState on FitCore {
   String measureEntryLabel(BodyMeasure m) {
     final unit = measureUnit(m.key);
     if (isPressure(m.key)) {
-      final bp = '${measureHeadline(m)} $unit';
+      final bp = amountText('${measureHeadline(m)} $unit');
       return m.pulse == null ? bp : '$bp · ${m.pulse} ${t.healthBpm}';
     }
     if (m.sided) {
-      return '${t.measureLeftShort} ${measureValue(m.key, m.left!)} · ${t.measureRightShort} ${measureValue(m.key, m.right!)} $unit';
+      return '${t.measureLeftShort} ${measureValue(m.key, m.left!)} · ${t.measureRightShort} ${amountText('${measureValue(m.key, m.right!)} $unit')}';
     }
     return measureLabel(m.key, m.value);
   }

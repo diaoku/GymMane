@@ -1322,7 +1322,7 @@ void showMoveDaySheet(BuildContext context, Routine r) {
               [
                 for (final (i, d) in days.indexed)
                   OptionItem(
-                    i == 0 ? t.tomorrow : '${titleCase(t.weekday(d.weekday))} ${d.day}',
+                    i == 0 ? t.tomorrow : '${titleCase(t.weekday(d.weekday))} ${d.calDay}',
                     icon: PhosphorIconsRegular.calendarBlank,
                     detail: () {
                       final there = fit.routinesOn(d);

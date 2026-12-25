@@ -953,7 +953,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               const Spacer(),
               Text(u, style: AppTheme.f(30, weight: FontWeight.w800, color: on ? gc.ember : gc.text, height: 1)),
               const SizedBox(height: 6),
-              Text(sample, style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary)),
+              Text(amountText(sample), style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary)),
             ],
           ),
         ),

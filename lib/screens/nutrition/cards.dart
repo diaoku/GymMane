@@ -102,12 +102,12 @@ class _HeroCard extends StatelessWidget {
 }
 
 String _extrasLine(Macros m) => [
-      if (m.fiber > 0) '${t.fiberLabel} ${_g(m.fiber)} g',
-      if (m.sugar > 0) '${t.sugarLabel} ${_g(m.sugar)} g',
-      if (m.sodium > 0) '${t.sodiumLabel} ${m.sodium.round()} mg',
-      if (m.chol > 0) '${t.cholesterolLabel} ${m.chol.round()} mg',
-      if (fit.trackerOn(Tracker.minerals) && m.iron > 0) '${t.ironLabel} ${fmt((m.iron * 10).round() / 10)} mg',
-      if (fit.trackerOn(Tracker.minerals) && m.potassium > 0) '${t.potassiumLabel} ${m.potassium.round()} mg',
+      if (m.fiber > 0) '${t.fiberLabel} ${amountText('${_g(m.fiber)} g')}',
+      if (m.sugar > 0) '${t.sugarLabel} ${amountText('${_g(m.sugar)} g')}',
+      if (m.sodium > 0) '${t.sodiumLabel} ${amountText('${m.sodium.round()} mg')}',
+      if (m.chol > 0) '${t.cholesterolLabel} ${amountText('${m.chol.round()} mg')}',
+      if (fit.trackerOn(Tracker.minerals) && m.iron > 0) '${t.ironLabel} ${amountText('${fmt((m.iron * 10).round() / 10)} mg')}',
+      if (fit.trackerOn(Tracker.minerals) && m.potassium > 0) '${t.potassiumLabel} ${amountText('${m.potassium.round()} mg')}',
     ].join('  ·  ');
 
 class _RingCard extends StatelessWidget {
@@ -186,7 +186,7 @@ class _DetailGrid extends StatelessWidget {
           color: gc.warn,
           label: t.animalProtein,
           value: _g(total.animal),
-          sub: total.protein <= 0 ? 'g' : '${(total.animal / total.protein * 100).round()} %',
+          sub: total.protein <= 0 ? 'g' : amountText('${(total.animal / total.protein * 100).round()} %'),
           pct: total.protein <= 0 ? 0 : total.animal / total.protein,
         ),
       if (fit.trackerOn(Tracker.fiber))
@@ -195,7 +195,7 @@ class _DetailGrid extends StatelessWidget {
           color: gc.sage,
           label: t.fiberLabel,
           value: _g(total.fiber),
-          sub: '/ ${goals.fiber} g',
+          sub: amountText('/ ${goals.fiber} g'),
           pct: goals.fiber <= 0 ? 0 : total.fiber / goals.fiber,
         ),
       if (fit.trackerOn(Tracker.sugarSodium)) ...[
@@ -204,7 +204,7 @@ class _DetailGrid extends StatelessWidget {
           color: total.sugar > goals.sugar ? gc.danger : gc.carbs,
           label: t.sugarLabel,
           value: _g(total.sugar),
-          sub: '/ ${goals.sugar} g',
+          sub: amountText('/ ${goals.sugar} g'),
           pct: total.sugar / goals.sugar,
         ),
         _RingCard(
@@ -212,7 +212,7 @@ class _DetailGrid extends StatelessWidget {
           color: total.sodium > goals.sodium ? gc.danger : gc.info,
           label: t.sodiumLabel,
           value: fmt((total.sodium / 100).round() / 10),
-          sub: '/ ${fmt(goals.sodium / 1000)} g',
+          sub: amountText('/ ${fmt(goals.sodium / 1000)} g'),
           pct: total.sodium / goals.sodium,
         ),
       ],
@@ -222,7 +222,7 @@ class _DetailGrid extends StatelessWidget {
           color: gc.danger,
           label: t.ironLabel,
           value: fmt((total.iron * 10).round() / 10),
-          sub: '/ ${fit.ironGoal(goals)} mg',
+          sub: amountText('/ ${fit.ironGoal(goals)} mg'),
           pct: total.iron / fit.ironGoal(goals),
           unit: 'mg',
         ),
@@ -231,7 +231,7 @@ class _DetailGrid extends StatelessWidget {
           color: gc.sage,
           label: t.potassiumLabel,
           value: fmt((total.potassium / 100).round() / 10),
-          sub: '/ ${fmt(fit.potassiumGoal(goals) / 1000)} g',
+          sub: amountText('/ ${fmt(fit.potassiumGoal(goals) / 1000)} g'),
           pct: total.potassium / fit.potassiumGoal(goals),
         ),
       ],
@@ -318,7 +318,7 @@ class _QualityCard extends StatelessWidget {
           Expanded(
             child: Text(label, style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
           ),
-          Text('${_g(grams)} g', style: AppTheme.f(13, weight: FontWeight.w800, color: gc.text)),
+          Text(amountText('${_g(grams)} g'), style: AppTheme.f(13, weight: FontWeight.w800, color: gc.text)),
         ]);
     return SoftCard(
       radius: 22,
@@ -363,7 +363,7 @@ class _QualityCard extends StatelessWidget {
                 ),
                 if (scores.isNotEmpty)
                   TextSpan(text: ' /100', style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textTertiary)),
-              ])),
+              ]), textDirection: amountDirection('')),
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -557,7 +557,7 @@ class _FatTypesCard extends StatelessWidget {
               ),
             ]),
             const SizedBox(height: 3),
-            Text('${_g(g)} g', style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
+            Text(amountText('${_g(g)} g'), style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
           ]),
         );
     return SoftCard(
@@ -568,7 +568,7 @@ class _FatTypesCard extends StatelessWidget {
           Icon(PhosphorIconsFill.drop, size: 14, color: gc.fat),
           const SizedBox(width: 7),
           Expanded(child: _kicker(gc, t.fatTypes.toUpperCase())),
-          Text('${_g(total.fat)} g', style: AppTheme.f(13, weight: FontWeight.w800, color: gc.text)),
+          Text(amountText('${_g(total.fat)} g'), style: AppTheme.f(13, weight: FontWeight.w800, color: gc.text)),
         ]),
         const SizedBox(height: 14),
         _SplitBar(parts: [(total.sat, gc.warn), (total.trans, gc.danger), (total.mono, gc.sage), (total.poly, gc.info)]),
@@ -729,12 +729,12 @@ Future<void> showWaterSheet(BuildContext context) => _sheet<void>(context, (cont
           final big = fit.isLb ? 473 : 500;
           String time(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
           return _sheetFrame(context, [
-            SheetTitle(sentenceCase(t.waterLabel), subtitle: '${fit.waterLabel(fit.waterOn(day))} / ${fit.waterLabel(g.waterMl)}'),
+            SheetTitle(sentenceCase(t.waterLabel), subtitle: amountText('${fit.waterLabel(fit.waterOn(day))} / ${fit.waterLabel(g.waterMl)}')),
             const SizedBox(height: 16),
             Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
               for (final ml in {g.glassMl, big})
                 _QuickChip(
-                  label: '+ ${fit.waterLabel(ml)}',
+                  label: amountText('+ ${fit.waterLabel(ml)}'),
                   selected: false,
                   onTap: () {
                     HapticFeedback.lightImpact();
@@ -845,7 +845,7 @@ class _ShakeTile extends StatelessWidget {
         ),
       ),
       value: '${protein.round()}',
-      unit: '/ $goal g',
+      unit: amountText('/ $goal g'),
       hint: shake == null ? t.shakeEmpty : t.shakeTapHint(shake.name),
       hintColor: gc.protein,
     );
@@ -865,7 +865,7 @@ Future<void> showShakePicker(BuildContext context) => _sheet<void>(context, (con
               OptionItem(
                 f.name,
                 leading: FoodSticker(photo: f.photo, name: f.name, size: 32, tilt: false),
-                detail: '${_g(f.macros.protein)} g',
+                detail: amountText('${_g(f.macros.protein)} g'),
                 selected: f.id == fit.shakeFoodId,
                 trailing: Semantics(
                   button: true,
@@ -1259,7 +1259,7 @@ class _SupplementRow extends StatelessWidget {
     final at = fit.supplementTime(supp);
     final dose = fit.suppDoseLabel(supp);
     final detail = [
-      if (dose.isNotEmpty) dose,
+      if (dose.isNotEmpty) amountText(dose),
       _suppSchedule(context, supp, daily: false),
     ].where((x) => x.isNotEmpty).join(' · ');
     final left = off ? null : fit.suppDaysLeft(supp);
@@ -1527,7 +1527,7 @@ class _SupplementEditorState extends State<_SupplementEditor> with _StickerDraft
   static String _num(double? v) => v == null ? '' : fmt((v * 100).round() / 100);
 
   double? _parsed(TextEditingController c) {
-    final v = double.tryParse(c.text.trim().replaceAll(',', '.'));
+    final v = parseNumber(c.text);
     return v == null || v < 0 ? null : v;
   }
 
@@ -1676,8 +1676,8 @@ class _SupplementEditorState extends State<_SupplementEditor> with _StickerDraft
     Navigator.of(context).pop();
   }
 
-  Future<DateTime?> _date(DateTime initial, DateTime first) => showDatePicker(
-        context: context,
+  Future<DateTime?> _date(DateTime initial, DateTime first) => pickDate(
+        context,
         initialDate: initial.isBefore(first) ? first : initial,
         firstDate: first,
         lastDate: _today.add(const Duration(days: 730)),
@@ -2022,7 +2022,7 @@ class _ChartCard extends StatelessWidget {
               TextSpan(text: value, style: AppTheme.f(26, weight: FontWeight.w800, color: gc.text, height: 1)),
               if (unit.isNotEmpty)
                 TextSpan(text: ' $unit', style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textSecondary)),
-            ])),
+            ]), textDirection: amountDirection(unit)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -2077,7 +2077,7 @@ class _WeightTile extends StatelessWidget {
           ? null
           : ValueLineChart(
               values: [for (final b in recent) fit.toDisplayWeight(b.kg)],
-              labels: [for (final b in recent) '${b.date.day}/${b.date.month}'],
+              labels: [for (final b in recent) t.dayMonth(b.date)],
               format: (v) => fmt((v * 10).round() / 10),
               color: gc.water,
               goal: goal > 0 ? fit.toDisplayWeight(goal) : null,

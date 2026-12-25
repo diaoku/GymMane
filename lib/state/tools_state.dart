@@ -233,7 +233,7 @@ mixin ToolsState on FitCore {
     final parts = platesPerSide(target, bar);
     if (parts.isEmpty) return null;
     return parts
-        .map((p) => p.count == 1 ? fmt(p.weight) : '${fmt(p.weight)}×${p.count}')
+        .map((p) => p.count == 1 ? fmt(p.weight) : amountText('${fmt(p.weight)}×${p.count}'))
         .join(' · ');
   }
 
@@ -276,7 +276,7 @@ mixin ToolsState on FitCore {
     final target = toDisplayWeight(warmupTarget);
     return spec
         .map((s) => (
-              pct: '${s.$1}%',
+              pct: amountText('${s.$1}%'),
               reps: s.$2,
               weight: _roundTo(target * s.$1 / 100, step),
             ))

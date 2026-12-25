@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
+
 class LiveChannel {
   LiveChannel(String name) : _channel = MethodChannel(name);
 
@@ -56,9 +58,19 @@ class LiveChannel {
     return wasShown;
   }
 
+  /// The texts of a live notification, which the system draws with its own font.
+  static Map<String, Object?> _shown(Map<String, Object?> content) => {
+        for (final e in content.entries)
+          e.key: switch (e.value) {
+            final String s when const {'title', 'detail', 'next', 'chip', 'label'}.contains(e.key) => shownDigits(s),
+            final List<Map<String, String>> list => [for (final m in list) _shown(m)],
+            final v => v,
+          },
+      };
+
   Future<void> update(Map<String, Object?> content) async {
     try {
-      await _channel.invokeMethod<void>('update', content);
+      await _channel.invokeMethod<void>('update', _shown(content));
     } catch (e) {
       forget();
       debugPrint('LiveChannel no disponible: $e');

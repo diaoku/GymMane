@@ -425,7 +425,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
                           style: AppTheme.d(15, weight: FontWeight.w700, color: gc.text)),
                       if (delta != null) ...[
                         const SizedBox(height: 2),
-                        Text('${delta > 0 ? '+' : ''}${fmt(delta)} ${fit.units}',
+                        Text(amountText('${delta > 0 ? '+' : ''}${fmt(delta)} ${fit.units}'),
                             style: AppTheme.s(12.5,
                                 weight: FontWeight.w600,
                                 color: delta == 0 ? gc.textSecondary : gc.accent)),

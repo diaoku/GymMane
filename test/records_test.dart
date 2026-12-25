@@ -233,6 +233,9 @@ void main() {
     });
 
     test('el entreno se copia como texto con sus series y totales', () {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       final s = logged(DateTime(2026, 9, 29, 18), [LoggedSet(8, 60), LoggedSet(6, 70)]);
       final text = fit.workoutText(s);
       expect(text, contains('60 kg × 8'));
@@ -242,6 +245,9 @@ void main() {
     });
 
     test('#429 el texto copiado lleva el RPE, el tipo de serie y la nota', () {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       final s = logged(DateTime(2026, 9, 29, 18), [
         LoggedSet(10, 40, kind: SetKind.warmup),
         LoggedSet(8, 60, rpe: 8, note: 'Codo bien'),

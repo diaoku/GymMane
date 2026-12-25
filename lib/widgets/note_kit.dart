@@ -46,7 +46,7 @@ String noteDayLabel(DateTime d) {
   final diff = daysBetween(dayOf(d), now);
   if (diff == 0) return t.noteToday;
   if (diff == 1) return t.noteYesterday;
-  return now.year == d.year ? t.shortDate(d) : t.shortDateYear(d);
+  return now.calYear == d.calYear ? t.shortDate(d) : t.shortDateYear(d);
 }
 
 class NoteCalendar extends StatelessWidget {
@@ -71,8 +71,8 @@ class NoteCalendar extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final today = todayDate();
-    final first = DateTime(month.year, month.month);
-    final days = DateTime(month.year, month.month + 1, 0).day;
+    final first = month.calMonthStart;
+    final days = month.calMonthLength;
     final lead = (first.weekday - fit.weekStartDay + 7) % 7;
 
     return Column(
@@ -109,7 +109,7 @@ class NoteCalendar extends StatelessWidget {
                   child: () {
                     final n = row * 7 + col - lead + 1;
                     if (n < 1 || n > days) return const SizedBox(height: 46);
-                    return _cell(gc, DateTime(month.year, month.month, n), today);
+                    return _cell(gc, month.calDayOfMonth(n), today);
                   }(),
                 ),
             ],
@@ -157,7 +157,7 @@ class NoteCalendar extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text('${day.day}',
+              Text('${day.calDay}',
                   style: AppTheme.f(13.5,
                       weight: isToday || on ? FontWeight.w700 : FontWeight.w500,
                       color: on
@@ -686,7 +686,7 @@ class NotePhotos extends StatelessWidget {
         Column(children: [
           tile(1, side, (160 - gap) / 2),
           const SizedBox(height: gap),
-          tile(2, side, (160 - gap) / 2, badge: extra > 0 ? '+$extra' : null),
+          tile(2, side, (160 - gap) / 2, badge: extra > 0 ? amountText('+$extra') : null),
         ]),
       ]);
     });
@@ -846,7 +846,7 @@ class NoteLinkTile extends StatelessWidget {
               Text(link.url,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary)),
+                  style: AppTheme.latin(AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary))),
             ]),
           ),
           const SizedBox(width: 6),
@@ -948,7 +948,7 @@ class NoteMediaStrip extends StatelessWidget {
                 name: shown[i],
                 size: size,
                 scope: scope,
-                badge: i == shown.length - 1 && extra > 0 ? '+$extra' : null,
+                badge: i == shown.length - 1 && extra > 0 ? amountText('+$extra') : null,
               ),
             ),
           ],

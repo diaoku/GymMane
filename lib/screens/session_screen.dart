@@ -368,7 +368,7 @@ class SessionScreen extends StatelessWidget {
       decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(18)),
       child: Row(children: [
         stat(t.duration, _ticking(() => RollingText(fit.elapsedLabel, style: style))),
-        stat(t.volume, FitText('${fit.weightValue(fit.sessionVolumeKg)} ${fit.units}', style: style)),
+        stat(t.volume, FitText(amountText('${fit.weightValue(fit.sessionVolumeKg)} ${fit.units}'), style: style)),
         stat(t.setsCaps, RollingText('${count.done}/${count.total}', style: style)),
       ]),
     );
@@ -676,9 +676,9 @@ class SessionScreen extends StatelessWidget {
     if ((p.km ?? 0) > 0) return fit.loggedSetLabel(p, id: id);
     final timed = p.sec != null && p.reps <= 0;
     final first = timed ? durationLabel(p.sec!) : (p.sided ? t.sidesReps(p.left!, p.right!) : '${p.reps}');
-    if (p.weight <= 0) return timed ? first : '×$first';
+    if (p.weight <= 0) return timed ? first : amountText('×$first');
     final w = id == null ? fit.weightValue(p.weight) : fit.weightValueFor(id, p.weight);
-    return timed ? '$first × $w' : '$first×$w';
+    return timed ? amountText('$first × $w') : amountText('$first×$w');
   }
 
   Widget _prevCell(GymColors gc, int exIdx, int j, LoggedSet? prev, bool locked) {
@@ -823,7 +823,7 @@ class SessionScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(children: [
-                _dockButton(gc, '−15', () => fit.nudgeRest(-15), semantic: t.decrease),
+                _dockButton(gc, amountText('−15'), () => fit.nudgeRest(-15), semantic: t.decrease),
                 Expanded(
                   child: Semantics(
                     button: true,
@@ -840,7 +840,7 @@ class SessionScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                _dockButton(gc, '+15', () => fit.nudgeRest(15), semantic: t.increase),
+                _dockButton(gc, amountText('+15'), () => fit.nudgeRest(15), semantic: t.increase),
                 const SizedBox(width: 8),
                 _dockButton(gc, t.skipShort, fit.skipRest, strong: true),
               ]),
@@ -1313,7 +1313,7 @@ class SessionScreen extends StatelessWidget {
           return bpm == null
             ? const SizedBox.shrink()
             : Semantics(
-                label: '$bpm ${t.healthBpm}',
+                label: amountText('$bpm ${t.healthBpm}'),
                 excludeSemantics: true,
                 child: Padding(
                   padding: const EdgeInsetsDirectional.only(end: 12),
@@ -1476,7 +1476,7 @@ class SessionScreen extends StatelessWidget {
         _manualChip(
           gc,
           PhosphorIconsRegular.timer,
-          minutes == 0 ? t.manualDurationUnset : '$minutes min',
+          minutes == 0 ? t.manualDurationUnset : amountText('$minutes min'),
           t.manualDuration,
           () async {
             final v = await askRuler(context,
@@ -1486,7 +1486,7 @@ class SessionScreen extends StatelessWidget {
                 max: 240,
                 step: 5,
                 majorEvery: 6,
-                format: (v) => '${v.round()} min',
+                format: (v) => amountText('${v.round()} min'),
                 tickLabel: (v) => '${v.round()}');
             if (v != null) fit.setManualMinutes(v.round());
           },
@@ -1874,7 +1874,7 @@ class SessionScreen extends StatelessWidget {
       ?..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         duration: const Duration(seconds: 6),
-        content: Text('${tip.message}  (${fmt(tip.weightKg)} × ${tip.reps})', textDirection: TextDirection.rtl),
+        content: Text('${tip.message}  (${amountText('${fmt(tip.weightKg)} × ${tip.reps}')})', textDirection: TextDirection.rtl),
         action: same
             ? null
             : SnackBarAction(
@@ -2212,7 +2212,7 @@ class SessionScreen extends StatelessWidget {
                   : t.holdLabel,
       remaining: over ? fit.holdTotal : (lead > 0 ? lead : fit.holdRemaining ?? 0),
       total: lead > 0 ? (fit.holdReps > 0 && fit.holdRep > 0 ? WorkoutState.repMove : WorkoutState.holdLeadIn) : fit.holdTotal,
-      clock: over ? '+${clockLabel(fit.holdExtra)}' : null,
+      clock: over ? amountText('+${clockLabel(fit.holdExtra)}') : null,
       elapsed: fit.elapsedLabel,
       elapsedLabel: t.elapsedCaps,
       sets: '${count.done}/${count.total}',
@@ -2278,7 +2278,7 @@ class SessionScreen extends StatelessWidget {
               label: fit.holdPaused
                   ? t.finishHoldNow
                   : fit.holdOvertime
-                      ? '${t.stopLabel} · +${durationLabel(fit.holdExtra)}'
+                      ? '${t.stopLabel} · ${amountText('+${durationLabel(fit.holdExtra)}')}'
                       : '${t.stopLabel} · ${durationLabel(fit.holdRemaining ?? 0)}',
               onTap: fit.holdPaused ? fit.completeHold : fit.stopHold,
               height: 52,
@@ -2824,7 +2824,7 @@ class SessionScreen extends StatelessWidget {
           child: Text(t.vsLastTime,
               style: AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary, letterSpacing: 0.4)),
         ),
-        Text('${up ? '+' : ''}$pct%',
+        Text(amountText('${up ? '+' : ''}$pct%'),
             style: AppTheme.f(16, weight: FontWeight.w700, color: up ? gc.sage : gc.textSecondary)),
       ]),
     );
@@ -2995,7 +2995,7 @@ class SessionScreen extends StatelessWidget {
                 style: AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary, letterSpacing: 0.4)),
           ),
           if (records.length > shown)
-            Text('+${records.length - shown}',
+            Text(amountText('+${records.length - shown}'),
                 style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textSecondary)),
         ]),
         const SizedBox(height: 6),
@@ -4047,7 +4047,7 @@ class _VoiceSetButtonState extends State<_VoiceSetButton> {
     }
     if (!mounted) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final spoken = heard == null ? const SpokenSet() : parseSpokenSet(heard);
+    final spoken = heard == null ? const SpokenSet() : parseSpokenSet(latinNumbers(heard));
     if (spoken.isEmpty) {
       messenger?.showSnackBar(SnackBar(
           content: Text(heard == null ? 'صدایی شنیده نشد.' : 'متوجه نشدم: «$heard»', textDirection: TextDirection.rtl)));

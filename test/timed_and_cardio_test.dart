@@ -220,6 +220,9 @@ void main() {
     });
 
     test('corre un lado, avisa de cambiar y descansa solo tras el segundo', () async {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       fit.startRoutine(routineOf(['side-plank-hold']));
       fit.endCountdown();
       final set = fit.session!.exercises.first.sets.first;
@@ -328,6 +331,9 @@ void main() {
     }
 
     test('a run opens with time and distance, and remembers them', () {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       final run = idOf('Outdoor Run');
       expect(fit.modeOf(run), 'cardio');
       expect(fit.restFor(run), 0);
@@ -350,6 +356,9 @@ void main() {
     });
 
     test('miles show for imperial users', () {
+      // About the numbers, not about how Persian writes them.
+      fit.setLanguage('en');
+      addTearDown(() => fit.setLanguage('fa'));
       fit.setUnits('lb');
       expect(fit.distanceLabel(1.609344), '1 mi');
       fit.setUnits('kg');

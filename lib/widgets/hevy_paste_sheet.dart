@@ -8,6 +8,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
 import 'ui_kit.dart';
+import 'date_picker.dart';
 
 const _sample = 'Goblet Squat\nSet 1: 20 kg x 12';
 
@@ -50,14 +51,14 @@ class _HevyPasteSheetState extends State<_HevyPasteSheet> {
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       final text = data?.text ?? '';
       if (!mounted || text.trim().isEmpty) return;
-      if (quiet && parseHevyText(text) == null) return;
+      if (quiet && parseHevyText(latinNumbers(text)) == null) return;
       _text.text = text;
       _parse();
     } catch (_) {}
   }
 
   void _parse() => setState(() {
-        _session = parseHevyText(_text.text);
+        _session = parseHevyText(latinNumbers(_text.text));
         _day = null;
       });
 
@@ -72,8 +73,8 @@ class _HevyPasteSheetState extends State<_HevyPasteSheet> {
     final when = _when;
     if (when == null) return;
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
+    final picked = await pickDate(
+      context,
       initialDate: when.isAfter(now) ? now : when,
       firstDate: DateTime(2010),
       lastDate: now,

@@ -93,7 +93,8 @@ Future<ui.Image> _backImage(String? handle, String title, String? date) {
         text: TextSpan(
           text: text,
           style: TextStyle(
-            fontFamily: AppTheme.round,
+            fontFamily: AppTheme.lead,
+            fontFamilyFallback: jalaliCalendar ? AppTheme.fallback : null,
             fontSize: size,
             fontWeight: weight,
             letterSpacing: spacing,
@@ -101,7 +102,7 @@ Future<ui.Image> _backImage(String? handle, String title, String? date) {
             height: 1.12,
           ),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: chartTextDirection(text),
         textAlign: TextAlign.center,
       )..layout(maxWidth: width);
 

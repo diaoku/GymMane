@@ -44,7 +44,7 @@ class WorkoutViewScreen extends StatelessWidget {
           RoundAction(
             label: t.copyWorkout,
             onTap: () {
-              Clipboard.setData(ClipboardData(text: fit.workoutText(s)));
+              Clipboard.setData(ClipboardData(text: shownDigits(fit.workoutText(s))));
               showNotchToast(context, t.copiedDone, icon: PhosphorIconsRegular.copy, accent: gc.accent);
             },
             child: Icon(PhosphorIconsRegular.copy, size: 17, color: gc.text),
@@ -102,9 +102,9 @@ class _Totals extends StatelessWidget {
         ? fit.volumeLabel(s.volume)
         : setsBig
             ? '${s.shownSetCount}'
-            : '${(s.durationSec / 60).round()} min';
+            : amountText('${(s.durationSec / 60).round()} min');
     final meta = [
-      if (s.volume > 0 && s.durationSec >= 60) '${(s.durationSec / 60).round()} min',
+      if (s.volume > 0 && s.durationSec >= 60) amountText('${(s.durationSec / 60).round()} min'),
       t.exerciseCount(s.exercises.length),
       if (!setsBig) t.setCount(s.shownSetCount),
       if (s.hrAvg != null) '♥ ${s.hrAvg}',
@@ -174,7 +174,7 @@ class _ExerciseCard extends StatelessWidget {
         ),
         if (kcal != null) ...[
           const SizedBox(height: 2),
-          Text('${kcal.own ? '' : '≈ '}${fit.energyOf(kcal.active)} ${fit.energyUnit} ${t.kcalActive}',
+          Text('${amountText('${kcal.own ? '' : '≈ '}${fit.energyOf(kcal.active)} ${fit.energyUnit}')} ${t.kcalActive}',
               style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
         ],
         const SizedBox(height: 8),

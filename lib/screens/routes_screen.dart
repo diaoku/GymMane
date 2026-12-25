@@ -132,7 +132,7 @@ class _Month extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final now = todayDate();
-    bool inMonth(LoggedSession s, DateTime d) => s.dayKey.year == d.year && s.dayKey.month == d.month;
+    bool inMonth(LoggedSession s, DateTime d) => s.dayKey.sameCalMonth(d);
     final ref = all.isEmpty || all.any((s) => inMonth(s, now)) ? now : all.first.day;
     final month = [for (final s in all) if (inMonth(s, ref)) s];
     final miles = fit.distanceUnit == 'mi';
@@ -159,7 +159,7 @@ class _Month extends StatelessWidget {
       radius: 22,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(sentenceCase(t.monthName(ref.month)) + (ref.year == now.year ? '' : ' ${ref.year}'),
+        Text(sentenceCase(t.monthName(ref)) + (ref.calYear == now.calYear ? '' : ' ${ref.calYear}'),
             style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
         const SizedBox(height: 10),
         Row(children: [
@@ -482,7 +482,7 @@ String routesHomeDetail() {
   final now = todayDate();
   var km = 0.0, n = 0;
   for (final s in all) {
-    if (s.dayKey.year != now.year || s.dayKey.month != now.month) continue;
+    if (!s.dayKey.sameCalMonth(now)) continue;
     km += RouteStats.of(s).km;
     n++;
   }

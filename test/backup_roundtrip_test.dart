@@ -35,6 +35,8 @@ void main() {
     ProgressReminder.instance.enabled = false;
     TrainReminder.instance.enabled = false;
     fit.resetAllData();
+    // As at app start: the first day of the week follows the language in use.
+    fit.setLanguage(fit.language);
   });
 
   tearDown(() async {

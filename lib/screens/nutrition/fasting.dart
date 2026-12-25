@@ -478,7 +478,7 @@ Future<void> showFastingSheet(BuildContext context) => _sheet<void>(context, (co
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(_span(r.length), style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
-                          Text('${t.shortDate(r.start)} · ${t.clockTime(r.start)} – ${t.clockTime(r.end)}',
+                          Text('${t.shortDate(r.start)} · ${amountText('${t.clockTime(r.start)} – ${t.clockTime(r.end)}')}',
                               style: AppTheme.s(11.5, color: gc.textSecondary)),
                         ]),
                       ),

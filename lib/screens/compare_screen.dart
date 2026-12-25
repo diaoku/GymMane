@@ -95,7 +95,7 @@ class _CompareScreenState extends State<CompareScreen> {
                           style: AppTheme.d(18, weight: FontWeight.w700, color: gc.text)),
                       if (delta != null) ...[
                         const SizedBox(height: 2),
-                        Text('${delta > 0 ? '+' : ''}${fmt(delta)} ${fit.units}',
+                        Text(amountText('${delta > 0 ? '+' : ''}${fmt(delta)} ${fit.units}'),
                             style: AppTheme.s(13,
                                 weight: FontWeight.w600,
                                 color: delta == 0 ? gc.textSecondary : gc.accent)),

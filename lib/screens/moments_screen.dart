@@ -146,7 +146,7 @@ class _MomentsScreenState extends State<MomentsScreen> {
 
   Widget _stats(GymColors gc, List<Moment> shots) {
     final now = DateTime.now();
-    final month = shots.where((m) => m.date.year == now.year && m.date.month == now.month).length;
+    final month = shots.where((m) => m.date.sameCalMonth(now)).length;
     final days = {for (final m in shots) dayOf(m.date)}.length;
     Widget cell(String value, String label) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -189,8 +189,8 @@ class _MomentsScreenState extends State<MomentsScreen> {
     final days = today.difference(day).inDays;
     if (days <= 0) return titleCase(t.today);
     if (days < 7) return titleCase(t.thisWeek);
-    if (d.year == now.year) return t.monthName(d.month);
-    return '${t.monthName(d.month)} ${d.year}';
+    if (d.calYear == now.calYear) return t.monthName(d);
+    return '${t.monthName(d)} ${d.calYear}';
   }
 
   List<Widget> _byDate(GymColors gc, List<Moment> shots) {
