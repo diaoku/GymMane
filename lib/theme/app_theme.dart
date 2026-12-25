@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'look.dart';
 
 class AppTheme {
   AppTheme._();
@@ -37,7 +38,21 @@ class AppTheme {
   /// Persian, Arabic and Urdu use the Persian font for everything; other languages keep Nunito.
   static void useLanguage(String code) {
     _numerals = code == 'fa';
-    _family = const {'fa', 'ar', 'ur'}.contains(code.split(RegExp('[-_]')).first) ? persian : 'Nunito';
+    _joined = const {'fa', 'ar', 'ur'}.contains(code.split(RegExp('[-_]')).first);
+    _family = _joined ? persian : 'Nunito';
+  }
+
+  static bool _joined = false;
+
+  /// Extra letter spacing tears joined scripts apart, so they never get any. Zero and not null: null
+  /// would inherit the spacing Material gives its default text style.
+  static double? _spacing(double? v) => _joined ? 0 : v;
+
+  /// Order comes from size, space and colour, not from heavy type. Callers may still ask for 700 to
+  /// 900; only titles and numbers of 26 and up stay slightly stronger.
+  static FontWeight weightFor(double size, FontWeight asked) {
+    if (asked.value >= 700) return size >= 26 ? FontWeight.w600 : FontWeight.w500;
+    return asked.value > 500 ? FontWeight.w500 : asked;
   }
 
   static ThemeData get dark => _build(Brightness.dark, GymColors.dark);
@@ -50,10 +65,28 @@ class AppTheme {
       scaffoldBackgroundColor: gc.bg,
       colorScheme: base.colorScheme.copyWith(
         surface: gc.bgRaised,
+        surfaceContainerLowest: gc.bg,
+        surfaceContainerLow: gc.bgRaised,
+        surfaceContainer: gc.bgRaised,
+        surfaceContainerHigh: gc.bgRaised2,
+        surfaceContainerHighest: gc.bgRaised2,
+        surfaceTint: Colors.transparent,
         primary: gc.accent,
         onPrimary: gc.onEmber,
+        primaryContainer: gc.solidAccentSoft,
+        onPrimaryContainer: gc.text,
+        secondary: gc.accent,
+        onSecondary: gc.onEmber,
+        secondaryContainer: gc.solidAccentSoft,
+        onSecondaryContainer: gc.text,
+        tertiary: gc.info,
+        onTertiary: gc.onEmber,
         onSurface: gc.text,
-        error: const Color(0xFFE5563B),
+        onSurfaceVariant: gc.textSecondary,
+        outline: gc.textTertiary,
+        outlineVariant: gc.border,
+        error: gc.danger,
+        onError: gc.onEmber,
       ),
       textTheme: base.textTheme.apply(
         fontFamily: lead,
@@ -77,13 +110,7 @@ class AppTheme {
         dayPeriodTextColor: WidgetStateColor.resolveWith(
             (s) => s.contains(WidgetState.selected) ? gc.accent : gc.textSecondary),
         dayPeriodBorderSide: BorderSide(color: gc.border),
-        helpTextStyle: TextStyle(
-            fontFamily: lead,
-            fontFamilyFallback: fallback,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.2,
-            color: gc.textSecondary),
+        helpTextStyle: f(12, weight: FontWeight.w500, letterSpacing: 1.2, color: gc.textSecondary),
         entryModeIconColor: gc.textSecondary,
         cancelButtonStyle: TextButton.styleFrom(foregroundColor: gc.textSecondary),
         confirmButtonStyle: TextButton.styleFrom(foregroundColor: gc.accent),
@@ -103,9 +130,9 @@ class AppTheme {
         fontFamily: lead,
         fontFamilyFallback: fallback,
         fontSize: size,
-        fontWeight: weight,
+        fontWeight: weightFor(size, weight),
         color: color,
-        letterSpacing: letterSpacing,
+        letterSpacing: _spacing(letterSpacing),
         height: height,
       );
 
@@ -120,9 +147,9 @@ class AppTheme {
         fontFamily: lead,
         fontFamilyFallback: fallback,
         fontSize: size,
-        fontWeight: weight,
+        fontWeight: weightFor(size, weight),
         color: color,
-        letterSpacing: letterSpacing,
+        letterSpacing: _spacing(letterSpacing),
         height: height,
       );
 
@@ -137,9 +164,9 @@ class AppTheme {
         fontFamily: lead,
         fontFamilyFallback: fallback,
         fontSize: size,
-        fontWeight: weight,
+        fontWeight: weightFor(size, weight),
         color: color,
-        letterSpacing: letterSpacing,
+        letterSpacing: _spacing(letterSpacing),
         height: height,
       );
 }

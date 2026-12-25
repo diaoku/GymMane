@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:gymmane_server/gymmane_server.dart';
+import 'package:gymmane_server/src/web_files.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -94,6 +95,114 @@ void main() {
     await call('DELETE', '/api/media/food-1-2.jpg');
     final (gone, _, _) = await call('GET', '/api/media/food-1-2.jpg');
     expect(gone, 404);
+  });
+
+  test('two writes at once from the same revision: only one gets through', () async {
+    await call('PUT', '/api/state', body: '{"a":1}');
+    final store = server.spaces.first.store;
+    final both = await Future.wait([store.write('{"a":2}', baseRev: 1), store.write('{"a":3}', baseRev: 1)]);
+    expect([for (final r in both) r.conflict], [false, true]);
+    expect(store.current.text, '{"a":2}');
+    expect(store.current.rev, 2);
+  });
+
+  test('the same state sent again is no new revision, even from an older one', () async {
+    await call('PUT', '/api/state', body: '{"a":1}');
+    await call('PUT', '/api/state', body: '{"a":2}', headers: {'x-gymmane-base-rev': '1'});
+    final (status, body, _) = await call('PUT', '/api/state', body: '{"a":2}', headers: {'x-gymmane-base-rev': '1'});
+    expect(status, 200);
+    expect(jsonDecode(body)['rev'], 2);
+  });
+
+  test('after an older backup is put back no number is used twice, and it still counts as older', () async {
+    Future<int> put(String text) async {
+      final (_, body, _) = await call('PUT', '/api/state', body: text);
+      return jsonDecode(body)['rev'] as int;
+    }
+
+    Future<void> restart() async {
+      await server.stop();
+      server = await boot();
+    }
+
+    await put('{"a":1}');
+    await restart();
+    await put('{"a":2}');
+    final data = Directory('${tmp.path}/data');
+    final backup = {
+      for (final f in data.listSync(recursive: true).whereType<File>())
+        if (f.path.contains('state')) f.path: f.readAsBytesSync(),
+    };
+    expect(backup, isNotEmpty);
+    final phones = [for (var i = 3; i < 8; i++) await put('{"a":$i}')];
+    expect(phones, [...phones]..sort());
+    await server.stop();
+    backup.forEach((path, bytes) => File(path).writeAsBytesSync(bytes));
+    server = await boot();
+    for (var i = 0; i < 4; i++) {
+      final rev = await put('{"b":$i}');
+      expect(phones, isNot(contains(rev)));
+      expect(rev, lessThan(phones.last));
+    }
+    final (status, _, _) = await call('PUT', '/api/state', body: '{"a":9}', headers: {'x-gymmane-base-rev': '${phones[3]}'});
+    expect(status, 409);
+  });
+
+  test('a crash while saving never leaves a new state under the old number', () async {
+    await call('PUT', '/api/state', body: '{"a":1}');
+    final store = server.spaces.first.store;
+    // The state itself cannot be written, as if the server stopped there.
+    final block = Directory('${store.dir}/state.json.tmp')..createSync();
+    await expectLater(store.write('{"a":2}', baseRev: 1), throwsA(isA<FileSystemException>()));
+    block.deleteSync();
+    final again = StateStore(store.dir);
+    await again.open();
+    expect(again.current.text, '{"a":1}');
+    expect(again.current.rev, 2);
+    expect((await store.write('{"a":3}', baseRev: 1)).conflict, isFalse);
+  });
+
+  test('the page says that it comes from a server', () async {
+    final (_, body, _) = await call('GET', '/');
+    expect(body, contains('<meta name="gymmane-server"'));
+  });
+
+  test('la lista de archivos de la app corresponde a lo que se sirve', () async {
+    await server.stop();
+    server = await boot(people: 'Ali:secret, Reza');
+    final web = '${tmp.path}/web';
+    final (_, before, h) = await call('GET', '/reza/app_files.json');
+    expect(h.value('cache-control'), 'no-cache');
+    final list = jsonDecode(before) as Map;
+    final files = list['files'] as Map;
+    expect(files.keys, unorderedEquals(['main.dart.js', 'manifest.json']));
+    for (final path in files.keys) {
+      final (_, text, _) = await call('GET', '/reza/$path');
+      expect((files[path] as List).first, WebFiles.hashOf(utf8.encode(text)));
+    }
+    final (_, _, page) = await call('GET', '/reza/index.html');
+    expect(page.value('x-gymmane-build'), list['build']);
+    expect((await call('GET', '/reza/main.dart.js')).$3.value('cache-control'), 'no-cache');
+    final (same, _, _) = await call('GET', '/reza/app_files.json', headers: {'if-none-match': 'W/"${list['build']}-gzip"'});
+    expect(same, 304);
+
+    // The sign-in page and the list of people are not the app.
+    final (_, _, login) = await call('GET', '/ali/index.html');
+    expect(login.value('x-gymmane-build'), isNull);
+    expect((await call('GET', '/')).$3.value('x-gymmane-build'), isNull);
+    final (none, _, noApp) = await call('GET', '/app_files.json');
+    expect((none, noApp.value('x-gymmane-app')), (404, 'none'));
+    expect((await call('GET', '/nobody/app_files.json')).$1, 404);
+    expect((jsonDecode((await call('GET', '/ali/app_files.json')).$2) as Map)['build'], isNot(list['build']));
+
+    final look = WebFiles(Directory(web).absolute.path, trust: Duration.zero);
+    final old = (await look.of(null))!;
+    File('$web/main.dart.js').writeAsStringSync('console.log(22)');
+    File('$web/a.symbols').writeAsStringSync('x');
+    final fresh = (await look.of(null))!;
+    expect(fresh.id, isNot(old.id));
+    expect(fresh.files.keys, unorderedEquals(['main.dart.js', 'manifest.json']));
+    expect((await look.of(null))!.id, fresh.id);
   });
 
   test('sirve la web y vuelve a index.html en rutas de la app', () async {

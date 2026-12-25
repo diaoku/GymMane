@@ -3,12 +3,17 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../l10n/l10n.dart';
+import '../../services/fa_number.dart' hide latinDigits;
 import '../../state/coach_state.dart';
 import '../../state/fit_state.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/date_picker.dart';
 import '../../widgets/ui_kit.dart';
+import 'coach_page.dart';
 import 'coach_screen.dart';
+import 'coach_today.dart' show showCheckinSheet;
 
 /// Water, smoking (with a full quit program and its own consultation), caffeine and other daily habits.
 /// Everything here is visible to the AI coach.
@@ -53,14 +58,21 @@ String _liters(num ml) => faNum(double.parse((ml / 1000).toStringAsFixed(ml % 10
 class _WaterCard extends StatelessWidget {
   const _WaterCard();
 
+  /// Always today's water, also when another day is open in the food pages.
+  static void _drink(BuildContext context, int ml) {
+    final sip = fit.addWaterOn(todayDate(), ml);
+    if (sip != null) {
+      coachSnack(context, '${faNum(ml)} میلی‌لیتر آب ثبت شد.', undo: () => fit.removeWaterSip(sip));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
     final goals = fit.activeGoals;
     final glass = goals.glassMl <= 0 ? 250 : goals.glassMl;
-    final weekGoal = ((coach.week?['nutrition'] as Map?)?['water_l'] as num?)?.toDouble();
-    final goalMl = weekGoal != null && weekGoal > 0 ? (weekGoal * 1000).round() : goals.waterMl;
-    final drunk = fit.waterOn(DateTime.now());
+    final goalMl = goals.waterMl;
+    final drunk = fit.waterOn(todayDate());
     final glasses = drunk / glass;
     return SoftCard(
       padding: const EdgeInsets.all(16),
@@ -72,10 +84,9 @@ class _WaterCard extends StatelessWidget {
           Text('هدف ${_liters(goalMl)} لیتر', style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
         ]),
         const SizedBox(height: 10),
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Wrap(crossAxisAlignment: WrapCrossAlignment.end, spacing: 8, children: [
           Text('${faNum(double.parse(glasses.toStringAsFixed(1)))} لیوان',
               style: AppTheme.f(26, weight: FontWeight.w800, color: gc.text)),
-          const SizedBox(width: 8),
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text('(${_liters(drunk)} لیتر)', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.textSecondary)),
@@ -93,9 +104,9 @@ class _WaterCard extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          Pill(label: '+ ۱ لیوان (${faNum(glass)} ml)', icon: PhosphorIconsRegular.beerStein, bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => fit.addWater(glass)),
-          Pill(label: '+ ۰٫۵ لیتر', bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => fit.addWater(500)),
-          Pill(label: '+ ۱ لیتر', bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => fit.addWater(1000)),
+          Pill(label: '+ ۱ لیوان (${faNum(glass)} ml)', icon: PhosphorIconsRegular.beerStein, bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => _drink(context, glass)),
+          Pill(label: '+ ۰٫۵ لیتر', bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => _drink(context, 500)),
+          Pill(label: '+ ۱ لیتر', bg: gc.info.withValues(alpha: 0.15), fg: gc.text, onTap: () => _drink(context, 1000)),
           Pill(
             label: 'اندازه‌ی لیوان',
             icon: PhosphorIconsRegular.gear,
@@ -144,6 +155,91 @@ const _milestones = <(double, String)>[
   (24 * 365 * 10, '۱۰ سال: خطر سرطان ریه حدوداً نصف می‌شود.'),
 ];
 
+/// Counts one cigarette. Asks first when the quit plan does not allow it yet.
+Future<void> _smoked(BuildContext context) async {
+  final today = (coach.habits['today'] as Map?) ?? const {};
+  final max = today['max'] as num?;
+  final next = DateTime.tryParse('${today['nextAllowed'] ?? ''}')?.toLocal();
+  final early = next != null && DateTime.now().isBefore(next);
+  if ((max != null && cigarettesToday >= max) || early) {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('مطمئنی؟'),
+          content: Text(early
+              ? 'طبق برنامه سیگار بعدی از ساعت ${next.hour}:${'${next.minute}'.padLeft(2, '0')} مجاز است. اول «هوس دارم» را بزن تا ۵ دقیقه با هم ردش کنیم.'
+              : 'سهم امروزت (${faNum(max!)}) تمام شده. اول «هوس دارم» را امتحان کن.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('نه، صبر می‌کنم')),
+            TextButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('کشیدم، ثبت کن')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+  }
+  await coach.logHabit({'cig': 1});
+}
+
+/// Helps through a craving: how strong, why, then what to do now.
+Future<void> _craving(BuildContext context) async {
+  var level = 6.0;
+  final trigger = TextEditingController();
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (d) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('هوس سیگار'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('شدت: ${faNum(level.round())} از ۱۰'),
+            Slider(value: level, min: 1, max: 10, divisions: 9, onChanged: (v) => set(() => level = v)),
+            TextField(controller: trigger, decoration: const InputDecoration(labelText: 'چه چیزی باعثش شد؟', hintText: 'بعد از غذا، استرس، چای، دوستان…')),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('لغو')),
+            TextButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('کمکم کن')),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  final tip = await coach.craving(level.round(), trigger.text.trim());
+  if (tip == null || !context.mounted) return;
+  await showDialog<void>(context: context, builder: (_) => _CravingHelp(tip: tip));
+}
+
+/// Cigarettes today, with one tap for another one and one for help with a craving.
+class CigaretteRow extends StatelessWidget {
+  const CigaretteRow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    final max = ((coach.habits['today'] as Map?)?['max'] as num?);
+    return Row(children: [
+      Icon(PhosphorIconsRegular.cigarette, size: 20, color: gc.textSecondary),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text('سیگار: ${faNum(cigarettesToday)}${max == null ? '' : ' از ${faNum(max)}'}',
+            style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
+      ),
+      Pill(label: 'هوس دارم', bg: gc.ember, fg: gc.onEmber, onTap: () => _craving(context)),
+      const SizedBox(width: 8),
+      Pill(label: 'کشیدم', bg: gc.bgRaised2, fg: gc.text, onTap: () => _smoked(context)),
+    ]);
+  }
+}
+
+/// What was counted on the app's current day: cig, caffeine, sugar...
+Map get _countedToday => (((coach.habits['days'] as Map?) ?? const {})[coachDay] as Map?) ?? const {};
+
+num get cigarettesToday => (_countedToday['cig'] as num?) ?? 0;
+
 class _SmokingCard extends StatefulWidget {
   const _SmokingCard();
 
@@ -154,66 +250,8 @@ class _SmokingCard extends StatefulWidget {
 class _SmokingCardState extends State<_SmokingCard> {
   bool _plan = false;
 
-  Future<void> _smoked() async {
-    final today = (coach.habits['today'] as Map?) ?? const {};
-    final max = today['max'] as num?;
-    final smoked = (today['smoked'] as num?) ?? 0;
-    final next = DateTime.tryParse('${today['nextAllowed'] ?? ''}')?.toLocal();
-    final early = next != null && DateTime.now().isBefore(next);
-    if ((max != null && smoked >= max) || early) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (d) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text('مطمئنی؟'),
-            content: Text(early
-                ? 'طبق برنامه سیگار بعدی از ساعت ${next.hour}:${'${next.minute}'.padLeft(2, '0')} مجاز است. اول «هوس دارم» را بزن تا ۵ دقیقه با هم ردش کنیم.'
-                : 'سهم امروزت (${faNum(max!)}) تمام شده. اول «هوس دارم» را امتحان کن.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('نه، صبر می‌کنم')),
-              TextButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('کشیدم، ثبت کن')),
-            ],
-          ),
-        ),
-      );
-      if (ok != true) return;
-    }
-    await coach.logHabit({'cig': 1});
-  }
-
-  Future<void> _craving() async {
-    var level = 6.0;
-    final trigger = TextEditingController();
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (d) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: StatefulBuilder(
-          builder: (c, set) => AlertDialog(
-            title: const Text('هوس سیگار'),
-            content: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('شدت: ${faNum(level.round())} از ۱۰'),
-              Slider(value: level, min: 1, max: 10, divisions: 9, onChanged: (v) => set(() => level = v)),
-              TextField(controller: trigger, decoration: const InputDecoration(labelText: 'چه چیزی باعثش شد؟', hintText: 'بعد از غذا، استرس، چای، دوستان…')),
-            ]),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('لغو')),
-              TextButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('کمکم کن')),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (go != true || !mounted) return;
-    final tip = await coach.craving(level.round(), trigger.text.trim());
-    if (tip == null || !mounted) return;
-    await showDialog<void>(context: context, builder: (_) => _CravingHelp(tip: tip));
-  }
-
   Future<void> _consult() async {
-    await coach.openSmokingConsult();
-    openCoachTab(coachChatTab);
+    if (await coach.openSmokingConsult()) openCoachPage('chat');
   }
 
   @override
@@ -223,7 +261,7 @@ class _SmokingCardState extends State<_SmokingCard> {
     final active = quit?['active'] == true;
     final stats = (coach.habits['stats'] as Map?) ?? const {};
     final today = (coach.habits['today'] as Map?) ?? const {};
-    final todayCount = ((((coach.habits['days'] as Map?) ?? const {})[DateTime.now().toIso8601String().substring(0, 10)] as Map?)?['cig'] as num?) ?? 0;
+    final todayCount = cigarettesToday;
     final plan = quit?['plan'] as Map?;
     return SoftCard(
       padding: const EdgeInsets.all(16),
@@ -243,7 +281,7 @@ class _SmokingCardState extends State<_SmokingCard> {
           Text('سیگار امروز: ${faNum(todayCount)}', style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            Pill(label: '+ کشیدم', bg: gc.bgRaised2, fg: gc.text, onTap: () => coach.logHabit({'cig': 1})),
+            Pill(label: '+ کشیدم', bg: gc.bgRaised2, fg: gc.text, onTap: () => _smoked(context)),
             Pill(label: 'شروع برنامه‌ی ترک یا کاهش', bg: gc.ember, fg: gc.onEmber, onTap: () => _startSheet(context)),
             Pill(label: 'مشاوره‌ی ترک سیگار', icon: PhosphorIconsRegular.chatsCircle, bg: gc.bgRaised2, fg: gc.text, onTap: _consult),
           ]),
@@ -266,8 +304,8 @@ class _SmokingCardState extends State<_SmokingCard> {
             _NextAllowed(at: DateTime.parse('${today['nextAllowed']}').toLocal()),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            Pill(label: 'هوس دارم', icon: PhosphorIconsRegular.lifebuoy, bg: gc.ember, fg: gc.onEmber, onTap: _craving),
-            Pill(label: '+ کشیدم', bg: gc.bgRaised2, fg: gc.text, onTap: _smoked),
+            Pill(label: 'هوس دارم', icon: PhosphorIconsRegular.lifebuoy, bg: gc.ember, fg: gc.onEmber, onTap: () => _craving(context)),
+            Pill(label: '+ کشیدم', bg: gc.bgRaised2, fg: gc.text, onTap: () => _smoked(context)),
             Pill(label: 'مشاوره‌ی ترک سیگار', icon: PhosphorIconsRegular.chatsCircle, bg: gc.bgRaised2, fg: gc.text, onTap: _consult),
             Pill(label: _plan ? 'بستن برنامه' : 'برنامه‌ی کامل', bg: gc.bgRaised2, fg: gc.text, onTap: () => setState(() => _plan = !_plan)),
           ]),
@@ -413,25 +451,29 @@ class _SmokingCardState extends State<_SmokingCard> {
                     TextField(controller: perPack, keyboardType: TextInputType.number, decoration: dec('تعداد در هر بسته')),
                     const SizedBox(height: 10),
                     const Text('روش:'),
-                    for (final m in _methods.entries)
-                      RadioListTile<String>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        value: m.key,
-                        groupValue: method,
-                        onChanged: (v) => set(() => method = v ?? method),
-                        title: Text(m.value.$1),
-                        subtitle: Text(m.value.$2, style: const TextStyle(fontSize: 11.5)),
-                      ),
+                    RadioGroup<String>(
+                      groupValue: method,
+                      onChanged: (v) => set(() => method = v ?? method),
+                      child: Column(children: [
+                        for (final m in _methods.entries)
+                          RadioListTile<String>(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: m.key,
+                            title: Text(m.value.$1),
+                            subtitle: Text(m.value.$2, style: const TextStyle(fontSize: 11.5)),
+                          ),
+                      ]),
+                    ),
                     if (method == 'reduce')
                       TextField(controller: target, keyboardType: TextInputType.number, decoration: dec('هدف: چند تا در روز؟')),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(method == 'reduce' ? 'تاریخ رسیدن به هدف' : 'تاریخ ترک'),
-                      trailing: Text('${quitDate.year}-${quitDate.month}-${quitDate.day}'),
+                      trailing: Text(t.shortDateYear(quitDate)),
                       onTap: () async {
-                        final p = await showDatePicker(
-                            context: c, initialDate: quitDate, firstDate: DateTime.now().subtract(const Duration(days: 30)), lastDate: DateTime.now().add(const Duration(days: 120)));
+                        final p = await pickDate(
+                            c, initialDate: quitDate, firstDate: DateTime.now().subtract(const Duration(days: 30)), lastDate: DateTime.now().add(const Duration(days: 120)));
                         if (p != null) set(() => quitDate = p);
                       },
                     ),
@@ -451,7 +493,7 @@ class _SmokingCardState extends State<_SmokingCard> {
       ),
     );
     if (ok != true) return;
-    double? n(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(RegExp(r'[^0-9.]'), ''));
+    num? n(TextEditingController c) => numberIn(c.text);
     await coach.startQuit({
       'kind': kind,
       'method': method,
@@ -468,6 +510,10 @@ class _SmokingCardState extends State<_SmokingCard> {
     });
   }
 }
+
+/// The first number in what was typed, so «۵۰٬۰۰۰ تومان» counts as well.
+num? numberIn(String text) =>
+    parseFaNum(RegExp(r'\d[\d.,٬]*').firstMatch(latinDigits(text))?.group(0)?.replaceAll(RegExp(r'[.,٬]+$'), '') ?? '');
 
 class _NextAllowed extends StatefulWidget {
   const _NextAllowed({required this.at});
@@ -589,7 +635,7 @@ class _CountersCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final day = (((coach.habits['days'] as Map?) ?? const {})[DateTime.now().toIso8601String().substring(0, 10)] as Map?) ?? const {};
+    final day = _countedToday;
     return SoftCard(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -628,8 +674,18 @@ class _DayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final c = coach.checkin;
+    // A short check-in holds only a part of these.
+    final known = [
+      for (final (key, label, unit) in const [
+        ('sleepH', 'خواب', ' ساعت'),
+        ('sleepQ', 'کیفیت', '/۵'),
+        ('stress', 'استرس', '/۱۰'),
+        ('energy', 'انرژی', '/۱۰'),
+      ])
+        if (c?[key] case final num v) '$label ${faNum(v)}$unit',
+    ];
     return Pressable(
-      onTap: () => openCoachTab(0),
+      onTap: () => showCheckinSheet(context),
       child: SoftCard(
         padding: const EdgeInsets.all(16),
         child: Row(children: [
@@ -638,12 +694,14 @@ class _DayCard extends StatelessWidget {
           Expanded(
             child: Text(
               c == null
-                  ? 'خواب، استرس، انرژی و درد امروز هنوز ثبت نشده؛ از تب «امروز» چک‌این کن.'
-                  : 'خواب ${faNum((c['sleepH'] as num?) ?? 0)} ساعت · کیفیت ${faNum((c['sleepQ'] as num?) ?? 0)}/۵ · استرس ${faNum((c['stress'] as num?) ?? 0)}/۱۰ · انرژی ${faNum((c['energy'] as num?) ?? 0)}/۱۰',
+                  ? 'خواب، استرس، انرژی و درد امروز هنوز ثبت نشده. برای چک‌این بزن.'
+                  : known.isEmpty
+                      ? 'چک‌این امروز ثبت شد.'
+                      : known.join(' · '),
               style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text, height: 1.6),
             ),
           ),
-          Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary),
+          Icon(PhosphorIconsRegular.caretLeft, size: 16, color: gc.textTertiary, textDirection: TextDirection.ltr),
         ]),
       ),
     );

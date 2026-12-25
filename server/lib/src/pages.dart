@@ -9,6 +9,10 @@ String personalPage(String html, Person person) => html
         '<base href="/${person.name}/">\n  <meta name="gymmane-person" content="${person.name}">')
     .replaceFirst('<title>GymMane</title>', '<title>GymMane · ${_esc(person.display)}</title>');
 
+/// Tells the app that its page came from a server, so it starts from the phone's copy when that server is away.
+String serverPage(String html) =>
+    html.replaceFirst('<head>', '<head>\n  <meta name="gymmane-server" content="1">');
+
 String personalManifest(String text, Person person) {
   try {
     final m = jsonDecode(text) as Map<String, dynamic>;

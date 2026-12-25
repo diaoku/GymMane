@@ -24,6 +24,7 @@ import '../widgets/photo_source_sheet.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/ui_kit.dart';
 import 'gym_pass_screen.dart';
+import 'me_rows.dart';
 import 'recap_screen.dart';
 import 'settings_screen.dart';
 
@@ -180,6 +181,10 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                 child: _boxes(
                   context,
                   children: [
+                    if (fit.coachNav) ...[
+                      Rise(index: 1, child: MeRows()),
+                      const SizedBox(height: 30),
+                    ],
                     if (fit.gamification) ...[
                       Rise(
                         index: 1,
@@ -846,6 +851,16 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
           right: 16,
           child: _round(PhosphorIconsRegular.gearSix, fit.goPreferences),
         ),
+        if (fit.coachNav)
+          Positioned(
+            top: top + 9,
+            left: 16,
+            child: Semantics(
+              button: true,
+              label: 'گفتگو با مربی',
+              child: _round(PhosphorIconsRegular.chatTeardropText, () => fit.goCoachPage('chat')),
+            ),
+          ),
         Positioned(
           left: 0,
           right: 0,

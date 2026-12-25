@@ -345,7 +345,14 @@ abstract class FitCore extends ChangeNotifier {
   void goExercises() => coachNav ? pushRoute('exercises') : _setRoute('exercises', reset: true);
   void goCoach() => _setRoute('coach', reset: true);
 
-  void goTraining() => _setRoute('training', reset: true);
+  /// What is open on «تمرین»: the day, the session of a day with two, and the opened exercises. Kept while other
+  /// pages lie on top; the tab itself starts at today again.
+  ({DateTime day, String? routine, Set<int> open})? trainingView;
+
+  void goTraining() {
+    trainingView = null;
+    _setRoute('training', reset: true);
+  }
 
   void goCoachPage(String id) => pushRoute('coach/$id');
 

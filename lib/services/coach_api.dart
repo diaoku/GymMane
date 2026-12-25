@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'server/server_link.dart';
 
 /// A failed coach call, with a Persian message from the server when there is one.
@@ -20,11 +22,18 @@ class CoachApi {
 
   bool get available => _link.available;
 
+  /// Answers instead of the server in tests: method, path, body, then status and decoded answer.
+  @visibleForTesting
+  Future<(int, Object?)> Function(String method, String path, Object? body)? fake;
+
+  Future<(int, Object?)> _send(String method, String path, [Object? body]) =>
+      fake?.call(method, path, body) ?? _link.callJson(method, path, body);
+
   Future<Object?> _call(String method, String path, [Object? body]) async {
     if (!_link.available) {
       throw CoachFailure('offline', 'مربی هوشمند فقط وقتی اپ به سرور وصل است کار می‌کند.');
     }
-    final (status, json) = await _link.callJson(method, 'api/coach/$path', body);
+    final (status, json) = await _send(method, 'api/coach/$path', body);
     if (status >= 200 && status < 300) return json;
     if (status == 0) throw CoachFailure('network', 'اتصال به سرور برقرار نشد.');
     if (json is Map && json['message'] is String) throw CoachFailure('${json['error']}', json['message'] as String);
@@ -41,7 +50,8 @@ class CoachApi {
     return v is List ? v : const [];
   }
 
-  Future<Map<String, dynamic>> status() => _map('GET', 'status');
+  /// [date] is the app's own day ('YYYY-MM-DD'), which can differ from the server's around midnight.
+  Future<Map<String, dynamic>> status({String? date}) => _map('GET', date == null ? 'status' : 'status?date=$date');
   Future<Map<String, dynamic>> settings() => _map('GET', 'settings');
   Future<Map<String, dynamic>> saveSettings(Map<String, Object?> body) => _map('PUT', 'settings', body);
   Future<Map<String, dynamic>> usage() => _map('GET', 'usage');
@@ -51,8 +61,8 @@ class CoachApi {
 
   Future<Map<String, dynamic>> plans() => _map('GET', 'plans');
   Future<Map<String, dynamic>> newWeek({String note = ''}) => _map('POST', 'plan/week', {'note': note});
-  Future<Map<String, dynamic>> adjustToday({String note = '', String? gymId, String slot = 'single'}) =>
-      _map('POST', 'plan/today', {'note': note, 'gymId': ?gymId, 'slot': slot});
+  Future<Map<String, dynamic>> adjustToday({String note = '', String? gymId, String slot = 'single', String? date}) =>
+      _map('POST', 'plan/today', {'note': note, 'gymId': ?gymId, 'slot': slot, 'date': ?date});
 
   Future<Map<String, dynamic>> meals() => _map('GET', 'meals');
   Future<Map<String, dynamic>> newMeals({String note = ''}) => _map('POST', 'meals/week', {'note': note});
@@ -90,13 +100,14 @@ class CoachApi {
 
   /// Admin only (403 for everyone else).
   Future<Map<String, dynamic>> people() async {
-    final (status, json) = await _link.callJson('GET', 'api/admin/people');
+    final (status, json) = await _send('GET', 'api/admin/people');
+    if (status == 0 || status >= 500) throw CoachFailure('network', 'اتصال به سرور برقرار نشد.');
     if (status != 200 || json is! Map<String, dynamic>) throw CoachFailure('not_admin', '');
     return json;
   }
 
   Future<Map<String, dynamic>> personAction(String action, String name) async {
-    final (status, json) = await _link.callJson('POST', 'api/admin/people/$action', {'name': name});
+    final (status, json) = await _send('POST', 'api/admin/people/$action', {'name': name});
     if (status != 200 || json is! Map<String, dynamic>) throw CoachFailure('admin', 'انجام نشد.');
     return json;
   }

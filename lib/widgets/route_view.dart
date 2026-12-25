@@ -15,7 +15,7 @@ import 'exercise_history_sheet.dart';
 import 'ui_kit.dart';
 
 const kRouteColors = [
-  0xFFD9A184,
+  0xFF2E8BFF,
   0xFFFF6A3D,
   0xFFE5484D,
   0xFFF5C451,

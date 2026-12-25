@@ -34,6 +34,7 @@ import '../widgets/nutrition_art.dart' show ValueLineChart;
 import '../widgets/rolling_text.dart';
 import '../widgets/ruler_picker.dart';
 import '../widgets/set_kind.dart';
+import '../widgets/steps_card.dart';
 import '../widgets/ui_kit.dart';
 import 'session_photos.dart';
 import 'share_sheet.dart';
@@ -64,7 +65,20 @@ class ProgressScreen extends StatelessWidget {
         _headerActions(context, gc),
       ],
     );
+    // With a server this page is opened from another one instead of from the bar.
+    final back = !fit.coachNav
+        ? const <Widget>[]
+        : [
+            RoundAction(
+              label: MaterialLocalizations.of(context).backButtonTooltip,
+              onTap: fit.handleBack,
+              child: Icon(isRtlLanguage ? PhosphorIconsRegular.caretRight : PhosphorIconsRegular.caretLeft,
+                  size: 17, color: gc.text, textDirection: TextDirection.ltr),
+            ),
+            const SizedBox(width: 12),
+          ];
     final cards = <Widget>[
+      if (fit.coachNav && fit.stepsOn && fit.stepsAvailable) StepsCard(),
       if (fit.sessions.isEmpty) _setupCard(context, gc),
       _heroRow(context, gc, change, bw),
       _consistency(context, gc),
@@ -81,7 +95,7 @@ class ProgressScreen extends StatelessWidget {
           clipBehavior: Clip.none,
           padding: const EdgeInsets.fromLTRB(32, 30, 32, 48),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Rise(index: 0, child: header),
+            Rise(index: 0, child: Row(children: [...back, Expanded(child: header)])),
             const SizedBox(height: 24),
             CardFlow(minColumn: 360, gap: 18, children: riseAll(cards, from: 1)),
           ]),
@@ -99,6 +113,7 @@ class ProgressScreen extends StatelessWidget {
         children: riseAll([
             Row(
               children: [
+                ...back,
                 Expanded(
                   child: Text(t.progressTitle,
                       maxLines: 1,
@@ -110,6 +125,11 @@ class ProgressScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 20),
+            // On the original home page without a server.
+            if (fit.coachNav && fit.stepsOn && fit.stepsAvailable) ...[
+              StepsCard(),
+              const SizedBox(height: 12),
+            ],
             if (fit.sessions.isEmpty) ...[
               _setupCard(context, gc),
               const SizedBox(height: 12),

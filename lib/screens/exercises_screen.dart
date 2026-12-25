@@ -174,7 +174,11 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
         builder: (context, _) {
           final p = _fold;
           final y = _scroll.hasClients ? _scroll.offset : 0.0;
-          final plusX = w - 20 - _btn;
+          // With a server this page is opened from another one instead of from the bar. The way back is at the
+          // start side, so right to left it takes the corner of the new-exercise button.
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          final way = fit.coachNav ? _btn + 12 : 0.0;
+          final plusX = w - 20 - _btn - (rtl ? way : 0);
           final searchX = 20 + (plusX - 8 - _btn - 20) * p;
           final searchY = searchTop + (pad + 12 - searchTop) * p;
           final searchW = (w - 40) + (_btn - (w - 40)) * p;
@@ -200,9 +204,21 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                   ),
                 ),
               ),
+              if (fit.coachNav)
+                Positioned(
+                  left: rtl ? w - 20 - _btn : 20,
+                  top: pad + 12,
+                  child: RoundAction(
+                    size: _btn,
+                    label: MaterialLocalizations.of(context).backButtonTooltip,
+                    onTap: fit.handleBack,
+                    child: Icon(rtl ? PhosphorIconsRegular.caretRight : PhosphorIconsRegular.caretLeft,
+                        size: 17, color: gc.text, textDirection: TextDirection.ltr),
+                  ),
+                ),
               Positioned(
-                left: 20,
-                right: 20 + _btn + 12 + (_btn + 8) * 2 * p,
+                left: rtl ? 20 : 20 + way,
+                right: 20 + _btn + 12 + (rtl ? way : 0) + (_btn + 8) * 2 * p,
                 top: pad + 12 + 6 * p,
                 child: IgnorePointer(
                   child: Column(

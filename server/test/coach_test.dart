@@ -12,16 +12,28 @@ void main() {
   late MediaFiles media;
   late FakeProvider fake;
 
-  Coach make({CoachKeys keys = const CoachKeys(anthropic: 'test-key'), PartnerNotes? partner, String person = 'Ali', String? dir}) =>
-      Coach(
-        store: CoachStore(dir ?? tmp.path),
-        state: state,
-        media: media,
-        env: keys,
-        partnerNotes: partner,
-        person: person,
-        providerFor: (_, _) => fake,
-      );
+  /// The coach of the admin, with a monthly cap: without one no call is made (see ai_access_test).
+  Coach make({CoachKeys keys = const CoachKeys(anthropic: 'test-key'), PartnerNotes? partner, String person = 'Ali', String? dir}) {
+    dir ??= tmp.path;
+    final file = File('$dir/ai.json');
+    if (!file.existsSync()) {
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(jsonEncode({
+        'people': {
+          AiAccess.solo: {'cap': 1000000, 'currency': keys.anthropic == null ? 'IRT' : 'USD'},
+        },
+      }));
+    }
+    return Coach(
+      store: CoachStore(dir),
+      state: state,
+      media: media,
+      access: AiSeat(AiAccess(dir, keys), AiAccess.solo),
+      partnerNotes: partner,
+      person: person,
+      providerFor: (_, _) => fake,
+    );
+  }
 
   setUp(() async {
     tmp = await Directory.systemTemp.createTemp('coach');
@@ -406,7 +418,10 @@ void main() {
     final coach = make();
     await coach.open();
     final am = coach.adjustToday(slot: 'am'), pm = coach.adjustToday(slot: 'pm');
-    await pumpEventQueue(times: 200);
+    // The price of each call is written to the disk before it starts, so count time, not turns of the event loop.
+    for (var i = 0; i < 1000 && fake.seen.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
     expect(fake.seen.length, 2);
     gates['pm']!.complete('{"day":{"title":"pm"}}');
     await pm;

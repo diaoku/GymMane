@@ -86,9 +86,9 @@ class _Sticker extends StatelessWidget {
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFF0C4A6), Color(0xFFD9A184), Color(0xFFB07A5C)],
+                colors: [Color(0xFF8AD4FF), Color(0xFF4FA6FF), Color(0xFF2E7BF5)],
               ),
-              border: Border.all(color: const Color(0xFFFFE6D4).withValues(alpha: 0.7), width: 1.2),
+              border: Border.all(color: const Color(0xFFD6EBFF).withValues(alpha: 0.7), width: 1.2),
               boxShadow: [
                 BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 10)),
               ],
@@ -103,7 +103,7 @@ class _Sticker extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.all(size * 0.17),
                   child: Image.asset('assets/img/runner.png',
-                      color: const Color(0xFF1C1411), colorBlendMode: BlendMode.srcIn, fit: BoxFit.contain),
+                      color: const Color(0xFF051026), colorBlendMode: BlendMode.srcIn, fit: BoxFit.contain),
                 ),
               ),
             ]),
@@ -860,7 +860,7 @@ class _WritePicture extends StatelessWidget {
         height: 24,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        child: Icon(icon, size: 12, color: Colors.white),
+        child: Icon(icon, size: 12, color: gc.onEmber, textDirection: TextDirection.ltr),
       );
 }
 

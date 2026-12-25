@@ -170,7 +170,7 @@ void main() {
       for (final r in [
         'home', 'progress', 'train', 'exercises', 'tools', 'settings', 'preferences', 'moments', 'awards', 'passes',
         'about', 'routines', 'ai-plan', 'measures', 'places', 'timeline', 'notes', 'nutrition', 'recovery', 'routes',
-        'health', 'coach', //
+        'health', //
       ])
         r: (_) => fit.pushRoute(r),
       for (final id in ['general', ...const SettingsScreen().searchRows.map((r) => r.$1).toSet()])

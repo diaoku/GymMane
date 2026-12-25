@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
+import '../serial.dart';
 
 /// JSON documents of one person's coach, kept in `<dataDir>/coach/`.
 class CoachStore {
@@ -8,6 +11,10 @@ class CoachStore {
 
   final String dir;
   final Map<String, Object?> _cache = {};
+  final Map<String, Serial> _queues = {};
+  final Set<String> _damaged = {};
+
+  static const _lists = {'gyms', 'checkins', 'chat', 'usage'};
 
   static const docs = {
     'memory', // CoachMemory
@@ -19,8 +26,8 @@ class CoachStore {
     'chat', // old single chat (moved into threads)
     'threads', // consultation conversations
     'reports', // weekly reports and posture reports
-    'settings', // provider, models, budget
-    'usage', // token usage per request
+    'settings', // personal choices; key, model and cap live in AiAccess
+    'usage', // tokens and cost per request, reserved ones included
     'push', // web push subscriptions
     'habits', // smoking, caffeine, cravings, quit plan
   };
@@ -29,46 +36,99 @@ class CoachStore {
 
   File _file(String name) => File('$dir${Platform.pathSeparator}$name.json');
 
+  /// The document as it is now. The caller gets its own copy: changing it changes nothing here, only
+  /// [update], [updateList], [append] and [write] do.
   Future<Object?> read(String name) async {
     assert(docs.contains(name));
+    if (!_cache.containsKey(name)) await _queue(name).run(() => _load(name));
+    return _copy(_cache[name]);
+  }
+
+  Future<Map<String, Object?>> readMap(String name) async => _map(await read(name));
+
+  Future<List<Object?>> readList(String name) async => _list(await read(name));
+
+  /// The file of [name] was there but could not be understood when it was read, so the document looks empty.
+  /// False again after the next write, which first puts the file aside.
+  bool damaged(String name) => _damaged.contains(name);
+
+  Future<void> write(String name, Object? value) {
+    assert(docs.contains(name));
+    return _queue(name).run(() async {
+      await _load(name);
+      await _save(name, value);
+    });
+  }
+
+  /// Reads, changes and writes a map document in one step, so changes made at the same time are all kept.
+  /// [change] edits the map it gets; when it throws, nothing is written. It must not write the same document.
+  /// Never wait for the AI in here: read again and add the result instead.
+  Future<Map<String, Object?>> update(String name, FutureOr<void> Function(Map<String, Object?> doc) change) {
+    assert(docs.contains(name));
+    return _queue(name).run(() async {
+      final doc = _map(_copy(await _load(name)));
+      await change(doc);
+      await _save(name, doc);
+      return _map(_copy(_cache[name]));
+    });
+  }
+
+  /// [update] for a list document: [change] returns the new list.
+  Future<List<Object?>> updateList(String name, FutureOr<List<Object?>> Function(List<Object?> list) change) {
+    assert(docs.contains(name));
+    return _queue(name).run(() async {
+      await _save(name, await change(_list(_copy(await _load(name)))));
+      return _list(_copy(_cache[name]));
+    });
+  }
+
+  /// Adds [item] to a list document, keeping at most [keep] newest entries.
+  Future<void> append(String name, Map<String, Object?> item, {int keep = 2000}) => updateList(name, (list) {
+        list.add(item);
+        return list.length > keep ? list.sublist(list.length - keep) : list;
+      });
+
+  Serial _queue(String name) => _queues[name] ??= Serial();
+
+  Future<Object?> _load(String name) async {
     if (_cache.containsKey(name)) return _cache[name];
     final f = _file(name);
     Object? value;
     if (await f.exists()) {
+      // An error of the disk goes to the caller: the file itself may be fine.
+      final bytes = await f.readAsBytes();
       try {
-        value = jsonDecode(await f.readAsString());
-      } catch (_) {
+        value = jsonDecode(utf8.decode(bytes));
+        if (value != null && (_lists.contains(name) ? value is! List : value is! Map)) throw const FormatException('shape');
+      } on FormatException {
         value = null;
+        _damaged.add(name);
       }
     }
-    _cache[name] = value;
-    return value;
+    return _cache[name] = value;
   }
 
-  Future<Map<String, Object?>> readMap(String name) async {
-    final v = await read(name);
-    return v is Map<String, Object?> ? v : <String, Object?>{};
+  Future<void> _save(String name, Object? value) async {
+    final text = const JsonEncoder.withIndent(' ').convert(value);
+    final copy = _copy(value);
+    if (_damaged.contains(name)) {
+      final f = _file(name);
+      if (await f.exists()) await f.copy('${f.path}.broken-${DateTime.now().millisecondsSinceEpoch}');
+    }
+    await writeWhole(_file(name), text);
+    _damaged.remove(name);
+    _cache[name] = copy;
   }
 
-  Future<List<Object?>> readList(String name) async {
-    final v = await read(name);
-    return v is List<Object?> ? v : <Object?>[];
-  }
+  static Map<String, Object?> _map(Object? v) => v is Map<String, Object?> ? v : <String, Object?>{};
 
-  Future<void> write(String name, Object? value) async {
-    assert(docs.contains(name));
-    final f = _file(name);
-    final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(const JsonEncoder.withIndent(' ').convert(value), flush: true);
-    await tmp.rename(f.path);
-    _cache[name] = value;
-  }
+  static List<Object?> _list(Object? v) => v is List<Object?> ? v : <Object?>[];
 
-  /// Adds [item] to a list document, keeping at most [keep] newest entries.
-  Future<void> append(String name, Map<String, Object?> item, {int keep = 2000}) async {
-    final list = [...await readList(name), item];
-    await write(name, list.length > keep ? list.sublist(list.length - keep) : list);
-  }
+  static Object? _copy(Object? v) => switch (v) {
+        Map() => <String, Object?>{for (final e in v.entries) '${e.key}': _copy(e.value)},
+        List() => <Object?>[for (final x in v) _copy(x)],
+        _ => v,
+      };
 
   static final _random = Random.secure();
 

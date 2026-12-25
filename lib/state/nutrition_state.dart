@@ -2067,6 +2067,22 @@ mixin NutritionState on FitCore, ToolsState, StatsState {
     notifyListeners();
   }
 
+  /// Takes back [takeSupplementsOn] for one supplement, its stock included.
+  void untakeSupplementOn(DateTime day, String id) {
+    final key = _dk(day);
+    final taken = supplementsTaken[key];
+    if (taken == null || !taken.remove(id)) return;
+    if (taken.isEmpty) supplementsTaken.remove(key);
+    final i = supplements.indexWhere((s) => s.id == id);
+    if (i >= 0) {
+      final s = supplements[i];
+      if (s.stock case final stock?) supplements[i] = s.copyWith(stock: stock + s.perTake);
+    }
+    syncSupplementReminder();
+    _persist();
+    notifyListeners();
+  }
+
   void setSupplementReminder(int? minuteOfDay) {
     supplementReminderMin = minuteOfDay?.clamp(0, 24 * 60 - 1);
     syncSupplementReminder();
