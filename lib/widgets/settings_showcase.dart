@@ -1007,7 +1007,7 @@ class LookShowcase extends StatelessWidget {
       ],
       right: [
         _stack(0, [
-          _wideStat(gc, PhosphorIconsRegular.paintBrush, 'D9A184', '', gc.accent),
+          _wideStat(gc, PhosphorIconsRegular.paintBrush, '5BB8FF', '', gc.accent),
           _bars(gc, const [0.7, 0.4, 0.0, 0.8, 1.0, 0.3, 0.55], hi: 4),
           _exerciseList(gc, 80),
           _chips(gc, const ['Auto', '1×', '2×', '3×'], on: 0),

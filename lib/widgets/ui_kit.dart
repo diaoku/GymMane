@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/look.dart';
 import 'rolling_text.dart';
 import 'svg_icon.dart';
 
@@ -223,7 +224,7 @@ class SectionLabel extends StatelessWidget {
 }
 
 TextStyle kickerStyle(GymColors gc, {Color? color}) =>
-    AppTheme.f(10.5, weight: FontWeight.w700, color: color ?? gc.textTertiary, letterSpacing: 1.4);
+    AppTheme.f(12, weight: FontWeight.w700, color: color ?? gc.textTertiary, letterSpacing: 0.8);
 
 class Ltr extends StatelessWidget {
   const Ltr({super.key, required this.child});
@@ -239,9 +240,10 @@ class SoftCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(20),
-    this.radius = 22,
+    this.radius = 20,
     this.borderColor,
     this.color,
+    this.gradient,
     this.clip = false,
   });
 
@@ -250,27 +252,38 @@ class SoftCard extends StatelessWidget {
   final double radius;
   final Color? borderColor;
   final Color? color;
+  final Gradient? gradient;
   final bool clip;
 
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
     final shape = BorderRadius.circular(radius);
-    final edge = Border.all(color: borderColor ?? gc.border);
+    // Many callers pass a transparent border to say "no outline"; they still get the lit top edge.
+    final outlined = borderColor != null && borderColor!.a > 0;
+    final bare = gradient == null && color != null && color!.a == 0;
+    final edge = outlined
+        ? Border.all(color: borderColor!)
+        : bare
+            ? null
+            : gc.cardBorder;
+    final fill = BoxDecoration(
+      color: color,
+      gradient: gradient ?? (color == null ? gc.cardGradient : null),
+      borderRadius: shape,
+      // A shadow is painted under the whole box and would show through a see-through fill.
+      boxShadow: gradient == null && color != null && color!.a < 1 ? null : gc.cardShadow,
+    );
     if (!clip) {
-      return Container(
-        padding: padding,
-        decoration: BoxDecoration(color: color ?? gc.bgRaised, border: edge, borderRadius: shape),
-        child: child,
-      );
+      return Container(padding: padding, decoration: fill.copyWith(border: edge), child: child);
     }
     return DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(border: edge, borderRadius: shape),
-      child: ClipRRect(
-        borderRadius: shape,
-        child: ColoredBox(
-          color: color ?? gc.bgRaised,
+      child: DecoratedBox(
+        decoration: fill,
+        child: ClipRRect(
+          borderRadius: shape,
           child: Padding(padding: padding, child: child),
         ),
       ),
@@ -376,24 +389,25 @@ class TinySwitch extends StatelessWidget {
         final stretch = (4 * p * (1 - p)).clamp(0.0, 1.0);
         final w = 18 + 10 * stretch;
         final h = 18 - 2.2 * stretch;
-        final track = Color.lerp(gc.bgRaised2, gc.ember, p)!;
+        final onFill = gc.buttonMain;
+        final track = Color.lerp(gc.bgRaised2, onFill, p)!;
         return Container(
           width: 44,
           height: 26,
           decoration: BoxDecoration(
             color: track,
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: Color.lerp(gc.border, gc.ember, p)!),
+            border: Border.all(color: Color.lerp(gc.border, onFill, p)!),
           ),
           child: Stack(children: [
-            Positioned(
-              left: 3 + (36 - w) * v,
+            PositionedDirectional(
+              start: 3 + (36 - w) * v,
               top: (24 - h) / 2,
               child: Container(
                 width: w,
                 height: h,
                 decoration: BoxDecoration(
-                  color: Color.lerp(gc.textTertiary, gc.onEmber, p),
+                  color: Color.lerp(gc.textTertiary, gc.onPrimary, p),
                   borderRadius: BorderRadius.circular(h / 2),
                 ),
               ),
@@ -406,9 +420,16 @@ class TinySwitch extends StatelessWidget {
 }
 
 class Pressable extends StatefulWidget {
-  const Pressable({super.key, required this.child, required this.onTap, this.scale = 0.965, this.onLongPress});
+  const Pressable({super.key, required Widget this.child, required this.onTap, this.scale = 0.965, this.onLongPress})
+      : builder = null;
 
-  final Widget child;
+  /// For buttons that change colour under the finger, see GymLook.pressed.
+  const Pressable.builder(
+      {super.key, required this.builder, required this.onTap, this.scale = 0.965, this.onLongPress})
+      : child = null;
+
+  final Widget? child;
+  final Widget Function(BuildContext context, bool down)? builder;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final double scale;
@@ -426,6 +447,7 @@ class _PressableState extends State<Pressable> {
 
   @override
   Widget build(BuildContext context) {
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final tap = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
@@ -434,10 +456,10 @@ class _PressableState extends State<Pressable> {
       onTapUp: (_) => _set(false),
       onTapCancel: () => _set(false),
       child: AnimatedScale(
-        scale: _down ? widget.scale : 1,
-        duration: Duration(milliseconds: _down ? 90 : 260),
+        scale: _down && !still ? widget.scale : 1,
+        duration: Duration(milliseconds: still ? 0 : (_down ? 90 : 260)),
         curve: _down ? Curves.easeOut : Curves.easeOutBack,
-        child: widget.child,
+        child: widget.child ?? widget.builder!(context, _down),
       ),
     );
     if (!kIsWeb || widget.onTap == null) return tap;
@@ -456,27 +478,28 @@ class GhostButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    return Pressable(
+    final fill = highlight ? gc.solidAccentSoft : gc.buttonSecond;
+    return Pressable.builder(
       onTap: onTap,
-      child: Container(
+      builder: (context, down) => Container(
         height: 46,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: highlight ? gc.accentSoft : gc.bgRaised2,
-          borderRadius: BorderRadius.circular(100),
+          color: down ? gc.pressed(fill) : fill,
+          borderRadius: BorderRadius.circular(buttonRadius),
           border: highlight ? Border.all(color: gc.accent.withValues(alpha: 0.55), width: 1.2) : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 16, color: highlight ? gc.accent : gc.ember),
+            Icon(icon, size: 17, color: gc.pillText),
             const SizedBox(width: 8),
             Flexible(
               child: Text(titleCase(label),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.f(13.5, weight: FontWeight.w700, color: highlight ? gc.accent : gc.text)),
+                  style: AppTheme.f(14, weight: FontWeight.w500, color: gc.pillText)),
             ),
           ],
         ),
@@ -670,7 +693,7 @@ class _OptionRow extends StatelessWidget {
             ),
             if (o.selected) ...[
               const SizedBox(width: 10),
-              Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.ember),
+              Icon(PhosphorIconsFill.checkCircle, size: 18, color: gc.ember, textDirection: TextDirection.ltr),
             ],
             if (o.trailing != null) ...[const SizedBox(width: 6), o.trailing!],
           ],
@@ -716,16 +739,16 @@ class RoundAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final button = Pressable(
+    final fill = filled ? gc.ember : gc.buttonSecond;
+    final button = Pressable.builder(
       onTap: onTap,
       scale: 0.9,
-      child: Container(
+      builder: (context, down) => Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
-          color: filled ? gc.ember : gc.bgRaised,
+          color: down ? gc.pressed(fill) : fill,
           shape: BoxShape.circle,
-          border: Border.all(color: filled ? gc.ember : gc.border),
         ),
         child: Center(child: child),
       ),
@@ -770,9 +793,15 @@ class ScreenHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Row(
       children: [
-        RoundBtn(icon: Ic.chevronLeft, onTap: onBack),
+        RoundAction(
+          onTap: onBack,
+          size: 44,
+          label: MaterialLocalizations.of(context).backButtonTooltip,
+          child: SvgPathIcon(rtl ? Ic.chevronRightBold : Ic.chevronLeft, size: 18, color: gc.accent),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1038,20 +1067,31 @@ class StepperControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    Widget btn(String glyph, VoidCallback onTap) => GestureDetector(
+    // The gap next to a button belongs to its tap area, so the control stays as narrow as it looks.
+    Widget btn(String glyph, VoidCallback onTap, Alignment side) => Pressable.builder(
           onTap: onTap,
-          child: Container(
-            width: btnSize,
-            height: btnSize,
-            decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(btnRadius)),
-            alignment: Alignment.center,
-            child: Text(glyph, style: TextStyle(color: gc.text, fontSize: fontSize + 2, height: 1, fontWeight: FontWeight.w500)),
+          scale: 0.94,
+          builder: (context, down) => Container(
+            width: btnSize + gap,
+            height: math.max(btnSize, 44),
+            alignment: side,
+            child: Container(
+              width: btnSize,
+              height: btnSize,
+              decoration: BoxDecoration(
+                color: down ? gc.pressed(gc.buttonSecond) : gc.buttonSecond,
+                borderRadius: BorderRadius.circular(btnRadius),
+              ),
+              alignment: Alignment.center,
+              child:
+                  Text(glyph, style: TextStyle(color: gc.pillText, fontSize: fontSize + 2, height: 1, fontWeight: FontWeight.w500)),
+            ),
           ),
         );
     Widget label = Container(
       constraints: BoxConstraints(minWidth: minWidth),
       alignment: Alignment.center,
-      child: RollingText(value, style: AppTheme.f(fontSize, weight: FontWeight.w700, color: gc.text)),
+      child: RollingText(value, style: AppTheme.f(fontSize, weight: FontWeight.w500, color: gc.text, height: 1.6)),
     );
     if (onEdit != null) {
       label = GestureDetector(behavior: HitTestBehavior.opaque, onTap: onEdit, onLongPress: onLongPress, child: label);
@@ -1060,11 +1100,9 @@ class StepperControl extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          btn('–', onDec),
-          SizedBox(width: gap),
+          btn('–', onDec, Alignment.centerLeft),
           label,
-          SizedBox(width: gap),
-          btn('+', onInc),
+          btn('+', onInc, Alignment.centerRight),
         ],
       ),
     );
@@ -1118,17 +1156,15 @@ class ToolGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: ColoredBox(
-        color: gc.bgRaised,
-        child: Column(children: [
+    return SoftCard(
+      radius: 20,
+      padding: EdgeInsets.zero,
+      child: Column(children: [
           for (var i = 0; i < rows.length; i++) ...[
             if (i > 0) Divider(height: 1, thickness: 1, indent: 16, endIndent: 16, color: gc.border.withValues(alpha: 0.6)),
             rows[i]._line(context),
           ],
         ]),
-      ),
     );
   }
 }
@@ -1163,12 +1199,16 @@ class SegToggle extends StatelessWidget {
                 child: AnimatedAlign(
                   duration: motion,
                   curve: Curves.easeOutCubic,
-                  alignment: Alignment(options.length < 2 ? 0 : -1 + 2 * picked / (options.length - 1), 0),
+                  alignment: AlignmentDirectional(options.length < 2 ? 0 : -1 + 2 * picked / (options.length - 1), 0),
                   child: FractionallySizedBox(
                     widthFactor: 1 / options.length,
                     heightFactor: 1,
                     child: DecoratedBox(
-                      decoration: BoxDecoration(color: gc.ember, borderRadius: BorderRadius.circular(100)),
+                      decoration: BoxDecoration(
+                        color: gc.isDark ? Color.lerp(gc.bgRaised2, Colors.white, 0.16) : gc.bgRaised,
+                        borderRadius: BorderRadius.circular(100),
+                        border: gc.isDark ? gc.cardBorder : Border.all(color: gc.border),
+                      ),
                     ),
                   ),
                 ),
@@ -1190,7 +1230,7 @@ class SegToggle extends StatelessWidget {
                           curve: Curves.easeOutCubic,
                           textAlign: TextAlign.center,
                           style: AppTheme.f(fontSize,
-                              weight: FontWeight.w600, color: o.selected ? gc.onEmber : gc.textSecondary),
+                              weight: FontWeight.w600, color: o.selected ? gc.text : gc.textSecondary),
                           child: Text(o.label, maxLines: 1, softWrap: false),
                         ),
                       ),
@@ -1298,6 +1338,12 @@ class Pill extends StatelessWidget {
   }
 }
 
+const buttonRadius = 14.0;
+
+enum _ButtonForm { main, second, danger }
+
+/// The main button, one flat blue. Old callers pass `bg: gc.ember` or `bg: gc.bgRaised2` to say main or second,
+/// so those colours pick the form; any other [bg] is used as it is.
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     super.key,
@@ -1307,7 +1353,33 @@ class PrimaryButton extends StatelessWidget {
     this.fg,
     this.height = 52,
     this.icon,
-  });
+    this.glyph,
+  }) : _form = _ButtonForm.main;
+
+  /// Grey, for the choice next to the main one.
+  const PrimaryButton.secondary({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.fg,
+    this.height = 52,
+    this.icon,
+    this.glyph,
+  })  : bg = null,
+        _form = _ButtonForm.second;
+
+  /// Red, only for deleting or stopping for pain.
+  const PrimaryButton.danger({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.height = 52,
+    this.icon,
+    this.glyph,
+  })  : bg = null,
+        fg = null,
+        _form = _ButtonForm.danger;
+
   final String label;
   final VoidCallback? onTap;
   final Color? bg;
@@ -1315,33 +1387,75 @@ class PrimaryButton extends StatelessWidget {
   final double height;
   final List<IconPath>? icon;
 
+  /// Drawn as it is, never mirrored: a mirrored tick or play sign looks wrong.
+  final IconData? glyph;
+  final _ButtonForm _form;
+
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final f = fg ?? gc.onEmber;
-    return Pressable(
-      onTap: onTap,
-      child: Container(
-        width: double.infinity,
-        height: height,
-        decoration: BoxDecoration(color: bg ?? gc.ember, borderRadius: BorderRadius.circular(100)),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              SvgPathIcon(icon!, size: 15, color: f),
-              const SizedBox(width: 9),
-            ],
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(titleCase(label),
-                    maxLines: 1,
-                    style: AppTheme.f(15.5, weight: FontWeight.w700, color: f, letterSpacing: 0.2)),
+    final muted = bg == gc.bgRaised || bg == gc.bgRaised2 || bg == gc.mutedFill;
+    final main = _form == _ButtonForm.main &&
+        (bg == null || ((bg == gc.ember || bg == gc.accent) && (fg == null || fg == gc.onEmber)));
+    final second = _form == _ButtonForm.second || muted;
+    final danger = _form == _ButtonForm.danger || (bg == gc.danger && fg == null);
+    // Old pages keep a tap handler on a switched-off button and say "off" with this pair of colours.
+    final off = onTap == null || (muted && fg == gc.textTertiary);
+
+    final Color fill;
+    final Color ink;
+    if (off) {
+      fill = gc.buttonOff;
+      ink = gc.textTertiary;
+    } else if (danger) {
+      fill = gc.buttonDanger;
+      ink = gc.onPrimary;
+    } else if (second) {
+      fill = gc.buttonSecond;
+      // Old pages ask for plain text here; the second button is blue on grey now.
+      ink = fg == null || fg == gc.text ? gc.pillText : fg!;
+    } else if (main) {
+      fill = gc.buttonMain;
+      // A caller's own colour is honoured, except the dark ink that belonged to the old white button.
+      ink = fg == null || fg == gc.onEmber ? gc.onPrimary : fg!;
+    } else {
+      fill = bg!;
+      ink = fg ?? gc.onEmber;
+    }
+    final size = height >= 58 ? 19.0 : 17.0;
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: Pressable.builder(
+        onTap: onTap,
+        builder: (context, down) => Container(
+          width: double.infinity,
+          height: height,
+          decoration: BoxDecoration(
+            color: down ? gc.pressed(fill) : fill,
+            borderRadius: BorderRadius.circular(buttonRadius),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (glyph != null) ...[
+                Icon(glyph, size: size + 3, color: ink, textDirection: TextDirection.ltr),
+                const SizedBox(width: 9),
+              ] else if (icon != null) ...[
+                SvgPathIcon(icon!, size: size, color: ink),
+                const SizedBox(width: 9),
+              ],
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(titleCase(label),
+                      maxLines: 1,
+                      style: AppTheme.f(size, weight: FontWeight.w700, color: ink, letterSpacing: 0.2)),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
